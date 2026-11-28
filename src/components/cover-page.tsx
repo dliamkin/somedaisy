@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isDark, type Cover as CoverData } from '@/lib/covers';
@@ -63,7 +63,7 @@ export function CoverPage({
   photo?: { uri: string; key?: string } | null;
   onBack: () => void;
   actions: CoverAction[];
-  under?: ReactNode | ((ink: string) => ReactNode);
+  under?: ReactNode | ((ink: string, shade: TextStyle | null) => ReactNode);
   seam?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;

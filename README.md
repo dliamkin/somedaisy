@@ -393,6 +393,14 @@ the device and only sent when "Save cover" is tapped
   the photo first. A copy of the app from before this would leave the file behind.
 - **While it loads, or if it will not,** the cover shows the colour and pattern it had, with the
   name in a colour that can be read on them.
+- **Readable on a pale photo.** A photo is darkened behind the name, which is always white on
+  one, by a fade drawn over it (`src/components/cover.tsx`). On a card and in the picker the name
+  is at the bottom, so the fade is deepest there. On the group's page the name is under the
+  buttons, from about half way down, so the page has a fade of its own (`pageFade`): nearly clear
+  behind the buttons and at least half dark from the name's top edge down, which is enough for
+  the name on a photo that is pure white there (`NAME_FADE` and `fadedContrast` in
+  `src/lib/covers.ts`). The name, and the line under it, also have a soft dark shadow on a photo.
+  The same goes for a photo found by search.
 
 It needs `supabase/updates/019-cover-photos.sql` (the place and its rules) as well as update
 018. Without 019 the app says cover photos cannot be saved yet (`NO_COVER_PHOTOS`). It uses the
@@ -418,23 +426,26 @@ everything else works:
    Editor**. Name it exactly `photo-search`, replace the sample code with the whole of
    `supabase/functions/photo-search/index.ts`, and press **Deploy function**. To change it later,
    paste the new version and press **Deploy updates**.
-3. **A share for each person.** Run `supabase/updates/021-photo-search-limit.sql`. Without it
-   search works, with nothing to stop one person using up the hour. The order of steps 2 and 3
-   does not matter.
+3. **A share for each person.** Run `supabase/updates/021-photo-search-limit.sql`, then
+   `supabase/updates/029-photo-search-more.sql`. Without them search works, with nothing to stop
+   one person using up the hour. The order of steps 2 and 3 does not matter.
 
-A new Unsplash application is allowed 50 requests an hour, across everyone using the app. A search
-is one request, and saving a cover with a found photo is one more. Loading the photos themselves
-is not counted. When the hour is used up the app says search is busy. To get 1,000 an hour, apply
+Unsplash approved SomeDaisy for production in November 2026, so the app is allowed 1,000 requests
+an hour, across everyone using it. A search is one request, and saving a cover or an idea with a
+found photo is one more. Loading the photos themselves is not counted. When the hour is used up
+the app says search is busy. A new Unsplash application starts at 50 an hour: to get 1,000, apply
 for production on the application's page at Unsplash, showing that the rules below are followed.
 
-So that one person cannot use up that hour, each person has a share of it: 12 searches and 12
-saved photos an hour. Before it calls Unsplash, the helper asks the database, as that person,
-whether they are still within it (`take_photo_search`, update 021). Past it, the app says "You
-have searched a lot in the last hour" and Unsplash is not called. The database keeps who asked
-and when, never the words, and removes each row once it is over an hour old. The two numbers
-are in `take_photo_search`: once Unsplash approves the app for production there is room to
-raise them, by changing them there and running the file again. If the count cannot be kept (the
-update is not run, or the database cannot be reached) search carries on without one.
+So that one person cannot use up that hour, each person has a share of it: 40 searches and 40
+saved photos an hour. It takes twelve people all at their limit in the same hour to use up the
+1,000. Before it calls Unsplash, the helper asks the database, as that person, whether they are
+still within it (`take_photo_search`). Past it, the app says "You have searched a lot in the last
+hour" and Unsplash is not called. The database keeps who asked and when, never the words, and
+removes each row once it is over an hour old. Update 021 set the share at 12 of each, for the 50
+an hour the app had then, and update 029 raises it to 40. With only 021 run it is still 12, and
+running 021 again puts it back to 12, so run 029 after it. To change the two numbers again, do it
+in a new update that replaces `take_photo_search`, as 029 does. If the count cannot be kept (the
+updates are not run, or the database cannot be reached) search carries on without one.
 
 **A found photo on an idea.** The same search is on the forms for a new idea and for editing one
 (`IdeaPicture` in `src/components/idea-picture.tsx`). It needs

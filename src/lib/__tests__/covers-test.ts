@@ -5,11 +5,14 @@ import {
   coverChange,
   coverOf,
   coverPath,
+  FADE_COLOR,
+  fadedContrast,
   fromHsl,
   hexColor,
   isDark,
   LOOKS,
   NAME_DARK,
+  NAME_FADE,
   NAME_LIGHT,
   nameColor,
   nameSize,
@@ -259,6 +262,17 @@ describe('small helpers', () => {
     expect(classicKey(CLASSIC.sky)).toBe('sky');
     expect(classicKey(CLASSIC.yellow.toLowerCase())).toBe('yellow');
     expect(classicKey('#4B2A8C')).toBeNull();
+  });
+
+  it('darkens a photo enough behind the name for it to be read on pure white', () => {
+    // Not darkened at all, white on white cannot be read. Darkened all the way, it is white on the fade's colour.
+    expect(fadedContrast(0)).toBeCloseTo(1);
+    expect(fadedContrast(1)).toBeCloseTo(contrast(NAME_LIGHT, FADE_COLOR));
+    expect(fadedContrast(0.3)).toBeLessThan(fadedContrast(0.6));
+    // Where the name is least darkened, on the group's page: 3 to 1, what big bold words need.
+    expect(fadedContrast(NAME_FADE)).toBeGreaterThanOrEqual(3);
+    // The fade a card has half way up, which the page used to share, is not enough.
+    expect(fadedContrast(0.25)).toBeLessThan(3);
   });
 
   it('keeps an uploaded photo in the group\'s own folder', () => {

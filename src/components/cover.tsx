@@ -1,10 +1,9 @@
 import { Image } from 'expo-image';
 import { useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, Pressable, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { nameColor, nameSize, patternStrength, photoDown, shapeStrength, type Cover as CoverData } from '@/lib/covers';
-import { dark } from '@/lib/theme';
+import { FADE_COLOR, NAME_FADE, nameColor, nameSize, patternStrength, photoDown, shapeStrength, type Cover as CoverData } from '@/lib/covers';
 
 import { useReducedMotion } from './celebrate';
 import { RankDaisy } from './daisy';
@@ -64,13 +63,43 @@ export const COVER: Record<CoverPlace, Layout> = {
   },
 };
 
-// The fade over a photo: a little at the top, so the photo still shows, and deep at the bottom,
-// behind the name. A flat dark layer would hide the photo.
-const FADE = [
+// The fade over a photo: a little at the top, so the photo still shows, and deep behind the name.
+// A flat dark layer would hide the photo.
+type Fade = { at: number; strength: number }[];
+
+// On a card and in the picker the name is at the bottom.
+const FADE: Fade = [
   { at: 0, strength: 0.1 },
   { at: 0.45, strength: 0.25 },
   { at: 1, strength: 0.78 },
 ];
+
+// Where the name starts on the group's page, measured down from the buttons' top edge: the
+// buttons, then the gap under them. The fade deepens over the 40 dots before it.
+const PAGE_NAME_TOP = 84;
+
+/**
+ * The fade on the group's page, where the name is not at the bottom but under the buttons, from
+ * about half way down. A photo with a pale patch there left the name hard to read under the fade
+ * the card has, which is nearly clear at that height. So here it is deep from the name's top edge
+ * down, and the top of the photo, behind the buttons, is left nearly as it is.
+ */
+function pageFade(height: number, inset: number): Fade {
+  const nameTop = inset + PAGE_NAME_TOP;
+  return [
+    { at: 0, strength: 0.15 },
+    { at: (nameTop - 40) / height, strength: 0.26 },
+    { at: nameTop / height, strength: NAME_FADE },
+    { at: 1, strength: 0.66 },
+  ];
+}
+
+/**
+ * A soft dark edge round words on a photo. The fade is the same whatever the photo, so this is
+ * for the photo with a white patch right behind a letter. Words drawn on a cover by whoever uses
+ * it (the line under the name) are handed this to wear too.
+ */
+const ON_PHOTO: TextStyle = { textShadowColor: `${FADE_COLOR}99`, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 };
 
 /**
  * A group's cover.
@@ -83,7 +112,8 @@ const FADE = [
  * can be read on them.
  *
  * `children` go under the name: the members and how many there are. Given as a function, they
- * are told the colour the name is in, so words beside it can match. On the group's page, `above`
+ * are told the colour the name is in, so words beside it can match, and the shadow the name has
+ * when it is on a photo (null when it has none), for those words to wear. On the group's page, `above`
  * is the row of round buttons over the cover, and `inset` is the room the clock and battery take
  * at the top of the screen, which the cover runs under.
  */
@@ -106,7 +136,7 @@ export function Cover({
   photo?: { uri: string; key?: string } | null;
   above?: ReactNode;
   inset?: number;
-  children?: ReactNode | ((ink: string) => ReactNode);
+  children?: ReactNode | ((ink: string, shade: TextStyle | null) => ReactNode);
   style?: StyleProp<ViewStyle>;
 }) {
   const layout = COVER[place];
@@ -120,10 +150,12 @@ export function Cover({
   const ink = nameColor(cover, showing);
   const size = nameSize(name, layout.name);
   const height = layout.height + inset;
-  const below = typeof children === 'function' ? children(ink) : children;
+  const shade = showing ? ON_PHOTO : null;
+  const below = typeof children === 'function' ? children(ink, shade) : children;
+  const fade = place === 'page' ? pageFade(height, inset) : FADE;
 
   const title = (
-    <T size={size} weight="black" color={ink} lines={2} style={{ lineHeight: Math.round(size * 1.08), letterSpacing: -0.6 }}>
+    <T size={size} weight="black" color={ink} lines={2} style={[{ lineHeight: Math.round(size * 1.08), letterSpacing: -0.6 }, shade]}>
       {name}
     </T>
   );
@@ -153,13 +185,14 @@ export function Cover({
       {showing ? (
         <Svg pointerEvents="none" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1 1" style={{ position: 'absolute', top: 0, left: 0 }}>
           <Defs>
-            <LinearGradient id="cover-fade" x1="0" y1="0" x2="0" y2="1">
-              {FADE.map((stop) => (
-                <Stop key={stop.at} offset={stop.at} stopColor={dark.background} stopOpacity={stop.strength} />
+            {/* Named by its place: on the web a page left open underneath shares the names on this one. */}
+            <LinearGradient id={`cover-fade-${place}`} x1="0" y1="0" x2="0" y2="1">
+              {fade.map((stop) => (
+                <Stop key={stop.at} offset={stop.at} stopColor={FADE_COLOR} stopOpacity={stop.strength} />
               ))}
             </LinearGradient>
           </Defs>
-          <Rect width={1} height={1} fill="url(#cover-fade)" />
+          <Rect width={1} height={1} fill={`url(#cover-fade-${place})`} />
         </Svg>
       ) : null}
       <View

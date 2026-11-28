@@ -8,7 +8,7 @@
 // The colours here are data, not theme tokens: a group picks them and they are the same in light
 // and dark mode. See docs/REDESIGN-HOME-AND-GROUP-2.md, section 1.
 
-import { covers as CLASSIC_COLORS, light } from './theme';
+import { covers as CLASSIC_COLORS, dark, light } from './theme';
 
 /**
  * A photo on a cover: one the group uploaded (kept in storage), or one found by search (only its address is kept).
@@ -151,6 +151,27 @@ export function textOn(background: string): string {
 /** The colour of the name, and of the line under it, on a cover. Always white on a photo, which is darkened behind them. */
 export function nameColor(cover: Cover, photoShowing = cover.kind === 'photo'): string {
   return cover.kind === 'photo' && photoShowing ? NAME_LIGHT : textOn(cover.background);
+}
+
+/** The colour a photo is darkened with behind the name: the app's dark background. */
+export const FADE_COLOR = dark.background;
+
+/**
+ * How much a photo is darkened behind the name where the name is at its least darkened: where it
+ * starts, on the group's page. Half is enough for the white name to be read on a photo that is
+ * pure white there (see `fadedContrast`).
+ */
+export const NAME_FADE = 0.5;
+
+/**
+ * The contrast of the white name against the brightest a photo can be, pure white, once the photo
+ * is darkened by `strength` (0 for not at all, 1 for all the way to the fade's colour). Big bold
+ * words like the name need 3 to 1.
+ */
+export function fadedContrast(strength: number): number {
+  const s = Math.max(0, Math.min(1, strength));
+  const mixed = channels(FADE_COLOR).map((dark) => Math.round(255 * (1 - s) + dark * s));
+  return contrast(NAME_LIGHT, `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`);
 }
 
 /** Whether what sits on a cover (the name, the clock and battery over it) is drawn light, because the cover is dark. */

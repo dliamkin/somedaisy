@@ -348,10 +348,10 @@ export default function GroupScreen() {
           { label: 'Invite people', icon: (color) => <ActionIcon name="invite" color={color} />, onPress: () => go('invite') },
           { label: 'Group settings', icon: (color) => <ListIcon name="sliders" size={22} color={color} />, onPress: () => go('settings') },
         ]}
-        under={(ink) => (
+        under={(ink, shade) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <AvatarStack members={group.members} size={30} most={4} ring={colors.white} ink={ink} />
-            <T size={14} weight="extra" color={ink}>
+            <T size={14} weight="extra" color={ink} style={shade}>
               {group.members.length === 1 ? "It's just you" : `${group.members.length} people`}
             </T>
           </View>

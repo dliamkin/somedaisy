@@ -167,10 +167,10 @@ export default function GroupCover() {
         earned={group.points !== null ? levelFor(group.points).index + 1 : TITLES.length}
         photo={photo}
         style={{ borderRadius: 26 }}>
-        {(ink) => (
+        {(ink, shade) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <AvatarStack members={group.members} size={28} ring={colors.white} ink={ink} />
-            <T size={14} weight="extra" color={ink}>
+            <T size={14} weight="extra" color={ink} style={shade}>
               {people === 1 ? "It's just you" : `${people} people`}
             </T>
           </View>
