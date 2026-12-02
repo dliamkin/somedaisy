@@ -30,7 +30,10 @@
               "pathPrefix": "/join/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "predictiveBackGestureEnabled": false
@@ -71,7 +74,9 @@
           "enforceContrast": false
         }
       ],
-      "react-native-nitro-google-signin"
+      "react-native-nitro-google-signin",
+      "expo-image",
+      "expo-sharing"
     ],
     "experiments": {
       "reactCompiler": true

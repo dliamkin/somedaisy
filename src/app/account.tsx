@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { AppearanceRow } from '@/components/appearance-row';
 import { DeleteAccount } from '@/components/delete-account';
 import { GoogleButton, OrLine } from '@/components/google-button';
-import { PrivacyLink } from '@/components/privacy-link';
+import { LegalLinks } from '@/components/legal-links';
 import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import {
   AccountError,
@@ -103,7 +103,7 @@ function SignedIn({ email }: { email: string }) {
         <Button label="Sign out" kind="soft" onPress={() => setConfirming(true)} />
       )}
       <DeleteAccount disabled={busy} />
-      <PrivacyLink />
+      <LegalLinks />
     </Screen>
   );
 }
@@ -260,7 +260,8 @@ function Guest({ guest }: { guest: Profile | null }) {
       {/* A guest's settings are on this page too, so the way back to the practice round is as well. */}
       {hasProfile ? <Button label="How SomeDaisy works" kind="ghost" small onPress={showTour} disabled={busy} /> : null}
       {hasProfile ? <DeleteAccount guest disabled={busy || googleBusy} /> : null}
-      <PrivacyLink />
+      {/* Someone with no name yet can start here, by continuing with Google, without passing the welcome screen. */}
+      <LegalLinks agree={!hasProfile} />
     </Screen>
   );
 }

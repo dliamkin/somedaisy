@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Daisy } from '@/components/daisy';
+import { LegalLinks } from '@/components/legal-links';
 import { NameForm } from '@/components/name-form';
 import { Button, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import { joinGroup, previewGroup } from '@/lib/data';
@@ -84,6 +85,8 @@ export default function Join() {
           <T size={14} color={colors.textMuted} center>
             No account needed.
           </T>
+          {/* Someone new can start here, from an invite, without passing the welcome screen. */}
+          <LegalLinks agree />
         </>
       )}
     </Screen>
