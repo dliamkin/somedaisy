@@ -4,29 +4,20 @@ import { Switch, View } from 'react-native';
 
 import { Cover } from '@/components/cover';
 import { CoverCredit } from '@/components/cover-credit';
-import { ListLookPicker, type LookChoice } from '@/components/list-look-picker';
-import { ListOptionsPicker } from '@/components/list-options-picker';
 import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import {
   fetchGroup,
   fetchMuted,
   leaveGroup,
   markChanged,
-  removeList,
   removeMember,
-  renameList,
-  setListLook,
-  setListOptions,
   resetInviteCode,
   setGroupMuted,
   updateGroup,
   type GroupData,
-  type List,
   type Member,
 } from '@/lib/data';
 import { removeGroupPictures } from '@/lib/group-files';
-import { optionsOf, type ListOptions } from '@/lib/list-options';
-import { cleanHex, isIcon } from '@/lib/looks';
 import { useSession } from '@/lib/session';
 import { useCoverPhotos } from '@/lib/cover-addresses';
 import { uploadedPhoto } from '@/lib/cover-photos';
@@ -45,7 +36,6 @@ export default function GroupSettings() {
   const { userId } = useSession();
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
   const [name, setName] = useState('');
-  const [editing, setEditing] = useState<{ list: List; name: string; look: LookChoice; options: ListOptions } | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,67 +221,13 @@ export default function GroupSettings() {
         <T size={14} weight="medium" color={colors.textMuted}>
           Tap a list to rename it, choose what kind of list it is, or change its icon and colour. A list with nothing on it can be removed.
         </T>
+        {/* Each opens the list's own page (edit-list.tsx), which is also behind the list's tab on the group's page. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {group.lists.map((l) => (
-            <Chip
-              key={l.id}
-              label={l.name}
-              selected={editing?.list.id === l.id}
-              onPress={() => setEditing(editing?.list.id === l.id ? null : { list: l, name: l.name, look: { icon: isIcon(l.icon) ? l.icon : null, color: cleanHex(l.color) }, options: optionsOf(l) })}
-            />
+            <Chip key={l.id} label={l.name} accessibilityLabel={`Edit the list ${l.name}`} onPress={() => router.push(`/group/${id}/edit-list?list=${l.id}` as never)} />
           ))}
+          <Chip label="+ Add a list" dashed accessibilityLabel="Add a list" onPress={() => router.push(`/group/${id}/new-list` as never)} />
         </View>
-        {editing ? (
-          <View style={{ gap: 8 }}>
-            <Field label="List name" value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} maxLength={40} />
-            <Button
-              label="Rename list"
-              small
-              onPress={() => {
-                const { list, name: next } = editing;
-                void run(() => renameList(list.id, next.trim()), 'List renamed.').then((ok) => ok && setEditing(null));
-              }}
-              disabled={!editing.name.trim() || editing.name.trim() === editing.list.name || busy}
-            />
-            {/* Each switch saves as it is flipped, and goes back if it could not be saved. */}
-            <ListOptionsPicker
-              value={editing.options}
-              onChange={(options) => {
-                const { list, options: before } = editing;
-                setEditing({ ...editing, options });
-                void run(() => setListOptions(list.id, options), 'Saved.').then((ok) => {
-                  if (!ok) setEditing((current) => (current && current.list.id === list.id ? { ...current, options: before } : current));
-                });
-              }}
-            />
-            <ListLookPicker
-              key={editing.list.id}
-              name={editing.name}
-              place={Math.max(0, group.lists.findIndex((l) => l.id === editing.list.id))}
-              value={editing.look}
-              onChange={(look) => setEditing({ ...editing, look })}
-            />
-            <Button
-              label="Save icon and colour"
-              small
-              onPress={() => {
-                const { list, look } = editing;
-                void run(() => setListLook(list.id, look), 'Icon and colour saved.').then((ok) => ok && setEditing(null));
-              }}
-              disabled={busy || (editing.look.icon === (isIcon(editing.list.icon) ? editing.list.icon : null) && editing.look.color === cleanHex(editing.list.color))}
-            />
-            <Button
-              label="Remove this list"
-              kind="ghost"
-              small
-              onPress={() => {
-                const { list } = editing;
-                void run(() => removeList(list.id), 'List removed.').then((ok) => ok && setEditing(null));
-              }}
-              disabled={busy}
-            />
-          </View>
-        ) : null}
       </Card>
 
       <Card style={{ padding: 18, gap: 10 }}>

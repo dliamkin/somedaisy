@@ -8,6 +8,7 @@ import { ComingUp, ComingUpCard, ComingUpRow, PlanSheet } from '@/components/com
 import { DidItCard } from '@/components/did-it-card';
 import { CoverPage, SeamPill } from '@/components/cover-page';
 import { Daisy } from '@/components/daisy';
+import { Dialog } from '@/components/dialog';
 import { IdeaCard } from '@/components/idea-card';
 import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/together';
 import { SlideIn } from '@/components/celebrate';
@@ -15,8 +16,9 @@ import { ListStrip } from '@/components/list-strip';
 import { ListIcon } from '@/components/list-tile';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SearchBox, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
-import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
+import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
 import { useCoverPhotos } from '@/lib/cover-addresses';
+import { startDive } from '@/lib/daisy-dive';
 import { coverOf } from '@/lib/covers';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
@@ -47,6 +49,11 @@ export default function GroupScreen() {
   // The plan opened from the row of plans, and the idea whose "..." was tapped: each shows on a sheet.
   const [planOpen, setPlanOpen] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // The list whose menu is open, the list being asked about before it is removed, and why it could not be.
+  const [listMenu, setListMenu] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   // What is typed in the search box, and how many ideas are on show before "Show more" is needed.
   const [find, setFind] = useState('');
   const [most, setMost] = useState(SHOW_AT_ONCE);
@@ -308,6 +315,25 @@ export default function GroupScreen() {
   // A list is made on a page of its own, so its form is never mixed up with the ideas under it.
   const openNewList = () => router.push(`/group/${group.id}/new-list` as never);
 
+  const openEditList = (list: string) => router.push(`/group/${group.id}/edit-list?list=${list}` as never);
+  // Remove a list that has nothing on it. If it was the one on show, the page goes back to "Newest".
+  const removeTheList = async (list: string) => {
+    if (removeBusy) return;
+    setRemoveBusy(true);
+    setRefused(null);
+    try {
+      await removeList(list);
+      if (activeList?.id === list) pickList(null);
+      setRemoving(null);
+      await load();
+      notifyRef.current();
+    } catch (e) {
+      setRefused(e instanceof Error ? e.message : 'Could not remove the list.');
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
+
   const plans = plannedIdeas(group.ideas);
   const newestFirst = [...group.ideas].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const inList = activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst;
@@ -331,6 +357,9 @@ export default function GroupScreen() {
   // The plan opened from the row, and the idea whose "..." was tapped. Each goes when its idea does.
   const planShown = plans.find((plan) => plan.id === planOpen) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
+  // The same for a list: its menu, and the question before it is removed, go when the list does.
+  const menuList = group.lists.find((l) => l.id === listMenu) ?? null;
+  const removingList = group.lists.find((l) => l.id === removing) ?? null;
   const closePlan = () => {
     setPlanOpen(null);
     setConfirmDone(null);
@@ -358,6 +387,9 @@ export default function GroupScreen() {
         )}
         // The same ideas as a garden, on the line where the panel meets the cover. Only once there is something that could grow in it.
         seam={group.ideas.length > 0 ? <SeamPill label="Garden" says="Garden view" icon="tulip" onPress={() => go('garden')} /> : undefined}
+        // The daisy leads there too, whenever the pill is there: it turns, and the screen dives into its
+        // middle and comes out in the garden. With less motion asked for, it simply opens the garden.
+        onDaisy={group.ideas.length > 0 ? (from) => (from ? startDive(from, petals, `/group/${group.id}/garden`) : go('garden')) : undefined}
         footer={
           group.lists.length > 0 ? (
             // "Pick for us" appears once there is something to choose between. Adding is the main thing, so its button is the wider one.
@@ -436,6 +468,8 @@ export default function GroupScreen() {
           activeId={activeList?.id ?? null}
           onPick={pickList}
           onAll={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
+          onNew={openNewList}
+          onMenu={setListMenu}
         />
 
         {group.lists.length === 0 ? (
@@ -596,6 +630,52 @@ export default function GroupScreen() {
             />
           </View>
         </Sheet>
+      ) : null}
+
+      {/* What can be done with a list, behind the dots on its tab, or by holding a finger on the tab. */}
+      {menuList ? (
+        <Sheet title={menuList.name} onClose={() => setListMenu(null)}>
+          <View style={{ gap: 2 }}>
+            <SheetRow
+              icon={<ActionIcon name="edit" />}
+              label="Edit list"
+              onPress={() => {
+                setListMenu(null);
+                openEditList(menuList.id);
+              }}
+            />
+            <SheetRow
+              icon={<ActionIcon name="trash" color={colors.danger} />}
+              label="Remove list"
+              onPress={() => {
+                setListMenu(null);
+                setRefused(null);
+                setRemoving(menuList.id);
+              }}
+            />
+          </View>
+        </Sheet>
+      ) : null}
+
+      {removingList ? (
+        (counts[removingList.id] ?? 0) > 0 ? (
+          // Said before trying, where it can be told: a list with ideas on it is never removed.
+          <Dialog title={`${removingList.name} still has ideas on it`} onClose={() => setRemoving(null)}>
+            <T size={15} weight="medium">
+              Only a list with nothing on it can be removed, so no idea is ever lost with it. Move its ideas to another list first: open an idea, tap Edit, and choose the list.
+            </T>
+            <Button label="OK" kind="soft" onPress={() => setRemoving(null)} />
+          </Dialog>
+        ) : (
+          <Dialog title={`Remove ${removingList.name}?`} onClose={() => setRemoving(null)} locked={removeBusy}>
+            <T size={15} weight="medium">
+              The list goes for everyone in the group. It has no ideas on it.
+            </T>
+            <ErrorNote message={refused} />
+            <Button label="Remove list" kind="danger" onPress={() => void removeTheList(removingList.id)} busy={removeBusy} />
+            <Button label="Keep it" kind="ghost" small onPress={() => setRemoving(null)} disabled={removeBusy} />
+          </Dialog>
+        )
       ) : null}
 
       {didIt ? (

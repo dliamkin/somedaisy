@@ -1,4 +1,4 @@
-import { addComment, cleanComment, COMMENT_MAX, countByIdea, editComment, fetchComments, latestByIdea, removeComment, timeAgo, wasEdited } from '../comments';
+import { addComment, arrived, cleanComment, COMMENT_MAX, countByIdea, editComment, fetchComments, latestByIdea, removeComment, timeAgo, wasEdited } from '../comments';
 import { db } from '../supabase';
 
 jest.mock('../supabase', () => ({ db: jest.fn() }));
@@ -171,6 +171,36 @@ describe('editComment', () => {
   it('fails with what the database said otherwise', async () => {
     fakeClient({ error: { message: 'That is not your comment' } });
     await expect(editComment('c1', 'Hi')).rejects.toThrow('not your comment');
+  });
+});
+
+describe('arrived', () => {
+  it('is the comment that was not there before', () => {
+    expect(arrived(['a', 'b'], ['a', 'b', 'c'])).toBe('c');
+    expect(arrived([], ['a'])).toBe('a');
+  });
+
+  it('is the newest of them when several came at once', () => {
+    expect(arrived(['a'], ['a', 'b', 'c'])).toBe('c');
+  });
+
+  it('is nothing on the first look, however many comments there are', () => {
+    expect(arrived(null, ['a', 'b', 'c'])).toBeNull();
+    expect(arrived(null, [])).toBeNull();
+  });
+
+  it('is nothing when the comments are the same, as when one was only changed', () => {
+    expect(arrived(['a', 'b'], ['a', 'b'])).toBeNull();
+  });
+
+  it('is nothing when a comment was taken away, the last one included', () => {
+    expect(arrived(['a', 'b', 'c'], ['a', 'b'])).toBeNull();
+    expect(arrived(['a', 'b', 'c'], ['a', 'c'])).toBeNull();
+    expect(arrived(['a'], [])).toBeNull();
+  });
+
+  it('still finds the new one when another was taken away at the same time', () => {
+    expect(arrived(['a', 'b'], ['a', 'c'])).toBe('c');
   });
 });
 

@@ -16,12 +16,14 @@ import {
   rankWords,
   sheetButtons,
   sheetLine,
+  sheetVotes,
   shortName,
   stageCounts,
   stageOf,
   tallyWords,
   timeOfDay,
   toFlower,
+  voteAfter,
   voteOf,
   voteWords,
   waitingOn,
@@ -252,15 +254,68 @@ describe('the sheet', () => {
     expect(tallyWords([1, 1])).toBe('2 in');
   });
 
-  it('offers a vote until this person is in or everyone is', () => {
-    expect(sheetButtons(1, 0)).toEqual({ vote: true, plan: false, done: false });
-    expect(sheetButtons(2, 2)).toEqual({ vote: true, plan: false, done: false });
-    expect(sheetButtons(2, 1)).toEqual({ vote: false, plan: false, done: false });
+  it('offers nothing to come next while the idea is still gathering answers', () => {
+    expect(sheetButtons(1)).toEqual({ plan: false, done: false });
+    expect(sheetButtons(2)).toEqual({ plan: false, done: false });
   });
 
   it('offers a date once everyone is in, and "We did it!" once there is one', () => {
-    expect(sheetButtons(3, 1)).toEqual({ vote: false, plan: true, done: false });
-    expect(sheetButtons(4, 0)).toEqual({ vote: false, plan: false, done: true });
+    expect(sheetButtons(3)).toEqual({ plan: true, done: false });
+    expect(sheetButtons(4)).toEqual({ plan: false, done: true });
+  });
+});
+
+describe('sheetVotes', () => {
+  const stages = [1, 2, 3, 4] as const;
+  const mines = [0, 1, 2] as const;
+
+  it('always offers both answers, whatever stage the idea is at and whatever this person has said', () => {
+    for (const stage of stages) {
+      for (const mine of mines) {
+        const votes = sheetVotes(stage, mine);
+        expect(votes.map((v) => v.vote)).toEqual([1, 2]);
+        expect(votes.map((v) => v.label)).toEqual(["I'm in", 'Eh']);
+      }
+    }
+  });
+
+  it('marks the answer this person has given, and no other', () => {
+    for (const stage of stages) {
+      expect(sheetVotes(stage, 0).map((v) => v.chosen)).toEqual([false, false]);
+      expect(sheetVotes(stage, 1).map((v) => v.chosen)).toEqual([true, false]);
+      expect(sheetVotes(stage, 2).map((v) => v.chosen)).toEqual([false, true]);
+    }
+  });
+
+  it('fills "I\'m in" while that is the next thing to do, and nothing else', () => {
+    expect(sheetVotes(1, 0).map((v) => v.main)).toEqual([true, false]);
+    expect(sheetVotes(2, 2).map((v) => v.main)).toEqual([true, false]);
+    // Once they are in, or there is "Plan it" or "We did it!" to be the filled button, neither is.
+    expect(sheetVotes(2, 1).map((v) => v.main)).toEqual([false, false]);
+    for (const mine of mines) {
+      expect(sheetVotes(3, mine).some((v) => v.main)).toBe(false);
+      expect(sheetVotes(4, mine).some((v) => v.main)).toBe(false);
+    }
+  });
+
+  it('tells a screen reader that the chosen answer can be taken back', () => {
+    const [yes, eh] = sheetVotes(2, 1);
+    expect(yes.says).toBe("I'm in, your answer. Tap to take it back");
+    expect(eh.says).toBe('Eh');
+  });
+});
+
+describe('voteAfter', () => {
+  it('gives the answer that was tapped, in place of none or of the other one', () => {
+    expect(voteAfter(0, 1)).toBe(1);
+    expect(voteAfter(0, 2)).toBe(2);
+    expect(voteAfter(2, 1)).toBe(1);
+    expect(voteAfter(1, 2)).toBe(2);
+  });
+
+  it('takes the answer back when the one already given is tapped again', () => {
+    expect(voteAfter(1, 1)).toBe(0);
+    expect(voteAfter(2, 2)).toBe(0);
   });
 });
 
@@ -273,6 +328,20 @@ describe('withVote', () => {
     const fire: Reaction = { idea_id: 'a', user_id: 'jo', emoji: '🔥' };
     const before = [down('a', 'jo'), fire, up('a', 'sam'), down('b', 'jo')];
     expect(withVote(before, 'a', 'jo', 1)).toEqual([fire, up('a', 'sam'), down('b', 'jo'), up('a', 'jo')]);
+  });
+
+  it('takes their answer back, leaving neither, and everything else as it was', () => {
+    const fire: Reaction = { idea_id: 'a', user_id: 'jo', emoji: '🔥' };
+    const before = [up('a', 'jo'), fire, up('a', 'sam'), down('b', 'jo')];
+    expect(withVote(before, 'a', 'jo', 0)).toEqual([fire, up('a', 'sam'), down('b', 'jo')]);
+    expect(withVote([down('a', 'jo')], 'a', 'jo', 0)).toEqual([]);
+  });
+
+  it('takes the flower back a stage when someone who was in is no longer', () => {
+    const all = [up('a', 'sam'), up('a', 'alex'), up('a', 'jo')];
+    expect(stageOf(idea('a'), crew, all)).toBe(3);
+    expect(stageOf(idea('a'), crew, withVote(all, 'a', 'jo', 0))).toBe(2);
+    expect(stageOf(idea('a'), crew, withVote(all, 'a', 'jo', 2))).toBe(2);
   });
 
   it('brings the flower on a stage when it is the last answer needed', () => {

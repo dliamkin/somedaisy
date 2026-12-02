@@ -11,6 +11,7 @@ import { PictureCrop } from '@/components/picture-crop';
 import { YouDidIt } from '@/components/together';
 import { Button, Card, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import type { Chime } from '@/garden/sound';
+import { diveArrived } from '@/lib/daisy-dive';
 import { countDone, fetchDone, fetchGroup, markDone, nudgeIdea, saveGardenLook, setIdeaPicture, setReaction, takeChanged, type DoneIdea, type GroupData } from '@/lib/data';
 import {
   arrivals,
@@ -27,12 +28,14 @@ import {
   rankWords,
   sheetButtons,
   sheetLine,
+  sheetVotes,
   shortName,
   stageCounts,
   stageOf,
   tallyWords,
   timeOfDay,
   toFlower,
+  voteAfter,
   voteOf,
   waitingOn,
   withVote,
@@ -371,6 +374,14 @@ export default function GardenScreen() {
 
   const backToList = () => (router.canGoBack() ? router.back() : router.replace(`/group/${id}` as never));
 
+  // Someone who came by the daisy on the group's page arrives behind a screen of its yellow (see
+  // src/lib/daisy-dive.ts). It lifts once the garden is drawn, which the garden says itself, and at
+  // once when what is here instead is a plain page saying the garden could not open.
+  const noGarden = group === undefined ? Boolean(error) : !group || !userId || failed;
+  useEffect(() => {
+    if (noGarden) diveArrived();
+  }, [noGarden]);
+
   if (group === undefined && !error) return <Loading />;
   if (group === undefined) {
     return (
@@ -452,7 +463,8 @@ export default function GardenScreen() {
         line: sheetLine(chosen, group.members, group.reactions, userId, now),
         members: listed ? group.members.map((m, i) => ({ id: m.user_id, name: m.name, color: m.color, vote: votes[i], me: m.user_id === userId })) : null,
         tally: listed ? null : tallyWords(votes),
-        buttons: sheetButtons(stageOf(chosen, group.members, group.reactions), voteOf(chosen.id, userId, group.reactions)),
+        votes: sheetVotes(stageOf(chosen, group.members, group.reactions), voteOf(chosen.id, userId, group.reactions)),
+        buttons: sheetButtons(stageOf(chosen, group.members, group.reactions)),
         nudge: waiting.length > 0 ? nudgeNames(waiting.map((m) => m.name)) : null,
       }
     : null;
@@ -465,16 +477,19 @@ export default function GardenScreen() {
     setSelected(flowerId);
   };
 
-  // "I'm in" or "Eh". The flower answers at once, and the answer is saved behind it.
-  const vote = async (answer: 1 | 2) => {
+  // "I'm in" or "Eh". The flower answers at once, and the answer is saved behind it. Tapping the
+  // answer already given takes it back.
+  const vote = async (tapped: 1 | 2) => {
     if (!chosen || busy) return;
     setBusy(true);
+    const answer = voteAfter(voteOf(chosen.id, userId, group.reactions), tapped);
     const after = withVote(group.reactions, chosen.id, userId, answer);
     // A rising run of notes when that answer brings the flower into bloom.
-    ring(stageOf(chosen, group.members, after) === 3 ? 'bloom' : 'in');
+    ring(answer === 0 ? 'tap' : stageOf(chosen, group.members, after) === 3 ? 'bloom' : 'in');
+    if (answer === 0) say(`Your answer on ${shortName(chosen.title)} is taken back`);
     setGroup({ ...group, reactions: after });
     try {
-      await setReaction(group.id, chosen.id, userId, answer === 1 ? '👍' : '👎', true);
+      await setReaction(group.id, chosen.id, userId, tapped === 1 ? '👍' : '👎', answer !== 0);
       await load();
       tellRef.current();
     } catch (e) {
@@ -823,6 +838,7 @@ export default function GardenScreen() {
             }}
             onCard={async (picture) => sendCard(picture)}
             onFailed={async () => setFailed(true)}
+            onReady={async () => diveArrived()}
             // In the phone app the garden is a web view, which is given the column's exact size and does not scroll.
             dom={{ style: { width: size.width, height: size.height }, scrollEnabled: false }}
           />

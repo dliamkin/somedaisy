@@ -15,6 +15,18 @@ export function cleanComment(text: string): string | null {
   return body ? body : null;
 }
 
+/**
+ * The comment that has just arrived: the newest one in `now` that was not in `before`. Both are
+ * the comments' ids, oldest first. Null when nothing new has come: on the first look (`before` is
+ * null), when one was only changed, and when one was taken away. The page slides down to it.
+ */
+export function arrived(before: readonly string[] | null, now: readonly string[]): string | null {
+  if (before === null) return null;
+  const had = new Set(before);
+  for (let i = now.length - 1; i >= 0; i--) if (!had.has(now[i])) return now[i];
+  return null;
+}
+
 /** An idea's comments, oldest first, so they read like a conversation. */
 export async function fetchComments(ideaId: string): Promise<Comment[]> {
   const { data, error } = await everyRow<Comment>(

@@ -10,7 +10,7 @@ import { PhotoCredit } from '@/components/cover-credit';
 import { Sheet } from '@/components/sheet';
 import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { DOUBLE_TAP_EMOJI, fetchCommentReactions, isDoubleTap, nextReaction, setCommentReaction, summarize, tapOn, withReaction, type CommentReaction, type Tap } from '@/lib/comment-reactions';
-import { addComment, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
+import { addComment, arrived, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
 import { fetchGroup, markChanged, type Idea, type List, type Member } from '@/lib/data';
 import { openLink, siteName } from '@/lib/links';
 import { gather } from '@/lib/live';
@@ -52,6 +52,9 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
  *
  * Your own comments have a small pencil beside that face. It opens the comment, to change its
  * words or delete it. A comment whose words were changed says "edited" under them, for everyone.
+ *
+ * When a comment arrives, your own or someone else's while you are looking, the page slides down
+ * to it. The page opens at the top, on the idea, and does not slide for the comments already there.
  */
 export default function IdeaComments() {
   const { colors } = useTheme();
@@ -70,6 +73,10 @@ export default function IdeaComments() {
   // The comment of the person's own that is open to be changed or deleted.
   const [editing, setEditing] = useState<string | null>(null);
   const notifyRef = useRef<() => void>(() => {});
+  // The comment that has just arrived, which the page slides down to, and the comments the last
+  // look found, by idea, to tell an arrival by.
+  const [newest, setNewest] = useState<string | null>(null);
+  const known = useRef<{ idea: string; ids: string[] } | null>(null);
   // The last tap on a comment, to tell when the next one makes it a double tap.
   const lastTap = useRef<Tap | null>(null);
 
@@ -77,6 +84,10 @@ export default function IdeaComments() {
     if (!id || !ideaId) return;
     try {
       const [group, comments, reactions] = await Promise.all([fetchGroup(id), fetchComments(ideaId), fetchCommentReactions(ideaId)]);
+      const ids = comments.map((comment) => comment.id);
+      const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
+      known.current = { idea: ideaId, ids };
+      if (came) setNewest(came);
       setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], comments, reactions });
       setNow(new Date());
       setError(null);
@@ -223,6 +234,7 @@ export default function IdeaComments() {
   return (
     <View style={{ flex: 1 }}>
     <Screen
+      slideToEnd={newest}
       footer={
         <>
           <Field

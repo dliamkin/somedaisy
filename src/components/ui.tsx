@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +18,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { keyboardFor, type BoxKind } from '@/lib/text-boxes';
 import { fonts, useTheme } from '@/lib/theme';
 
 import { BackIcon, CloseIcon, SearchIcon } from './daisy';
@@ -119,16 +121,54 @@ export function useKeepInView(above: number = ABOVE) {
   return { scroller, reveal, typing, scrolled };
 }
 
+// How long the page waits before it slides to its end, in milliseconds: long enough for what was
+// just added there to have been given its place.
+const SLIDE_WAIT = 60;
+
 /**
  * Page wrapper: pastel background, phone-width column, optional pinned footer.
  * `flowers` draws the footer as a band of the brand's flowers that reaches the bottom of the screen.
  * `fade` lets what scrolls fade out as it reaches a plain footer, instead of being cut off in a line.
+ * `slideToEnd` names the newest thing at the foot of the page, such as a comment that has just
+ * arrived. Each time it becomes a new name the page slides down to its end. Empty, the page stays
+ * where it is. A page short enough to be seen whole has nowhere to slide.
  */
-export function Screen({ children, footer, flowers, fade }: { children: ReactNode; footer?: ReactNode; flowers?: boolean; fade?: boolean }) {
+export function Screen({
+  children,
+  footer,
+  flowers,
+  fade,
+  slideToEnd,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  flowers?: boolean;
+  fade?: boolean;
+  slideToEnd?: string | null;
+}) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const band = Boolean(footer && flowers);
   const { scroller, reveal, typing, scrolled } = useKeepInView();
+
+  useEffect(() => {
+    if (!slideToEnd) return;
+    let alive = true;
+    const slide = (animated: boolean) => {
+      if (alive) scroller.current?.scrollToEnd({ animated });
+    };
+    // People who have asked their device for less motion are taken there at once, with no slide.
+    const timer = setTimeout(() => {
+      AccessibilityInfo.isReduceMotionEnabled().then(
+        (reduced) => slide(!reduced),
+        () => slide(true),
+      );
+    }, SLIDE_WAIT);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [slideToEnd, scroller]);
   return (
     // With the band, the bottom edge is left to the band itself, so its colour runs under the phone's own bar.
     <SafeAreaView edges={band ? ['top', 'left', 'right'] : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -331,22 +371,32 @@ export function Avatar({ name, color, size = 30, photo }: { name: string; color:
   );
 }
 
+// In a phone's browser, holding a finger on words selects them and brings up the browser's own
+// menu. On a chip that does something when held, the words are not selectable.
+const HELD = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallout: 'none' } as object) : null;
+
 export function Chip({
   label,
   selected,
   onPress,
+  onLongPress,
+  holdFor,
   dark,
   dashed,
   outlined,
   soft,
   small,
   before,
+  after,
   count,
   accessibilityLabel,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
+  /** What holding a finger on the chip does, and for how long it has to be held, in milliseconds. A hold is not also a tap. */
+  onLongPress?: () => void;
+  holdFor?: number;
   dark?: boolean;
   dashed?: boolean;
   /** A visible edge even when not selected, for a chip sitting on a white card. */
@@ -362,6 +412,8 @@ export function Chip({
   before?: ReactNode;
   /** A number after the words, smaller and fainter: how many things the chip stands for. */
   count?: number;
+  /** A small picture after everything else, such as the dots that say the chip opens a menu. */
+  after?: ReactNode;
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
@@ -373,8 +425,12 @@ export function Chip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={holdFor}
       hitSlop={small ? { top: 5, bottom: 5 } : undefined}
-      style={{
+      style={[
+        onLongPress ? HELD : null,
+        {
         minHeight: small ? 34 : 44,
         paddingHorizontal: small ? 12 : 14,
         borderRadius: 22,
@@ -386,7 +442,8 @@ export function Chip({
         borderStyle: dashed ? 'dashed' : 'solid',
         borderColor: dashed ? colors.outline : hairline ? colors.line : active && soft ? colors.button : active && !dark ? colors.accent : outlined ? colors.outline : 'transparent',
         backgroundColor: dashed ? 'transparent' : active ? (dark ? colors.tabOn : soft ? colors.voteOn : colors.selected) : colors.card,
-      }}>
+        },
+      ]}>
       {before}
       <T size={small ? 13 : 15} weight="extra" color={active && dark ? colors.onTabOn : colors.text}>
         {label}
@@ -396,6 +453,7 @@ export function Chip({
           {count}
         </T>
       )}
+      {after}
     </Pressable>
   );
 }
@@ -427,11 +485,11 @@ export function Field({
   maxLength?: number;
   onSubmit?: () => void;
   /**
-   * Picks the right keyboard for an email address, an emailed code or a web address. Only the
-   * first two are for signing in. Every other box is kept away from the phone's password manager,
-   * which would otherwise offer to save what was typed as a sign-in.
+   * Picks the right keyboard for an email address, an emailed code or a web address (see
+   * `keyboardFor`). Only the first two are for signing in. Every other box is kept away from the
+   * phone's password manager, which would otherwise offer to save what was typed as a sign-in.
    */
-  kind?: 'email' | 'code' | 'link';
+  kind?: BoxKind;
   /** Something to sit beside the box, such as a button that fills it in. */
   after?: ReactNode;
 }) {
@@ -472,7 +530,7 @@ export function Field({
           setFocused(false);
           typing(box.current, false);
         }}
-        keyboardType={kind === 'email' ? 'email-address' : kind === 'code' ? 'number-pad' : kind === 'link' ? 'url' : 'default'}
+        keyboardType={keyboardFor(kind, Platform.OS)}
         autoCapitalize={kind ? 'none' : undefined}
         autoCorrect={kind ? false : undefined}
         autoComplete={kind === 'email' ? 'email' : kind === 'code' ? 'one-time-code' : 'off'}

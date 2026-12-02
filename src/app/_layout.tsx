@@ -7,14 +7,17 @@ import { router, Stack } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { DaisyDive } from '@/components/daisy-dive';
 import { Launch } from '@/components/launch';
+import { Tour } from '@/components/tour';
 import { Loading } from '@/components/ui';
 import { AppearanceProvider, paintFirstWebPage, useAppearance } from '@/lib/appearance';
 import { onPushTapped, showPushesWhileOpen } from '@/lib/push';
 import { SessionProvider } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+import { TourProvider } from '@/lib/tour-state';
 import { steadyWebPage } from '@/lib/web-page';
 
 // Once, when the website opens. Does nothing in the phone app.
@@ -63,12 +66,21 @@ function Root() {
   // The website starts on whatever page was asked for, so it only waits, with no opening screen.
   if (!loaded) return <Loading />;
   return (
-    <SessionProvider>
-      {/* The phone's own bars follow the mode: dark words and buttons on a light page, light ones on a dark page. */}
-      <StatusBar style={dark ? 'light' : 'dark'} />
-      {/* Like the status bar, the style names the colour of the buttons, not of the bar behind them. */}
-      {Platform.OS === 'android' ? <NavigationBar style={dark ? 'light' : 'dark'} /> : null}
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
-    </SessionProvider>
+    // The practice round is told by the session when someone new has picked their name, so it wraps the session.
+    <TourProvider>
+      <SessionProvider>
+        {/* The phone's own bars follow the mode: dark words and buttons on a light page, light ones on a dark page. */}
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        {/* Like the status bar, the style names the colour of the buttons, not of the bar behind them. */}
+        {Platform.OS === 'android' ? <NavigationBar style={dark ? 'light' : 'dark'} /> : null}
+        <View style={{ flex: 1 }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+          {/* The dive from a group's daisy into its garden, over the two screens it runs between. */}
+          <DaisyDive />
+          {/* Last, so it covers whichever screen is open. */}
+          <Tour />
+        </View>
+      </SessionProvider>
+    </TourProvider>
   );
 }

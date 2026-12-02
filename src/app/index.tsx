@@ -12,6 +12,7 @@ import { PrivacyLink } from '@/components/privacy-link';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Avatar, Button, Card, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import { useCoverPhotos } from '@/lib/cover-addresses';
+import { usePhotosTogether } from '@/lib/cover-loading';
 import { uploadedPhoto } from '@/lib/cover-photos';
 import { coverOf } from '@/lib/covers';
 import { fetchGroups, fetchPlansByGroup, leaveGroup, type GroupSummary, type PlanSummary } from '@/lib/data';
@@ -57,22 +58,50 @@ export default function Index() {
   return profile ? <Home /> : <Welcome />;
 }
 
+/** How the app works, in three lines, for someone who has never seen it. The practice round then has them do each one. */
+const HOW_IT_WORKS = [
+  { title: 'Add ideas', words: 'A movie, a taco place, a day trip.' },
+  { title: "See who's in", words: 'Friends answer with one tap.' },
+  { title: 'Pick a day', words: 'Then go and do it together.' },
+];
+
 function Welcome() {
   const { colors } = useTheme();
   return (
     <Screen>
       <Brand />
-      <View style={{ gap: 10, marginTop: 12 }}>
-        <T size={34} weight="black" style={{ lineHeight: 38 }}>
-          Turn someday into a day
+      {/* What the app is for, in plain words, before anything is asked of the person. */}
+      <View style={{ gap: 10, marginTop: 4 }}>
+        <T size={30} weight="black" style={{ lineHeight: 34, letterSpacing: -0.5 }}>
+          Do the things you keep saying you&apos;ll do someday
         </T>
-        <T size={17} weight="medium" color={colors.textMuted} style={{ lineHeight: 24 }}>
-          Collect ideas with friends, vote on them, and stop forgetting the good ones.
+        <T size={16} weight="medium" color={colors.textMuted} style={{ lineHeight: 23 }}>
+          SomeDaisy is a shared list of things you and your friends want to do. Here is how it works:
         </T>
+      </View>
+      <View accessible accessibilityLabel={`How it works. ${HOW_IT_WORKS.map((step, i) => `${i + 1}: ${step.title}. ${step.words}`).join(' ')}`} style={{ gap: 10 }}>
+        {HOW_IT_WORKS.map((step, i) => (
+          <View key={step.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.today, alignItems: 'center', justifyContent: 'center' }}>
+              <T size={15} weight="black">
+                {i + 1}
+              </T>
+            </View>
+            <T size={15} weight="medium" color={colors.textMuted} style={{ flex: 1, minWidth: 0 }}>
+              <T size={15} weight="extra">
+                {step.title}.{' '}
+              </T>
+              {step.words}
+            </T>
+          </View>
+        ))}
       </View>
       <NameForm cta="Get started" onDone={() => {}} />
       <T size={14} color={colors.textMuted} center>
-        No account needed. Got an invite link? Open it and you will land in the group.
+        No account needed. Next comes a quick practice round, so you can try it before you invite anyone.
+      </T>
+      <T size={14} color={colors.textMuted} center>
+        Got an invite link? Open it and you will land in the group.
       </T>
       <Button label="I already have an account" kind="ghost" small onPress={() => router.push('/account?mode=signin' as never)} />
       <PrivacyLink />
@@ -95,6 +124,8 @@ function Home() {
   const [error, setError] = useState<string | null>(null);
   // Where each group's cover photo loads from, asked for in one go for all of them.
   const photoOf = useCoverPhotos((groups ?? []).map(coverOf));
+  // The cards' photos come on together, not one by one as each arrives.
+  const together = usePhotosTogether((groups ?? []).filter((g) => coverOf(g).kind === 'photo').map((g) => g.id));
   // The group whose menu is open, and the one being deleted or left, with what it holds once that is known.
   const [menuFor, setMenuFor] = useState<GroupSummary | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -196,7 +227,7 @@ function Home() {
             No groups yet
           </T>
           <T weight="medium" color={colors.textMuted}>
-            Start one and invite a friend with a link.
+            A group is you and the people you make plans with: friends, family, roommates. Start one, add a few ideas, and invite them with a link.
           </T>
         </Card>
       ) : null}
@@ -215,6 +246,8 @@ function Home() {
                 petals={level ? level.index + 1 : TITLES.length}
                 next={plans ? (next ? `Next: ${nextPlanLine(next.title, next.planned_for, now)}` : null) : undefined}
                 photo={photoOf(coverOf(g))}
+                hold={together.hold}
+                onPhoto={() => together.finished(g.id)}
                 onPress={() => router.push(`/group/${g.id}` as never)}
                 onMenu={() => setMenuFor(g)}
               />

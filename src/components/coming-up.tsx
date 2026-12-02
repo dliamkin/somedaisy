@@ -17,6 +17,10 @@ import { FlowerCard, GUTTER, T } from './ui';
  *
  * With `onChangeDate` the way out of the confirmation doubles as "Change date" the rest of the
  * time. Without it there is one button, at the right, until the confirmation is asked for.
+ *
+ * `lead` is something to sit at the left of that one button, on the same row: an idea's card
+ * puts the plan's date there. The confirmation takes its place while it is being asked. Where the
+ * two will not fit side by side, on a narrow phone, the button goes under it, still at the right.
  */
 export function DoneButtons({
   started,
@@ -25,6 +29,7 @@ export function DoneButtons({
   onDone,
   onNotYet,
   onChangeDate,
+  lead,
 }: {
   /** Whether the plan's start time has come. */
   started: boolean;
@@ -34,22 +39,28 @@ export function DoneButtons({
   onDone: () => void;
   onNotYet: () => void;
   onChangeDate?: () => void;
+  lead?: ReactNode;
 }) {
   const { colors } = useTheme();
   return (
     <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: onChangeDate || confirming ? 'space-between' : 'flex-end', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
         {onChangeDate ? (
           <MorphChip tone="quiet" label={confirming ? 'Not yet' : 'Change date'} onPress={confirming ? onNotYet : onChangeDate} />
         ) : confirming ? (
           <MorphChip tone="quiet" label="Not yet" onPress={onNotYet} />
-        ) : null}
-        <MorphChip
-          tone={started ? 'primary' : 'outline'}
-          label={confirming ? 'Yes, mark as done' : started ? 'We did it!' : 'Did it early'}
-          selected={confirming}
-          onPress={confirming ? onDone : onAskDone}
-        />
+        ) : (
+          (lead ?? null)
+        )}
+        {/* Pushed to the right by the room left over, whether it is beside what is at the left or under it. */}
+        <View style={{ marginLeft: 'auto' }}>
+          <MorphChip
+            tone={started ? 'primary' : 'outline'}
+            label={confirming ? 'Yes, mark as done' : started ? 'We did it!' : 'Did it early'}
+            selected={confirming}
+            onPress={confirming ? onDone : onAskDone}
+          />
+        </View>
       </View>
       {confirming ? (
         <T size={13} color={colors.textMuted}>

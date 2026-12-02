@@ -88,7 +88,7 @@ export default function Invite() {
     !group || (isNew && sent) ? (
       <Button label="Go to the group" onPress={toGroup} />
     ) : (
-      <Button label={isNew ? 'Skip for now' : 'Back to the group'} kind="ghost" small onPress={toGroup} />
+      <Button label={isNew ? 'Invite later, go to the group' : 'Back to the group'} kind="ghost" small onPress={toGroup} />
     );
 
   return (
@@ -104,7 +104,7 @@ export default function Invite() {
               </T>
               <T size={15} weight="medium" color={colors.textMuted}>
                 {isNew
-                  ? 'Your group is ready. It comes to life when someone else is in it, so send the link below to the people it is for.'
+                  ? 'Your group is ready. Send the link below to the people it is for. They tap it, type a name, and they are in: then you all add ideas and say who is in. You can also do this later.'
                   : 'Send the link below to the people this group is for, or let them scan the code on this screen.'}
               </T>
             </View>

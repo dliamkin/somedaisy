@@ -391,8 +391,14 @@ the device and only sent when "Save cover" is tapped
   by search. The database cannot
   remove a stored file, so when the last member leaves, or deletes their account, the app removes
   the photo first. A copy of the app from before this would leave the file behind.
-- **While it loads, or if it will not,** the cover shows the colour and pattern it had, with the
-  name in a colour that can be read on them.
+- **While it loads,** the cover is already drawn the way it will look with its photo: dark, with
+  the name in white. The dark is a plain colour that slowly glows, and the photo fades in over
+  it, so nothing but the picture changes when it arrives. On Home the photos that are ready are
+  kept back until all of them are, and come on together. Home waits a second and a half at most:
+  after that it shows the ones it has, and a late one fades in by itself. The rules and the
+  timings are in `src/lib/cover-loading.ts`.
+- **If it will not load,** the cover shows the colour and pattern it had, with the name in a
+  colour that can be read on them.
 - **Readable on a pale photo.** A photo is darkened behind the name, which is always white on
   one, by a fade drawn over it (`src/components/cover.tsx`). On a card and in the picker the name
   is at the bottom, so the fade is deepest there. On the group's page the name is under the
@@ -542,6 +548,11 @@ about it are deliberate:
   the code box on the sign-in screen are for signing in. Every other box says so
   (`autoComplete="off"`, and `importantForAutofill="no"` on Android), so the name of an idea, a
   link, a note or a comment is never offered for saving.
+- **A link box asks Android for the ordinary keyboard,** not the one for web addresses
+  (`keyboardFor` in `src/lib/text-boxes.ts`). React Native builds the web-address keyboard on
+  Android in a way that leaves the box marked like a password box, and a pasted link was then
+  offered for saving as a password. The file says exactly how. Do not put `keyboardType="url"`
+  back for Android without trying a pasted link on a Samsung phone first.
 - **The box being typed in stays in view.** In the app, the page (`Screen`) scrolls it back above
   the keyboard whenever the room for the page changes. On the website the page is told to get
   shorter for the keyboard (`interactive-widget=resizes-content`), so the buttons pinned to the
@@ -555,6 +566,79 @@ they pick a name or open an invite link, so visitors who only look leave nothing
 `supabase/updates/009-guest-cleanup.sql` adds a daily job that removes guests who never picked
 a name and are more than 30 days old (older copies of the app made one for every visitor).
 Guests with a name, and accounts with an email, are never removed by it.
+
+### The welcome screen and the practice round
+
+Someone new finds out what SomeDaisy does in two steps: they are told in plain words, and then
+they do it once themselves.
+
+The welcome screen says what the app is for before it asks for anything: "Do the things you keep
+saying you'll do someday", one sentence on what SomeDaisy is, and how it works in three numbered
+lines (add ideas, see who's in, pick a day). The name box comes after that. The line "Turn
+someday into a day" is still the app's own, on the opening screen and in link previews, but it
+is no longer the first and only thing a newcomer has to make sense of.
+
+The first time a person picks their name, on the welcome screen or on an invite link, the
+**practice round** opens over whatever screen they land on. It is a pretend group, the newcomer
+and two pretend friends, and the newcomer does the five things a real group does:
+
+1. **Add an idea**: tap **Add** on one of three ideas.
+2. **Say you're in**: the two friends are already in, so tapping **I'm in** makes it everyone.
+3. **Pick a day**: tap **Plan it**, then one of the days.
+4. **Go and do it**: tap **We did it!**, which brings the real "You did it" screen, with the
+   points and the stamp a group's first done thing earns.
+5. **See your garden**: tap **Garden**, on a small copy of the top of a group's page, which is
+   where a real group has that button. The pretend group's garden opens: the real garden (see
+   "The garden" below), drawn from made-up flowers, one at each point of an idea's growing. A
+   moment later the idea that was just done flies into the house, as a done idea does in a real
+   garden. Tapping a flower moves in on it, and a line at the foot says what its shape means.
+   **Keep going** leaves it.
+
+The garden was added as a step because people who had used the app for a while had not found
+it. The words of the step say where it is in a real group: the Garden button on the group's
+page, and the daisy on its cover.
+
+A last page goes over the five steps, and for a newcomer with no group its button, **Start my
+first group**, leads straight on to making one. For someone who came by an invite link it reads
+**Go to my group**, and for someone who opened the round again it reads **Done**.
+
+The round was made this way because the tour it replaced, six pages of pictures with Next and
+Back, did not work: people did not know they had to press Next, the buttons ringed in the
+pictures could not be tapped, and at the end they still could not say what the app was for. So
+the rules of the round are these, and a change to it should keep them:
+
+- Each step asks for one tap, and that tap is what moves the round on. There is no "Next".
+- The words at the top name the button to tap, on a line of their own, exactly as the button is
+  labelled. That button wears a pink ring with an echo that spreads from it. The ring is drawn
+  round the button itself, wherever it is on the screen, so nothing has to be measured.
+- The buttons are the app's own, with the words they have in a real group (**I'm in**, **Eh**,
+  **Plan it**, **We did it!**), so what is learned in the round is found again in a group.
+- It always says that it is practice: "Practice round" at the top, "Your pretend group" over the
+  idea, and a line at the foot saying nothing is saved or sent. Nothing is: the round keeps what
+  was tapped in memory and never talks to the database.
+- A tap that does not belong to the step on show does nothing, so tapping twice cannot skip one.
+  **Eh** is answered with a line saying it is a fine answer in a real group.
+
+The garden's drawing code is large, so the round fetches it only when it reaches that step
+(`src/components/tour-garden.tsx`, loaded by `tour.tsx`), and the website's first page is no
+heavier for it. On a device that cannot draw the garden the round goes on to its last page. For
+someone whose device asks for less motion the garden stands still and nothing flies: the line at
+the foot says the done idea is framed in the house. The house stays shut in the round, and a tap
+on its door says what is inside.
+
+**Skip** at the top leaves from any step, as does the Escape key. The phone's back button undoes
+a step and leaves from the first. **How SomeDaisy works** on the account screen opens the round
+again at any time. For someone whose device asks for less motion, the ring keeps still.
+
+Whether the round is due is kept on the device, like the choice of light or dark mode: "due" from
+the moment a name is first picked until the round is finished or skipped, and "seen" after that.
+So it opens by itself once, comes back from its first step if the app is closed partway through,
+and is not shown to people who were using the app before there was one, nor to someone signing
+in on a new phone to an account they already have. Nothing about it is kept in the database.
+
+The round is drawn over the screens and is not a screen of its own, so a newcomer who came by an
+invite link lands in their group underneath it. The steps, their words and what each tap leads
+to are in `src/lib/tour.ts`, and the drawing is `src/components/tour.tsx`.
 
 ### Points, stamps and the do-again shelf
 
@@ -587,6 +671,11 @@ card on its list, which shows the same button once the idea has a date. Whoever 
 an idea a date comes back to that card, often with the top of the page out of sight. Before the
 plan's time the button is a quiet "Did it early"; from then on it is "We did it!". Both ask to be
 sure first (`DoneButtons` in `src/components/coming-up.tsx`).
+
+On an idea's card the plan has one row of its own, under the votes: the date at the left, which
+is also the way to change it, and the button that finishes the plan at the right. The date is
+not beside the votes, where it was pushed onto a line by itself whenever the votes left it no
+room. On a phone too narrow for both, the button goes under the date, still at the right.
 
 A "We did it" tapped by mistake can be undone for 10 minutes, from the celebration screen or from
 Things we did, by anyone in the group. The idea returns to its list and the points and stamp it
@@ -691,10 +780,25 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
     for the row, the next rank's name is the one cut short. At the top rank there is no arrow,
     next name or ring, and the bar is full. A group with no points yet set up in the database
     gets one plain row, "Things we did".
-  - **The daisy on the cover** spins once when tapped and leads nowhere. A tap while it turns
-    adds a turn. It stands still for people who have asked for less motion, and a keyboard and
-    a screen reader pass it by. Its taps are counted for a surprise that may come later; nothing
-    reads the count yet.
+  - **The daisy on the cover** leads to the garden, whenever the Garden pill is there. Tapped,
+    it turns once, for about half a second. Then the screen dives into its yellow middle: the
+    daisy grows, turning a little more, until the middle covers everything. The garden is
+    opened behind the yellow, which lifts once the garden has been drawn, as the garden's own
+    camera comes down from high and far back. While the garden is still loading the screen is
+    plain yellow, and after half a second a small white daisy turns on it. If the garden has
+    drawn nothing after four seconds the yellow lifts anyway.
+    - More taps while it turns or dives start nothing more.
+    - People who have asked for less motion get no turn and no dive: the tap opens the garden.
+    - A keyboard and a screen reader pass the daisy by. The Garden pill beside it leads to the
+      same place and has a name.
+    - In a group with no ideas yet, which has no Garden pill, the daisy only spins, as it always
+      did: a tap while it turns adds a turn.
+    - The rules (how long each part takes, how far the daisy grows, where a dive has got to) are
+      in `src/lib/daisy-dive.ts`. The dive is drawn by `src/components/daisy-dive.tsx`, which
+      sits over the screens in `src/app/_layout.tsx` because it starts on one screen and ends
+      on another. The garden says when it has been drawn (`onReady` in
+      `src/components/garden-view.tsx`).
+    - Its taps are still counted, for a surprise that may come later; nothing reads the count.
 - **Coming up** (`src/components/coming-up.tsx`), with the Calendar pill at the right of its
   heading. One plan is a card with its buttons on it. More than one go in a row that slides
   sideways, and tapping one opens it on a sheet that slides up (`src/components/sheet.tsx`), which
@@ -714,7 +818,7 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
   Sharing and editing are behind the "..." button, which opens a sheet.
 - **The bottom bar**: "Pick for us" and "Add an idea" on the band of flowers.
 
-### Finding and making lists
+### Finding, making and changing lists
 
 The group's page shows its lists as one row of tabs that slides sideways
 (`src/components/list-strip.tsx`), so the row stays one line tall however many lists there are.
@@ -724,13 +828,31 @@ the other in order of name, each with its icon and how many ideas it holds, and 
 up a box to type part of a name in. Tapping a list there shuts the page and shows that list, and
 the row of tabs moves to bring its tab into view.
 
-How the row is moved depends on what it is moved with. With a finger (the phone app, and the
-website on a device with no mouse) there is no scrollbar, and the tabs fade out at the right edge
-to say there are more. With a mouse the wheel slides the row, since a wheel only turns up and
-down, and a slim scrollbar under the tabs can be dragged. The website hides that bar with a CSS
-rule only where the device has no fine pointer.
+A row that slides has to say so, or a tab cut off at its edge only looks broken. Wherever there
+are more tabs out of view, at the left, the right or both, the tabs fade into the page there and
+a small arrow points that way. At an end of the row that side has neither, so the row starts
+with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`.
 
-"New list", at the bottom of the page of every list, opens a page of its own
+How the row is moved depends on what it is moved with. With a finger (the phone app, and the
+website on a device with no mouse) there is no scrollbar and the arrows only point. With a mouse
+an arrow can be clicked to move the row along, the wheel slides the row, since a wheel only turns
+up and down, and a slim scrollbar under the tabs can be dragged. The website hides that bar with
+a CSS rule only where the device has no fine pointer.
+
+A list's own menu is on its tab, so it takes no room on the page. The tab of the list on show
+has three small dots and opens the menu when tapped again. Holding a finger on any list's tab
+opens that list's menu without switching to it. The menu has "Edit list" and "Remove list".
+"Newest" is not a list and has no menu. Holding is a shortcut and never the only way: the dots
+are there for everyone who does not think to hold.
+
+"Edit list" opens a page of its own (`src/app/group/[id]/edit-list.tsx`): the page that makes a
+list, filled in, with the name, the kind and the look saved by one button, and "Remove this
+list" at its foot. The list names in the group's settings open the same page, so there is one
+place a list is changed. A list with ideas on it is never removed: the group's page says so
+before trying, and the page for the list says so if the database refuses.
+
+The last tab in the row is dashed and says "+ Add a list". It and "New list", at the bottom of
+the page of every list, open a page of their own
 (`src/app/group/[id]/new-list.tsx`) with the name, the kind and
 the look, an X to shut it and "Add list" pinned at the bottom. Both pages tell the group page which
 list to show by leaving word in `openList` (`src/lib/data.ts`), which the group page reads when it
@@ -786,6 +908,16 @@ Android phone does not pass on a tap that lands outside the box a button is in.
 
 A guest who moves to an account keeps their comments but not their reactions to other people's
 comments.
+
+### A new comment slides into view
+
+On an idea's page the comments run oldest first, so a new one lands at the bottom, which on a
+long conversation is off the screen. When a comment arrives, your own or someone else's while you
+are looking, the page slides down to it (`slideToEnd` on `Screen` in `src/components/ui.tsx`).
+What counts as an arrival is `arrived` in `src/lib/comments.ts`: a comment that was not there at
+the last look. The page still opens at the top, on the idea, and a comment being changed or
+deleted moves nothing. People who have asked their device for less motion are taken there
+without the slide.
 
 ### Changing or deleting your own comment
 
@@ -878,7 +1010,8 @@ dashboard, Realtime, Settings).
 
 Making a group has two steps: name it, then invite people. The second step is the Invite
 screen with one big button, which hands the invite link to the phone's share sheet (or copies
-it, in a browser without one), and a small "Skip for now". While a group has only one person
+it, in a browser without one), and a small "Invite later, go to the group". Its words say what
+happens when a friend taps the link, and that inviting can wait. While a group has only one person
 in it, its page shows a card saying so with an "Invite" button. The screen for sharing an idea
 as a picture says that a picture cannot let anyone join, and links to the Invite screen.
 
@@ -896,7 +1029,9 @@ tags chosen on the forms are simply not kept.
 
 ### The garden
 
-Another way to look at a group's ideas, reached from the Garden pill on the group's page.
+Another way to look at a group's ideas, reached from the Garden pill on the group's page, or by
+tapping the daisy on the group's cover (see "The daisy on the cover" above). Newcomers are shown
+a pretend one as the last step of the practice round.
 Instead of a list, the group sees a little house on a hilltop, and every idea is a daisy in the
 yard. It sits beside the list and replaces nothing: the arrow at the top goes back to the list.
 The design came in three handoffs, `design_handoff_garden_a/`, `design_handoff_garden_a_v2/` and
@@ -915,7 +1050,15 @@ How to read a flower:
 - **The daisy in the sky** is the group's rank: one petal filled in for each rank reached.
 
 Tapping a flower moves the camera in on it and opens a sheet with who has answered and what can be
-done next: "I'm in" and "Eh" until everyone is in, then "Plan it", then "We did it!". Tapping the
+done next: "Plan it" once everyone is in, then "We did it!" once there is a date. "I'm in" and "Eh"
+are on the sheet at every stage, so an answer can be changed at any time, as it can on the list.
+The one the person has given is tinted and ticked, tapping the other changes the answer, and
+tapping the ticked one again takes the answer back (the garden says "Your answer on ... is taken
+back"). "I'm in" is the filled button only while it is the next thing to do. They were once taken
+off the sheet as soon as a person was in, which left no way to change that answer from the
+garden. Taking an answer back can take "Plan it" away again, since not everyone is in any more.
+On a narrow phone the buttons run on to a second line. The rules are `sheetVotes` and
+`voteAfter` in `src/lib/garden.ts`. Tapping the
 sheet anywhere else opens the idea's own page, with its picture, details and comments. "We did
 it!" sends the flower into the house, and the usual "You did it" screen follows, where a mistaken
 tap can be undone. "Pick for us" chooses a flower: its ring pulses and "How about ...?" shows at
@@ -1073,9 +1216,9 @@ private browser window or on another device.
 | Path | What it holds |
 | --- | --- |
 | `src/app/` | Screens. Each file is a page (Expo Router). |
-| `src/app/index.tsx` | Welcome (name entry) and Home (your groups) |
+| `src/app/index.tsx` | Welcome (what the app is for, and name entry) and Home (your groups) |
 | `src/app/new-group.tsx` | Create a group |
-| `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, and choose light or dark mode |
+| `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, choose light or dark mode, and open the practice round again |
 | `src/app/privacy.tsx` | The privacy policy, at `/privacy`. Its words are in `src/lib/privacy.ts` |
 | `src/app/notifications.tsx` | Choose which notifications to get |
 | `src/app/admin.tsx` | The admin page, at `/admin`. Only for the people in the `admins` table |
@@ -1094,10 +1237,13 @@ private browser window or on another device.
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
 | `src/app/group/[id]/settings.tsx` | Rename the group, tidy its lists, remove people, replace the invite link, leave |
+| `src/app/group/[id]/edit-list.tsx` | Change a list: its name, its kind, its icon and colour, or remove it |
 | `src/components/` | Shared interface pieces (buttons, cards, logo) |
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
+| `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
+| `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |
 | `src/lib/picture-crop.ts`, `src/components/picture-crop.tsx` | Choosing which part of a photo an idea shows: the sums, and the frame to drag it behind |
 | `src/lib/idea-photos.ts` | A photo found by search as an idea's picture: only its address and credit are kept |

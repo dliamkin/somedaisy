@@ -6,6 +6,7 @@ import type { Profile } from './data';
 import { googlePhoto } from './google';
 import { syncPush } from './push';
 import { isConfigured, supabase } from './supabase';
+import { useTour } from './tour';
 
 type SessionValue = {
   ready: boolean;
@@ -125,6 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const mounted = useRef(true);
   // A guest being started right now, so two things asking at once share the one guest.
   const starting = useRef<Promise<string> | null>(null);
+  const { newcomer } = useTour();
 
   const show = useCallback((who: Who) => {
     if (!mounted.current) return;
@@ -181,12 +183,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const row = { id, name: name.trim(), color };
       const { error: err } = await supabase.from('profiles').upsert(row);
       if (err) throw new Error(err.message);
+      // Someone with no name until now is new here, and is shown round. Changing a name later is not that.
+      if (!profile) newcomer();
       // Someone naming themselves for the first time after signing in with Google gets their photo too.
       const saved = await withPhoto(supabase, { ...profile, ...row }, photo).catch(() => ({ ...profile, ...row }));
       setProfile(saved);
       void syncPush();
     },
-    [userId, ensureUser, profile, photo],
+    [userId, ensureUser, profile, photo, newcomer],
   );
 
   const showPhoto = useCallback(
