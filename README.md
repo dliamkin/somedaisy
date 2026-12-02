@@ -152,6 +152,22 @@ information to a new company, update them in the same change and move the date f
 It promises one thing that needs doing by hand: mail sent to `hello@somedaisy.com` has to reach
 someone (Cloudflare > Email > Email Routing can forward it).
 
+### Terms of service
+
+The terms are the page at `https://somedaisy.com/terms`, linked beside the privacy policy on the
+welcome and account screens, and each of the two pages links to the other. That address is the
+one to give Google's sign-in branding page as the "Application terms of service link". Their words
+live in `src/lib/terms.ts`: when what people may add changes, or how something is reported or
+removed, update them in the same change and move the date forward.
+
+The screens where someone new starts say "By continuing you agree to the terms": the welcome
+screen, an invite link opened by someone with no name yet, and the sign-in screen for someone
+with no name yet (`agree` on `LegalLinks` in `src/components/legal-links.tsx`).
+
+They promise two things that need doing by hand: a report sent to `hello@somedaisy.com` gets
+read, and whoever loses an account for breaking the terms is told why when there is an address
+to tell them at.
+
 ### Counting visits to the website
 
 The website's visits are counted by Cloudflare Web Analytics. Nothing in this project turns it
@@ -1220,6 +1236,7 @@ private browser window or on another device.
 | `src/app/new-group.tsx` | Create a group |
 | `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, choose light or dark mode, and open the practice round again |
 | `src/app/privacy.tsx` | The privacy policy, at `/privacy`. Its words are in `src/lib/privacy.ts` |
+| `src/app/terms.tsx` | The terms of service, at `/terms`. Their words are in `src/lib/terms.ts` |
 | `src/app/notifications.tsx` | Choose which notifications to get |
 | `src/app/admin.tsx` | The admin page, at `/admin`. Only for the people in the `admins` table |
 | `src/app/profile.tsx` | Change your name and colour, and show or hide your Google photo |

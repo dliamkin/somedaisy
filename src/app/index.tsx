@@ -8,7 +8,7 @@ import { GroupCard } from '@/components/group-card';
 import { Logo } from '@/components/logo';
 import { NameForm } from '@/components/name-form';
 import { NotificationsCard } from '@/components/notifications-card';
-import { PrivacyLink } from '@/components/privacy-link';
+import { LegalLinks } from '@/components/legal-links';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Avatar, Button, Card, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import { useCoverPhotos } from '@/lib/cover-addresses';
@@ -104,7 +104,8 @@ function Welcome() {
         Got an invite link? Open it and you will land in the group.
       </T>
       <Button label="I already have an account" kind="ghost" small onPress={() => router.push('/account?mode=signin' as never)} />
-      <PrivacyLink />
+      {/* Picking a name here is how someone new starts, so this is where they are told about the terms. */}
+      <LegalLinks agree />
     </Screen>
   );
 }
