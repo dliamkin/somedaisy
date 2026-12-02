@@ -312,7 +312,10 @@ export function YouDidIt({
   onUndo,
   undoing,
   lists,
+  closeLabel = 'Nice',
 }: {
+  /** What the button that puts the screen away says. The practice round, which carries on after it, says so. */
+  closeLabel?: string;
   /** The group's lists in their usual order, so the stamp matches its list's icon and colour. */
   lists?: StampList[];
   /** Takes the mark back, with its points and stamp. Left out when undo is not on offer. */
@@ -386,7 +389,7 @@ export function YouDidIt({
         </PopIn>
       ) : null}
       <PopIn delay={700}>
-        <Button label="Nice" kind="outline" onPress={onClose} />
+        <Button label={closeLabel} kind="outline" onPress={onClose} />
       </PopIn>
       {onUndo ? (
         <PopIn delay={820}>

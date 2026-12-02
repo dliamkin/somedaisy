@@ -25,8 +25,9 @@
 -- The numbers: 12 searches and 12 saved photos an hour for each person. They are the two
 -- numbers in take_photo_search below. Saved photos were 6 until ideas could have a found photo
 -- too (update 022): a save tells Unsplash the photo was put to use, which it asks to be told,
--- so there are as many of those as searches. Once Unsplash approves the app for production
--- there is room for more: change them there and run this file again.
+-- so there are as many of those as searches. Unsplash has since approved the app for production,
+-- and update 029 raises both to 40. Running this file again puts them back to 12, so run update
+-- 029 after it.
 
 -- ---------- What has been asked for lately ----------
 

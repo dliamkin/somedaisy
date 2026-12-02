@@ -149,19 +149,51 @@ export function tallyWords(votes: Vote[]): string {
 
 /**
  * The group's reactions as they will be once this person's answer is saved, so the flower can
- * answer the tap at once. "I'm in" and "Eh" replace each other, as they do in the database.
+ * answer the tap at once. "I'm in" and "Eh" replace each other, as they do in the database, and
+ * 0 takes the answer back, leaving neither.
  */
-export function withVote(reactions: Reaction[], ideaId: string, userId: string, vote: 1 | 2): Reaction[] {
+export function withVote(reactions: Reaction[], ideaId: string, userId: string, vote: Vote): Reaction[] {
   const others = reactions.filter((r) => !(r.idea_id === ideaId && r.user_id === userId && (r.emoji === '👍' || r.emoji === '👎')));
-  return [...others, { idea_id: ideaId, user_id: userId, emoji: vote === 1 ? '👍' : '👎' }];
+  return vote === 0 ? others : [...others, { idea_id: ideaId, user_id: userId, emoji: vote === 1 ? '👍' : '👎' }];
 }
 
 /**
- * Which buttons an idea's sheet shows. "I'm in" and "Eh" while it is still gathering answers and
- * this person has not said they are in. "Plan it" once everyone is in. "We did it!" once it has a date.
+ * What tapping an answer on an idea's sheet leaves this person with. Tapping the answer they
+ * have already given takes it back, as it does on the list. Anything else is their new answer.
  */
-export function sheetButtons(stage: Stage, mine: Vote): { vote: boolean; plan: boolean; done: boolean } {
-  return { vote: stage < 3 && mine !== 1, plan: stage === 3, done: stage === 4 };
+export function voteAfter(mine: Vote, tapped: 1 | 2): Vote {
+  return mine === tapped ? 0 : tapped;
+}
+
+/** The buttons an idea's sheet shows for what comes next: "Plan it" once everyone is in, "We did it!" once it has a date. */
+export function sheetButtons(stage: Stage): { plan: boolean; done: boolean } {
+  return { plan: stage === 3, done: stage === 4 };
+}
+
+/** One of the two answers on an idea's sheet, as its button shows it. */
+export type SheetVote = {
+  vote: 1 | 2;
+  label: string;
+  /** True when it is this person's answer: its button is ticked, and tapping it takes the answer back. */
+  chosen: boolean;
+  /** True for the one filled button: "I'm in", while that is the next thing for this person to do. */
+  main: boolean;
+  /** What a screen reader says for it. */
+  says: string;
+};
+
+/**
+ * "I'm in" and "Eh" on an idea's sheet. Both are always there, whatever stage the idea is at, so
+ * an answer can be changed or taken back at any time, as it can on the list. The one this person
+ * has given is marked as chosen.
+ */
+export function sheetVotes(stage: Stage, mine: Vote): SheetVote[] {
+  const one = (vote: 1 | 2): SheetVote => {
+    const label = voteWords(vote);
+    const chosen = mine === vote;
+    return { vote, label, chosen, main: vote === 1 && !chosen && stage < 3, says: chosen ? `${label}, your answer. Tap to take it back` : label };
+  };
+  return [one(1), one(2)];
 }
 
 /**

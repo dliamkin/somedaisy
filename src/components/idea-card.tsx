@@ -139,11 +139,11 @@ export function IdeaCard({
 
   // The date button: the main thing to do with an idea, so it alone has its name on show. A date
   // already set always shows, and can be changed or taken off, even on a list that no longer has dates.
-  const date = planned ? (
-    <IconAction tip="end" icon="date" strong label={`Planned for ${planned}. Change date`} text={planned} onPress={onPlan} />
-  ) : canDate ? (
-    <Button label="Plan it" small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} />
-  ) : null;
+  // It is not beside the votes: there it was pushed onto a line of its own as soon as the votes
+  // took more than half the card, with the button that finishes the plan on another line under it.
+  // The two share one row, under the votes: when it is, at the left, and finishing it at the right.
+  const planDate = planned ? <IconAction tip="start" icon="date" strong label={`Planned for ${planned}. Change date`} text={planned} onPress={onPlan} /> : null;
+  const planIt = !planned && canDate ? <Button label="Plan it" small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} /> : null;
 
   return (
     // The whole card can be tapped. It is left out of what a keyboard and a screen reader step
@@ -233,7 +233,7 @@ export function IdeaCard({
         </View>
       ) : null}
 
-      {/* The votes, and at the right the date. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
+      {/* The votes, and at the right "Plan it" until the idea has a date. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: toDo ? 6 : 2, paddingHorizontal: 12, paddingVertical: 10 }}>
         {toDo ? (
           <>
@@ -263,7 +263,7 @@ export function IdeaCard({
             <IconAction tip="start" icon="emoji" label="Add a reaction" onPress={onPickEmoji} />
           </>
         )}
-        {date ? <View style={{ marginLeft: 'auto' }}>{date}</View> : null}
+        {planIt ? <View style={{ marginLeft: 'auto' }}>{planIt}</View> : null}
       </View>
 
       {pickerOpen ? (
@@ -295,7 +295,7 @@ export function IdeaCard({
           just gave the idea a date comes back to this card, often with that one scrolled out of sight. */}
       {idea.planned_for ? (
         <View style={{ paddingHorizontal: SIDE, paddingBottom: 10, gap: 8 }}>
-          <DoneButtons started={countdown(idea.planned_for, now) === null} confirming={confirming} onAskDone={onAskDone} onDone={onDone} onNotYet={onNotYet} />
+          <DoneButtons started={countdown(idea.planned_for, now) === null} confirming={confirming} onAskDone={onAskDone} onDone={onDone} onNotYet={onNotYet} lead={planDate} />
         </View>
       ) : null}
 

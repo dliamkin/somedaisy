@@ -12,14 +12,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { HOUSE_PAINTS, POSTCARD } from '@/garden/palette';
-import { STAGE_NAMES, voteWords, type Stage, type Vote } from '@/lib/garden';
+import { STAGE_NAMES, voteWords, type SheetVote, type Stage, type Vote } from '@/lib/garden';
 import { finishedLine, sourceWords, thingsWords, type Finished, type HouseWall } from '@/lib/garden-house';
 import { EXTRAS, houseWords, LAWNS, PAINT_NAMES, type Extra, type GardenLook } from '@/lib/garden-look';
 import { light, useTheme } from '@/lib/theme';
 
 import { useReducedMotion } from './celebrate';
 import { PhotoCredit } from './cover-credit';
-import { BackIcon } from './daisy';
+import { DeleteDoneLink } from './delete-done';
+import { BackIcon, CheckIcon } from './daisy';
 import { T } from './ui';
 
 // Moving and fading can run off the main thread on phones. The web has no such thing.
@@ -73,11 +74,17 @@ type PillKind = 'primary' | 'outline' | 'soft' | 'text';
  * A button over the garden: filled, outlined in the button colour, outlined faintly, or words
  * alone. `pad` is the space either side of its words, and `ink` colours an outlined or plain one,
  * its outline included, for when it sits on something dark.
+ *
+ * `chosen` is for a button that is one of a few answers and is the one given: it is tinted, ringed
+ * in the button colour and ticked, whatever its kind. `says` is what a screen reader says, when
+ * the words alone are not enough.
  */
 export function Pill({
   label,
   onPress,
   kind = 'primary',
+  chosen,
+  says,
   disabled,
   pad,
   ink,
@@ -86,18 +93,20 @@ export function Pill({
   label: string;
   onPress: () => void;
   kind?: PillKind;
+  chosen?: boolean;
+  says?: string;
   disabled?: boolean;
   pad?: number;
   ink?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
-  const words = kind === 'primary' ? colors.onButton : (ink ?? (kind === 'soft' ? colors.text : colors.link));
+  const words = chosen ? colors.text : kind === 'primary' ? colors.onButton : (ink ?? (kind === 'soft' ? colors.text : colors.link));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      accessibilityLabel={says ?? label}
+      accessibilityState={{ disabled: Boolean(disabled), selected: chosen }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -105,16 +114,19 @@ export function Pill({
           height: 44,
           paddingHorizontal: pad ?? (kind === 'text' ? 14 : 22),
           borderRadius: 22,
+          flexDirection: 'row',
+          gap: 6,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: kind === 'primary' ? colors.button : 'transparent',
-          borderWidth: kind === 'outline' ? 2 : kind === 'soft' ? 1.5 : 0,
-          borderColor: ink ?? (kind === 'outline' ? colors.button : colors.outline),
+          backgroundColor: chosen ? colors.selected : kind === 'primary' ? colors.button : 'transparent',
+          borderWidth: chosen || kind === 'outline' ? 2 : kind === 'soft' ? 1.5 : 0,
+          borderColor: chosen ? colors.button : (ink ?? (kind === 'outline' ? colors.button : colors.outline)),
           opacity: disabled ? 0.45 : 1,
           transform: [{ scale: pressed ? 0.96 : 1 }],
         },
         style,
       ]}>
+      {chosen ? <CheckIcon size={14} color={colors.text} /> : null}
       <T size={15} weight="extra" color={words} lines={1}>
         {label}
       </T>
@@ -403,7 +415,9 @@ export type SheetIdea = {
   members: SheetMember[] | null;
   /** In a bigger group, the answers counted up instead. */
   tally: string | null;
-  buttons: { vote: boolean; plan: boolean; done: boolean };
+  /** "I'm in" and "Eh", with the one this person has given marked as chosen. */
+  votes: SheetVote[];
+  buttons: { plan: boolean; done: boolean };
   /** Who watering would nudge, as the button says them: "Sam and Alex". Null when there is nobody to nudge. */
   nudge: string | null;
 };
@@ -415,6 +429,9 @@ export type SheetIdea = {
  *
  * Tapping the sheet anywhere but on its buttons opens the idea's own page, with its picture, its
  * details and its comments.
+ *
+ * "I'm in" and "Eh" are always on it, after whatever comes next for the idea ("Plan it" or "We
+ * did it!"). The one the person has given is ticked, and tapping it again takes the answer back.
  */
 export function IdeaSheet({
   idea,
@@ -492,10 +509,11 @@ export function IdeaSheet({
           ) : null}
           {/* The buttons run on to a second line when they do not fit: "Close" is pushed to the right, and the watering can comes after it. */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            {about.buttons.vote ? <Pill label="I'm in" disabled={busy} onPress={() => onVote(1)} /> : null}
-            {about.buttons.vote ? <Pill label="Eh" kind="soft" pad={16} disabled={busy} onPress={() => onVote(2)} /> : null}
             {about.buttons.plan ? <Pill label="Plan it" disabled={busy} onPress={onPlan} /> : null}
             {about.buttons.done ? <Pill label="We did it!" disabled={busy} onPress={onDone} /> : null}
+            {about.votes.map((v) => (
+              <Pill key={v.vote} label={v.label} says={v.says} kind={v.main ? 'primary' : 'soft'} chosen={v.chosen} pad={v.main ? undefined : 16} disabled={busy} onPress={() => onVote(v.vote)} />
+            ))}
             <Pill label="Close" kind="text" onPress={onClose} style={{ marginLeft: 'auto' }} />
             {about.nudge ? <Pill label={`Water to nudge ${about.nudge}`} kind="soft" pad={16} disabled={watering} onPress={onWater} style={{ maxWidth: '100%' }} /> : null}
           </View>
@@ -864,7 +882,20 @@ export function LookSheet({
  * what lets it hang in a frame without a caption. `shown` is false when the picture could not be
  * loaded and the card shows the pressed flower instead.
  */
-export function CardSource({ idea, shown, busy, onAdd }: { idea: Pick<Finished, 'source' | 'credit'>; shown: boolean; busy: boolean; onAdd: () => void }) {
+export function CardSource({
+  idea,
+  shown,
+  busy,
+  onAdd,
+  onDelete,
+}: {
+  idea: Pick<Finished, 'source' | 'credit' | 'title'>;
+  shown: boolean;
+  busy: boolean;
+  onAdd: () => void;
+  /** Ask whether to delete this finished idea for everyone. */
+  onDelete: () => void;
+}) {
   const { colors } = useTheme();
   const label = idea.source === 'own' ? 'Change photo' : 'Add our photo';
   return (
@@ -887,6 +918,8 @@ export function CardSource({ idea, shown, busy, onAdd }: { idea: Pick<Finished, 
           {label}
         </T>
       </Pressable>
+      {/* For something the group would rather not keep on its wall. It asks to be sure first. */}
+      <DeleteDoneLink title={idea.title} color={colors.white} disabled={busy} onPress={onDelete} />
     </>
   );
 }

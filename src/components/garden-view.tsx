@@ -117,6 +117,8 @@ type Props = {
   onCard: (card: string | null) => Promise<void>;
   /** The garden could not be drawn at all: this browser has no WebGL. */
   onFailed: () => Promise<void>;
+  /** The garden has been drawn for the first time. */
+  onReady?: () => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 };
 
@@ -292,6 +294,10 @@ export default function GardenView(props: Props) {
     made.setHouse(now.house);
     made.setOverview(now.overview);
     made.setPaused(now.paused || document.hidden);
+    // Two frames on, the first picture of the garden is on the screen.
+    let drawn = requestAnimationFrame(() => {
+      drawn = requestAnimationFrame(() => void latest.current.onReady?.());
+    });
     // Nothing is drawn while the page itself is out of sight.
     const onHidden = () => made.setPaused(latest.current.paused || document.hidden);
     document.addEventListener('visibilitychange', onHidden);
@@ -309,6 +315,7 @@ export default function GardenView(props: Props) {
       }
     }, 300);
     return () => {
+      cancelAnimationFrame(drawn);
       document.removeEventListener('visibilitychange', onHidden);
       clearInterval(usher);
       garden.current = null;

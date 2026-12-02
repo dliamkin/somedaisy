@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { arrowTo, moreEachWay } from '@/lib/sideways';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
+import { afterHold } from './comment-reactions';
+import { ForwardIcon } from './daisy';
 import { Chip, CircleButton } from './ui';
 
 const NEWEST = 'newest';
 // How much of the next tab stays in view when the row moves to show one.
 const PEEK = 24;
-// How wide the fade at the right edge is, on a phone.
-const FADE = 28;
+// How wide the fade at each edge is, and how tall the row of tabs.
+const EDGE = 40;
+const ROW = 44;
+// How long a finger is held on a list's tab before its menu comes up, in milliseconds.
+const HOLD_MS = 450;
 // The name the row goes by on the website, for the rules that draw its scrollbar.
 const WEB_NAME = 'data-list-row';
+// Fading can run off the main thread on phones. The web has no such thing.
+const NATIVE = Platform.OS !== 'web';
 
 type Span = { x: number; width: number };
 type Scroller = ComponentRef<typeof ScrollView>;
@@ -44,13 +52,20 @@ function useFinger(): boolean {
 
 /**
  * The row of list tabs on a group's page: a button for the page of every list, then "Newest" and
- * each list with how many ideas it holds. The button stays put and the tabs slide sideways beside
- * it, so the row never takes more height however many lists there are.
+ * each list with how many ideas it holds, then a dashed tab that makes a new list. The button
+ * stays put and the tabs slide sideways beside it, so the row never takes more height however
+ * many lists there are.
  *
- * A sideways row is hard to search and, with a mouse, hard to move. So the button opens the page
- * of every list, the row moves by itself to show the list that is picked, and on a computer the
- * mouse wheel slides it and a slim scrollbar under it can be dragged. With a finger there is no
- * bar: the tabs fade out at the right edge, which says there are more.
+ * A row that slides has to say so, or a tab cut off at its edge only looks broken. So wherever
+ * there are more tabs out of view, at the left, the right or both, the tabs fade into the page
+ * there and a small arrow points that way. At an end of the row that side has neither. This is
+ * the usual way a row of tabs says it slides. With a finger the arrows only point. With a mouse
+ * they can be clicked to move the row along, the wheel slides it, and a slim scrollbar under it
+ * can be dragged. The row also moves by itself to show the list that is picked.
+ *
+ * A list's own menu (edit it, remove it) is on its tab, so it takes no room of its own: the tab of
+ * the list on show has three small dots and opens the menu when tapped again, and holding a
+ * finger on any list's tab opens that list's menu. "Newest" is not a list and has no menu.
  */
 export function ListStrip({
   lists,
@@ -59,6 +74,8 @@ export function ListStrip({
   activeId,
   onPick,
   onAll,
+  onNew,
+  onMenu,
 }: {
   lists: { id: string; name: string }[];
   /** How many ideas each list holds, by list id. */
@@ -69,14 +86,27 @@ export function ListStrip({
   activeId: string | null;
   onPick: (listId: string | null) => void;
   onAll: () => void;
+  /** Make a new list. */
+  onNew: () => void;
+  /** Open the menu of things to do with a list. */
+  onMenu: (listId: string) => void;
 }) {
-  const { colors, dark } = useTheme();
+  const { colors } = useTheme();
   const finger = useFinger();
   const scroller = useRef<Scroller>(null);
-  // Where each tab sits in the row, and the part of the row that is in view.
+  // Where each tab sits in the row, the part of the row that is in view, and how wide the whole row is.
   const tabs = useRef(new Map<string, Span>());
   const view = useRef<Span>({ x: 0, width: 0 });
+  const whole = useRef(0);
+  // Whether there are tabs out of view at the left and at the right.
+  const [more, setMore] = useState({ before: false, after: false });
   const active = activeId ?? NEWEST;
+
+  const look = () => {
+    const now = moreEachWay(view.current.x, view.current.width, whole.current);
+    setMore((had) => (had.before === now.before && had.after === now.after ? had : now));
+  };
+  const along = (way: 1 | -1) => scroller.current?.scrollTo({ x: arrowTo(view.current.x, view.current.width, whole.current, way), animated: true });
 
   // A list picked somewhere else, such as on the page of every list, may be out of view here.
   useEffect(() => {
@@ -129,7 +159,6 @@ export function ListStrip({
   if (lists.length === 0) return null;
 
   const all = [{ key: NEWEST, label: 'Newest', id: null as string | null, count: undefined as number | undefined }, ...lists.map((l) => ({ key: l.id, label: l.name, id: l.id as string | null, count: counts[l.id] ?? 0 }))];
-  const fadeId = dark ? 'list-row-fade-dark' : 'list-row-fade';
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
@@ -145,46 +174,111 @@ export function ListStrip({
           scrollEventThrottle={32}
           onScroll={(event) => {
             view.current.x = event.nativeEvent.contentOffset.x;
+            look();
           }}
           onLayout={(event) => {
             view.current.width = event.nativeEvent.layout.width;
+            look();
           }}
-          contentContainerStyle={{ gap: 8, paddingRight: finger ? FADE : 8 }}>
-          {all.map((tab) => (
-            <View
-              key={tab.key}
-              onLayout={(event) => {
-                const { x, width } = event.nativeEvent.layout;
-                tabs.current.set(tab.key, { x, width });
-                // A list that was only just made gets its tab after it was picked.
-                if (tab.key === active) bringIntoView(scroller.current, { x, width }, view.current);
-              }}>
-              <Chip
-                label={tab.label}
-                count={tab.count}
-                dark
-                selected={tab.key === active}
-                accessibilityLabel={tab.count === undefined ? `${tab.label}, all ${total} ideas` : `${tab.label}, ${tab.count === 1 ? '1 idea' : `${tab.count} ideas`}`}
-                onPress={() => onPick(tab.id)}
-              />
-            </View>
-          ))}
+          onContentSizeChange={(width) => {
+            whole.current = width;
+            look();
+          }}
+          contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+          {all.map((tab) => {
+            const on = tab.key === active;
+            const listId = tab.id;
+            const ideas = tab.count === 1 ? '1 idea' : `${tab.count} ideas`;
+            return (
+              <View
+                key={tab.key}
+                onLayout={(event) => {
+                  const { x, width } = event.nativeEvent.layout;
+                  tabs.current.set(tab.key, { x, width });
+                  // A list that was only just made gets its tab after it was picked.
+                  if (on) bringIntoView(scroller.current, { x, width }, view.current);
+                }}>
+                <Chip
+                  label={tab.label}
+                  count={tab.count}
+                  dark
+                  selected={on}
+                  // Three dots on the tab of the list on show: tapping it again opens the list's menu.
+                  after={on && listId ? <ActionIcon name="more" size={18} color={colors.onTabOn} /> : undefined}
+                  accessibilityLabel={listId === null ? `${tab.label}, all ${total} ideas` : on ? `${tab.label}, ${ideas}. Open this list's menu: edit, remove` : `${tab.label}, ${ideas}`}
+                  onPress={() => (on && listId ? onMenu(listId) : onPick(listId))}
+                  holdFor={HOLD_MS}
+                  onLongPress={
+                    listId
+                      ? () => {
+                          afterHold();
+                          onMenu(listId);
+                        }
+                      : undefined
+                  }
+                />
+              </View>
+            );
+          })}
+          <Chip label="+ Add a list" dashed accessibilityLabel="Add a list" onPress={onNew} />
         </ScrollView>
-        {finger ? (
-          // The tabs fade into the page at the right edge. It takes no taps: the tab under it still can be tapped.
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, width: FADE, height: 44 }}>
-            <Svg width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none">
-              <Defs>
-                <LinearGradient id={fadeId} x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor={colors.background} stopOpacity={0} />
-                  <Stop offset="1" stopColor={colors.background} stopOpacity={1} />
-                </LinearGradient>
-              </Defs>
-              <Rect width={1} height={1} fill={`url(#${fadeId})`} />
-            </Svg>
-          </View>
-        ) : null}
+        <Edge side="left" on={more.before} onPress={finger ? undefined : () => along(-1)} />
+        <Edge side="right" on={more.after} onPress={finger ? undefined : () => along(1)} />
       </View>
     </View>
+  );
+}
+
+/**
+ * One edge of the row while there are tabs out of view past it: the tabs fade into the page, and
+ * a small arrow points the way. It comes and goes softly. With a finger it takes no taps, so the
+ * tab under it can still be tapped. With a mouse (`onPress`) clicking it moves the row along.
+ */
+function Edge({ side, on, onPress }: { side: 'left' | 'right'; on: boolean; onPress?: () => void }) {
+  const { colors, dark } = useTheme();
+  const [seen] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const run = Animated.timing(seen, { toValue: on ? 1 : 0, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE });
+    run.start();
+    return () => run.stop();
+  }, [on, seen]);
+  // One name for each edge and mode, since a website shares names across the page.
+  const fadeId = `list-row-${side}${dark ? '-dark' : ''}`;
+  const left = side === 'left';
+  const arrow = (
+    // The caret points right. At the left edge it is turned round.
+    <View style={left ? { transform: [{ scaleX: -1 }] } : null}>
+      <ForwardIcon size={14} color={colors.text} />
+    </View>
+  );
+  const place = { position: 'absolute', top: 0, bottom: 0, width: 18, alignItems: 'center', justifyContent: 'center', ...(left ? { left: 0 } : { right: 0 }) } as const;
+  return (
+    <Animated.View
+      testID={`list-row-more-${side}`}
+      pointerEvents={on && onPress ? 'auto' : 'none'}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[{ position: 'absolute', top: 0, width: EDGE, height: ROW, opacity: seen }, left ? { left: 0 } : { right: 0 }]}>
+      <Svg width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none">
+        <Defs>
+          {/* The page's own colour: solid at the edge, where the arrow is, and gone by the inner side. */}
+          <LinearGradient id={fadeId} x1={left ? 0 : 1} y1="0" x2={left ? 1 : 0} y2="0">
+            <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
+            <Stop offset="0.4" stopColor={colors.background} stopOpacity={0.9} />
+            <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={1} height={1} fill={`url(#${fadeId})`} />
+      </Svg>
+      {onPress ? (
+        // The tabs can all be reached with a keyboard already, so this is for the mouse only.
+        <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onPress} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <View style={place}>{arrow}</View>
+        </Pressable>
+      ) : (
+        <View style={place}>{arrow}</View>
+      )}
+    </Animated.View>
   );
 }

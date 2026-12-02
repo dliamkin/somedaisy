@@ -27,6 +27,8 @@ export function GroupCard({
   petals,
   next,
   photo,
+  hold,
+  onPhoto,
   onPress,
   onMenu,
 }: {
@@ -38,6 +40,10 @@ export function GroupCard({
   next?: string | null;
   /** Where the cover's photo loads from, when it has one (see `useCoverPhotos`). */
   photo?: { uri: string; key?: string } | null;
+  /** Keeps the photo back once it has loaded, so Home can show every card's photo together (see `usePhotosTogether`). */
+  hold?: boolean;
+  /** Told when the photo has loaded or failed. */
+  onPhoto?: () => void;
   onPress: () => void;
   /** Opens the group's menu. Left out, the card has no menu button. */
   onMenu?: () => void;
@@ -52,7 +58,7 @@ export function GroupCard({
       {/* The card carries the shadow. The box inside it cuts the cover to the card's rounded corners. */}
       <Card style={{ padding: 0, gap: 0, borderRadius: RADIUS }}>
         <View style={{ borderRadius: RADIUS, overflow: 'hidden' }}>
-          <Cover cover={cover} place="card" name={group.name} earned={petals} photo={photo} />
+          <Cover cover={cover} place="card" name={group.name} earned={petals} photo={photo} hold={hold} onPhoto={onPhoto} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10, paddingRight: 14, paddingBottom: 12, paddingLeft: 16, minHeight: 48 }}>
             {/* One line only: the rank, then what is next. Whatever does not fit is cut off. */}
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

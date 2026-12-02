@@ -1,10 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isDark, type Cover as CoverData } from '@/lib/covers';
+import type { DaisyPlace } from '@/lib/daisy-dive';
 import type { IconName } from '@/lib/looks';
 import { searchedPhoto } from '@/lib/photo-search';
 import { useTheme } from '@/lib/theme';
@@ -39,7 +40,7 @@ export type CoverAction = { label: string; icon: (color: string) => ReactNode; o
  *
  * `under` goes below the name on the cover (see `Cover`). `footer` is pinned to the bottom of the
  * screen on a band of flowers. `seam` hangs at the right on the line where the panel meets the
- * cover, drawn over both.
+ * cover, drawn over both. `onDaisy` makes the cover's daisy lead somewhere (see `Cover`).
  *
  * A box on the page that is being typed in is kept above the keyboard, as on every other page
  * (see `useKeepInView`), and clear of the small bar. Sliding the page puts the keyboard away,
@@ -51,6 +52,7 @@ export function CoverPage({
   earned,
   photo,
   onBack,
+  onDaisy,
   actions,
   under,
   seam,
@@ -62,8 +64,9 @@ export function CoverPage({
   earned: number;
   photo?: { uri: string; key?: string } | null;
   onBack: () => void;
+  onDaisy?: (from: DaisyPlace | null) => void;
   actions: CoverAction[];
-  under?: ReactNode | ((ink: string) => ReactNode);
+  under?: ReactNode | ((ink: string, shade: TextStyle | null) => ReactNode);
   seam?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
@@ -112,6 +115,7 @@ export function CoverPage({
             name={name}
             earned={earned}
             photo={photo}
+            onDaisy={onDaisy}
             inset={insets.top}
             above={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

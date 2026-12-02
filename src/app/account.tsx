@@ -25,6 +25,7 @@ import { googleAvailable, signInWithGoogle } from '@/lib/google';
 import { forgetDevice } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+import { useTour } from '@/lib/tour';
 
 // "keep" adds an email to the guest on this device. "signin" switches this device to an account that already exists.
 type Mode = 'keep' | 'signin';
@@ -38,6 +39,7 @@ export default function Account() {
 function SignedIn({ email }: { email: string }) {
   const { colors } = useTheme();
   const { profile, refresh } = useSession();
+  const { open: showTour } = useTour();
   const { notice } = useLocalSearchParams<{ notice?: string }>();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,6 +85,8 @@ function SignedIn({ email }: { email: string }) {
       </Card>
       <Button label="Notification settings" kind="outline" small onPress={() => router.push('/notifications' as never)} />
       <AppearanceRow />
+      {/* The practice round a newcomer is given once, for anyone who would like to go through it again. */}
+      <Button label="How SomeDaisy works" kind="outline" small onPress={showTour} />
       <ErrorNote message={error} />
       {confirming ? (
         <Card style={{ padding: 18 }}>
@@ -111,6 +115,7 @@ function Guest({ guest }: { guest: Profile | null }) {
   const hasProfile = Boolean(guest);
   const params = useLocalSearchParams<{ mode?: string }>();
   const { refresh } = useSession();
+  const { open: showTour } = useTour();
   // Someone who has not picked a name yet has nothing to keep, so they can only sign in.
   const [mode, setMode] = useState<Mode>(hasProfile && params.mode !== 'signin' ? 'keep' : 'signin');
   const [email, setEmail] = useState('');
@@ -252,6 +257,8 @@ function Guest({ guest }: { guest: Profile | null }) {
         />
       ) : null}
       {hasProfile ? <Button label="Change name or colour" kind="ghost" small onPress={() => router.push('/profile' as never)} disabled={busy} /> : null}
+      {/* A guest's settings are on this page too, so the way back to the practice round is as well. */}
+      {hasProfile ? <Button label="How SomeDaisy works" kind="ghost" small onPress={showTour} disabled={busy} /> : null}
       {hasProfile ? <DeleteAccount guest disabled={busy || googleBusy} /> : null}
       <PrivacyLink />
     </Screen>
