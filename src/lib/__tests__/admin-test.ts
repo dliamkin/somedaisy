@@ -7,7 +7,9 @@ import {
   countOf,
   coverSays,
   dayOf,
+  goneSays,
   groupDetailFrom,
+  handledLine,
   isId,
   listedFrom,
   loadGroup,
@@ -15,10 +17,14 @@ import {
   loadOverview,
   loadPeople,
   loadPerson,
+  loadReports,
+  NO_REPORTS,
   NOT_LOADED,
   overviewFrom,
   PAGE,
   personDetailFrom,
+  reportHeading,
+  reportLines,
   SEARCH_MAX,
   share,
   signsInWith,
@@ -334,5 +340,132 @@ describe('the words on the page', () => {
     expect(coverSays('look')).toBe('A three-colour look');
     expect(coverSays('search')).toBe('A photo from search');
     expect(coverSays('something new')).toBe('A classic colour');
+  });
+});
+
+describe('reports', () => {
+  const REPORT = '22222222-3333-4444-8555-666666666666';
+  /** A report as the database sends it: a comment of Bo's, reported by Ann in Friends. */
+  const reportRow = (over: Record<string, unknown> = {}) => ({
+    id: REPORT,
+    created_at: '2026-12-02T10:00:00+00:00',
+    kind: 'comment',
+    reason: 'hateful',
+    note: 'Unkind',
+    copy: { body: 'A rude thing to say', idea: 'Picnic' },
+    reporter: ID,
+    reporter_name: 'Ann',
+    about: OTHER,
+    about_name: 'Bo',
+    group_id: OTHER,
+    group_name: 'Friends',
+    group_there: true,
+    there: true,
+    handled_at: null,
+    handled_note: null,
+    total: '3',
+    ...over,
+  });
+
+  it('reads the reports waiting, with the copy of what was reported', async () => {
+    const client = fakeClient(async () => ({ data: [reportRow()], error: null }));
+    const found = await loadReports(true);
+    expect(found.total).toBe(3);
+    expect(found.rows).toEqual([
+      {
+        id: REPORT,
+        created_at: '2026-12-02T10:00:00+00:00',
+        kind: 'comment',
+        reason: 'Threats, bullying or hate',
+        note: 'Unkind',
+        lines: [
+          { label: 'The comment', value: 'A rude thing to say' },
+          { label: 'On the idea', value: 'Picnic' },
+        ],
+        reporter: { id: ID, name: 'Ann' },
+        about: { id: OTHER, name: 'Bo' },
+        group: { id: OTHER, name: 'Friends', there: true },
+        there: true,
+        handled_at: null,
+        handled_note: null,
+      },
+    ]);
+    expect(client.rpc).toHaveBeenCalledWith('admin_reports', { p_open: true, p_limit: PAGE, p_offset: 0 });
+  });
+
+  it('asks for the ones dealt with, and for more of them', async () => {
+    const client = fakeClient(async () => ({ data: [reportRow({ handled_at: '2026-12-03T09:00:00+00:00', handled_note: 'Removed the comment' })], error: null }));
+    const [report] = (await loadReports(false, 50)).rows;
+    expect([report.handled_at, report.handled_note]).toEqual(['2026-12-03T09:00:00+00:00', 'Removed the comment']);
+    expect(client.rpc).toHaveBeenCalledWith('admin_reports', { p_open: false, p_limit: PAGE, p_offset: 50 });
+  });
+
+  it('shows the parts of an idea that were kept, and leaves out the empty ones', () => {
+    expect(reportLines('idea', { title: 'Picnic', note: 'Bring a blanket', link: 'https://example.com/park', picture: 'group/picture.jpg', photo: 'https://images.unsplash.com/photo-1' })).toEqual([
+      { label: 'The idea', value: 'Picnic' },
+      { label: 'Its note', value: 'Bring a blanket' },
+      { label: 'Its link', value: 'https://example.com/park' },
+      { label: 'Its picture, in idea-pictures', value: 'group/picture.jpg' },
+      { label: 'Its photo, found by search', value: 'https://images.unsplash.com/photo-1' },
+    ]);
+    expect(reportLines('idea', { title: 'Picnic', note: '  ', link: null })).toEqual([{ label: 'The idea', value: 'Picnic' }]);
+    expect(reportLines('person', { name: 'Bo' })).toEqual([{ label: 'Their name', value: 'Bo' }]);
+    // Something that is not a copy shows nothing, and so does a part meant for another kind.
+    for (const odd of [null, 'words', ['Picnic'], 7]) expect(reportLines('idea', odd)).toEqual([]);
+    expect(reportLines('person', { body: 'A rude thing to say' })).toEqual([]);
+  });
+
+  it('has words for a report whose people or group have gone', async () => {
+    fakeClient(async () => ({ data: [reportRow({ reporter: null, reporter_name: null, about: null, about_name: 'Bo', group_there: false, there: false })], error: null }));
+    const [report] = (await loadReports(true)).rows;
+    expect(report.reporter).toEqual({ id: null, name: 'Someone who has left' });
+    expect(report.about).toEqual({ id: null, name: 'Bo' });
+    expect(report.group.there).toBe(false);
+    fakeClient(async () => ({ data: [reportRow({ kind: 'idea', about: null, about_name: null })], error: null }));
+    expect((await loadReports(true)).rows[0].about).toBeNull();
+  });
+
+  it('leaves out a row that is not a report it knows how to show', async () => {
+    fakeClient(async () => ({ data: [reportRow({ kind: 'group' }), reportRow({ id: 'not an id' }), reportRow({ id: null }), null, reportRow({ reason: 'something new' })], error: null }));
+    const found = await loadReports(true);
+    expect(found.rows.map((r) => r.reason)).toEqual(['Something else']);
+  });
+
+  it('says to run the update when the database has no reports yet, and the plain thing otherwise', async () => {
+    fakeClient(async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.admin_reports' } }));
+    await expect(loadReports(true)).rejects.toThrow(NO_REPORTS);
+    expect(NO_REPORTS).toContain('030-reports.sql');
+    fakeClient(async () => ({ data: null, error: { code: '42501', message: 'Not allowed' } }));
+    await expect(loadReports(true)).rejects.toThrow(NOT_LOADED);
+    fakeClient(async () => {
+      throw new Error('offline');
+    });
+    await expect(loadReports(true)).rejects.toThrow(NOT_LOADED);
+  });
+
+  it('heads a report with what it is about', () => {
+    const bo = { id: OTHER, name: 'Bo' };
+    expect(reportHeading({ kind: 'comment', about: bo })).toBe('A comment by Bo');
+    expect(reportHeading({ kind: 'idea', about: bo })).toBe('An idea added by Bo');
+    expect(reportHeading({ kind: 'person', about: bo })).toBe('A person: Bo');
+    expect(reportHeading({ kind: 'comment', about: null })).toBe('A comment by someone who has left');
+    expect(reportHeading({ kind: 'idea', about: null })).toBe('An idea');
+    expect(reportHeading({ kind: 'person', about: null })).toBe('A person: someone with no name');
+  });
+
+  it('says when what was reported is no longer there', () => {
+    const group = { id: OTHER, name: 'Friends', there: true };
+    expect(goneSays({ kind: 'comment', there: true, group })).toBeNull();
+    expect(goneSays({ kind: 'comment', there: false, group })).toBe('The comment has since been deleted.');
+    expect(goneSays({ kind: 'idea', there: false, group })).toBe('The idea has since been removed.');
+    expect(goneSays({ kind: 'person', there: false, group })).toBe('They are no longer in the group.');
+    expect(goneSays({ kind: 'idea', there: true, group: { ...group, there: false } })).toBe('The group has since been deleted, with everything in it.');
+  });
+
+  it('writes the line that marks a report as dealt with, for that report alone', () => {
+    const line = handledLine(REPORT);
+    expect(line).toBe(`update public.reports set handled_at = now(), handled_note = 'What you did about it' where id = '${REPORT}';`);
+    // Without its "where", the line would mark every report.
+    expect(line).toMatch(/ where id = '[0-9a-f-]{36}';$/);
   });
 });

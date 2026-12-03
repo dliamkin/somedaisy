@@ -2,6 +2,8 @@ import { guessIcon } from '../looks';
 import { breakdown } from '../points';
 import { STARTER_LISTS } from '../theme';
 import {
+  BACK_A_STEP,
+  canGoBack,
   endingFor,
   ENDINGS,
   flowerSays,
@@ -137,10 +139,51 @@ describe('going through the practice round', () => {
     expect(practiceAfter(roundAt('garden'), { do: 'back' })).toEqual({ at: 'done', idea: TACOS, when: SATURDAY.toISOString() });
   });
 
-  it('has nothing to go back to at the first stage or the last page', () => {
+  it('goes back from the last page into the garden', () => {
+    expect(practiceAfter(roundAt('end'), { do: 'back' })).toEqual({ at: 'yard', idea: TACOS, when: SATURDAY.toISOString() });
+  });
+
+  it('goes back from the last page to the garden button where the garden could not be drawn', () => {
+    const end = practiceAfter(roundAt('yard'), { do: 'seen', failed: true });
+    expect(end.at).toBe('end');
+    // Back into a garden that cannot be drawn would land on the last page again at once.
+    expect(practiceAfter(end, { do: 'back' }).at).toBe('garden');
+    // And a garden that failed is not something any other stage can be told.
+    const plan = roundAt('plan');
+    expect(practiceAfter(plan, { do: 'seen', failed: true })).toBe(plan);
+  });
+
+  it('has nothing to go back to at the first stage', () => {
     expect(practiceAfter(PRACTICE_START, { do: 'back' })).toBe(PRACTICE_START);
-    const end = roundAt('end');
-    expect(practiceAfter(end, { do: 'back' })).toBe(end);
+  });
+
+  it('offers the way back at every stage but the first', () => {
+    for (const stage of STAGES) expect(canGoBack(roundAt(stage))).toBe(stage !== 'add');
+  });
+
+  it('can be gone back through from the last page to the first stage, and forward again', () => {
+    let round = roundAt('end');
+    const been: Stage[] = [round.at];
+    while (canGoBack(round)) {
+      round = practiceAfter(round, { do: 'back' });
+      been.push(round.at);
+    }
+    // The celebration is a moment, and is not gone back to.
+    expect(been).toEqual(['end', 'yard', 'garden', 'done', 'day', 'plan', 'in', 'add']);
+    expect(round).toEqual(PRACTICE_START);
+    for (const tap of TAPS) round = practiceAfter(round, tap);
+    expect(round).toEqual(roundAt('end'));
+  });
+
+  it('keeps the idea and the day when going back to a step that came after they were chosen', () => {
+    const garden = practiceAfter(practiceAfter(roundAt('end'), { do: 'back' }), { do: 'back' });
+    expect(garden).toEqual({ at: 'garden', idea: TACOS, when: SATURDAY.toISOString() });
+    expect(practiceAfter(roundAt('plan'), { do: 'back' }).idea).toEqual(TACOS);
+  });
+
+  it('names the back arrow without the word a real screen uses for leaving it', () => {
+    expect(BACK_A_STEP).toBe('Back a step');
+    expect(Object.values(PRACTICE_BUTTONS)).not.toContain(BACK_A_STEP);
   });
 });
 

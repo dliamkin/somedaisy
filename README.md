@@ -10,8 +10,9 @@ Phase 2 so far: plans. Any idea can be given a day and a time of day, planned id
 "Coming up" at the top of the group, and marking a plan as done moves it from the lists to
 "Things we did" and earns the group points and a stamp.
 And accounts: a guest can add an email, or continue with Google on the website, to keep their groups and sign in on other devices.
-And push notifications on phones, kept deliberately few: a reaction to or comment on an idea you
-added, and a reminder before a plan. Each person can switch any of them off.
+And push notifications on phones, kept deliberately few: a comment in one of your groups, a
+reaction to an idea you added or a comment you wrote, and a reminder before a plan. Each person
+can switch any of them off.
 And comments: every idea has a conversation any member of the group can add to, a comment can
 be reacted to with an emoji, and you can change or delete your own.
 
@@ -80,14 +81,27 @@ needs `supabase/updates/004-profile-photo.sql`; without it everyone keeps their 
 
 ### Push notifications
 
-Only three things send a notification: someone else reacting to an idea you added (one per person
-per ten minutes, however many emoji they tap), someone else commenting on an idea you added (again
-one per person per ten minutes, unless you have answered in between), and a reminder to the group
-about two hours before a plan. Adding ideas and picking dates stay quiet. Comments need
-`supabase/updates/003-comments.sql`. Each person can switch any kind off under
-Notification settings, reached from the home screen or the account screen; the choice follows them
-to every phone. The database sends the notifications through Expo's push service; there is no
+Only a few things send a notification:
+
+- **A reaction to an idea you added**, from someone else: one per person per ten minutes, however
+  many emoji they tap.
+- **A comment on an idea in one of your groups**, from someone else. Everyone else in the group
+  hears, not only whoever added the idea, so an answer to something you wrote reaches you. One
+  per person per idea per ten minutes, unless someone else has commented in between.
+- **A reaction to a comment you wrote**, from someone else: one per person per comment per ten
+  minutes. Changing the emoji, or taking it off and putting it back, stays quiet.
+- **A reminder** to the group about two hours before a plan.
+
+Adding ideas and picking dates stay quiet. Comments need `supabase/updates/003-comments.sql`.
+Each person can switch any kind off under Notification settings, reached from the home screen or
+the account screen; the choice follows them to every phone. "Reactions" there covers both kinds
+of reaction. The database sends the notifications through Expo's push service; there is no
 separate server to run.
+
+The second and third need `supabase/updates/031-comment-pushes.sql`, which needs updates 001,
+003, 010 and 026. Before it a comment reaches only the person who added the idea, and a reaction
+to a comment reaches nobody. Nothing in the app has to change for it: the database decides who
+hears. Its tests are in `supabase/tests/comment-pushes.test.mjs`.
 
 Notifications only work in a built copy of the app on Android or iPhone. They do not work on the
 web or inside Expo Go; there the app simply does not offer them.
@@ -116,7 +130,7 @@ either needs a new one.
 
 With `supabase/updates/010-notification-polish.sql`, each person can mute a single group from
 its settings (no notifications from that group, for them only), and tapping a notification
-about a comment opens that idea's comments instead of the group.
+about a comment, or about a reaction to one, opens that idea's comments instead of the group.
 
 With `supabase/updates/024-nudges.sql` there is a fourth kind, and it is the only one a person
 sends on purpose: in the garden, watering an idea nudges the members who have not voted on it
@@ -164,9 +178,59 @@ The screens where someone new starts say "By continuing you agree to the terms":
 screen, an invite link opened by someone with no name yet, and the sign-in screen for someone
 with no name yet (`agree` on `LegalLinks` in `src/components/legal-links.tsx`).
 
-They promise two things that need doing by hand: a report sent to `hello@somedaisy.com` gets
-read, and whoever loses an account for breaking the terms is told why when there is an address
-to tell them at.
+They promise two things that need doing by hand: a report gets read, whether it was sent from
+inside the app (see "Reporting" below) or to `hello@somedaisy.com`, and whoever loses an account
+for breaking the terms is told why when there is an address to tell them at.
+
+### Reporting
+
+Anyone in a group can report an idea, a comment or a person in it to the people who run
+SomeDaisy, from inside the app. Google's rules for apps where people post things to each other
+ask for this, and it is how something that breaks the terms gets found.
+
+Where "Report" is:
+
+- **An idea:** in its menu, behind the three dots on its card. Not on an idea you added
+  yourself, which you can change or remove.
+- **A comment:** under the emoji, on the sheet that opens from the small face on a comment or by
+  holding a finger on it. Not on your own comment.
+- **A person:** the small flag beside their name, under "In this group" in the group's settings.
+
+It asks in two steps, so that neither is taller than a small phone with its keyboard up. First
+what is wrong, as five lines to tap: threats, bullying or hate; sexual or violent; against the
+law, or harms someone; spam or a scam; something else. Then anything to add in the person's own
+words, which can be left empty, and **Send report**. Afterwards it thanks them and says what
+they can do without waiting: leave the group, or have its owner remove someone.
+
+What a report keeps, and who knows:
+
+- It keeps who sent it, the group, what was chosen as wrong, the words added, who it is about,
+  and a copy of the thing as it stood at that moment: an idea's name, note, link and the address
+  of its picture, a comment's words, or a person's name. Whoever added it can change or delete it
+  a minute later and the report still says what was there.
+- Nobody in the group is told, and neither is whoever it is about. Nothing on the page changes.
+- It goes to the "Reports" tab of the admin page (see "The admin page"). An admin whose phone has
+  SomeDaisy's notifications on is sent one saying an idea, a comment or a person was reported,
+  with none of the report in it. Tapping it opens the admin page.
+- A report stays when the thing, the group or an account is deleted. One that has been dealt
+  with is removed a year later by a daily job. The privacy policy says all of this.
+
+Limits: one open report from a person about the same thing (sending it again says it is already
+in), 20 reports a day from one person, and nobody can report themselves or their own comment.
+
+Dealing with one is done by hand, like every change: remove what needs removing in the Supabase
+dashboard, then mark the report as dealt with by running the line the admin page shows under it
+in the SQL editor.
+
+It needs `supabase/updates/030-reports.sql`, which needs updates 003 (comments) and 020 (the
+admin page). Without it "Send report" says reporting is not set up yet and gives
+`hello@somedaisy.com`, and the admin page's Reports tab says which file to run. The rules and
+the words are in `src/lib/reports.ts`, the sheet is `src/components/report-sheet.tsx`, and the
+database's side is tested in `supabase/tests/reports.test.mjs`.
+
+Not built: a way for one person to block another. What there is instead is leaving a group, and
+the owner removing someone and replacing the invite link. A finished idea, in "Things we did",
+has no "Report": anyone in the group can delete it there.
 
 ### Counting visits to the website
 
@@ -517,9 +581,14 @@ or removing anything is still done in the Supabase dashboard.
   they sign in, when they joined and the groups they are in.
 - **Groups:** busiest, newest or biggest first, found by name. Opening one shows its people and
   its lists.
+- **Reports:** what people have reported from inside the app (see "Reporting" above), the ones
+  waiting first and the ones dealt with behind a switch. Each shows what it is about, why, the
+  copy of what was reported, who sent it, and the line to run once it is dealt with. While any
+  are waiting, the other tabs say how many. This tab needs update 030.
 
 It shows names, email addresses, dates and counts. It never shows the words of an idea, a note or
-a comment, or anyone's pictures, and the privacy policy says all of this.
+a comment, or anyone's pictures, with one exception: a report comes with a copy of the one thing
+that was reported. The privacy policy says all of this.
 
 Setting it up, once:
 
@@ -624,6 +693,7 @@ pictures could not be tapped, and at the end they still could not say what the a
 the rules of the round are these, and a change to it should keep them:
 
 - Each step asks for one tap, and that tap is what moves the round on. There is no "Next".
+  There is a way back, though: see below.
 - The words at the top name the button to tap, on a line of their own, exactly as the button is
   labelled. That button wears a pink ring with an echo that spreads from it. The ring is drawn
   round the button itself, wherever it is on the screen, so nothing has to be measured.
@@ -642,9 +712,19 @@ someone whose device asks for less motion the garden stands still and nothing fl
 the foot says the done idea is framed in the house. The house stays shut in the round, and a tap
 on its door says what is inside.
 
-**Skip** at the top leaves from any step, as does the Escape key. The phone's back button undoes
-a step and leaves from the first. **How SomeDaisy works** on the account screen opens the round
-again at any time. For someone whose device asks for less motion, the ring keeps still.
+**Skip** at the top leaves from any step, as does the Escape key. **How SomeDaisy works** on the
+account screen opens the round again at any time. For someone whose device asks for less motion,
+the ring keeps still.
+
+A **back arrow** at the top left goes to the step before, for someone who wants another look at
+one. It was asked for by a tester who liked the round and wanted to see a step again. It is the
+app's own round back arrow, in the corner where every screen has it, and it is on every step but
+the first, and on the last page, from where it leads back into the garden. Going back takes back
+what that step chose, so another idea or another day can be picked. It never goes back to the
+"You did it" screen, which is a moment: from the garden's button it goes to **We did it!**, and
+tapping that celebrates again. The phone's own back button does the same, and leaves the round
+from the first step. On a device that could not draw the garden, back from the last page stops
+at the garden's button (`canGoBack` and the "back" move in `src/lib/tour.ts`).
 
 Whether the round is due is kept on the device, like the choice of light or dark mode: "due" from
 the moment a name is first picked until the round is finished or skipped, and "seen" after that.
@@ -703,6 +783,14 @@ Something the group did can be deleted, for example one it would rather not be r
 was done in the calendar, and on its card in the garden's house, which comes up when its frame on
 the wall is tapped. Anyone in the group can, as anyone can remove an idea that is still on a
 list. The app asks to be sure first and says it cannot be undone (`src/components/delete-done.tsx`).
+
+A plan in the calendar, one that is still to come or one whose day has passed without being
+marked as done, has "Delete" as well, beside "Change date". A plan is an idea with a date, so the
+app asks which is meant: "Take it off the calendar" removes the date and leaves the idea on its
+list, and "Delete the idea" removes the idea for everyone, as "Remove" on the page that edits an
+idea does (`src/components/remove-plan.tsx`). Neither needs anything new in the database.
+
+For something the group did:
 
 - It goes for everyone, from all three places, with its comments, votes, do-again answers and
   its own picture.
@@ -898,7 +986,8 @@ On an idea's page (`src/app/group/[id]/comments.tsx`), a comment can be reacted 
 - The emoji offered are the ones under "+ emoji" on an idea, with a thumbs up, a heart, a laugh,
   a wow and a tear first (`COMMENT_REACTIONS` in `src/lib/theme.ts`). There is no thumbs down.
 - Reactions show for everyone looking at the comments as they happen (see "Live updates").
-  Nobody is sent a notification about one.
+  With update 031 the person who wrote the comment is sent a notification about one (see "Push
+  notifications"). Before it, nobody is.
 
 It needs `supabase/updates/026-comment-reactions.sql`, which needs update 003 (comments) first.
 Without it the comments still open, with no reactions on them, and trying to react says which
@@ -998,6 +1087,18 @@ Three things keep a group with hundreds of ideas working.
   notes, links, tags and list names as each letter is typed (`src/lib/search.ts`), in the list
   that is picked, or in every list on "Newest". It asks the database for nothing either. Ideas
   that are done are not searched.
+
+  On a phone, tapping the box first slides it up to just under the top of the page, and only then
+  brings the keyboard (`bringUp` in `src/components/ui.tsx`, `slideToTop` in
+  `src/lib/text-boxes.ts`). What is found then has all the room between the box and the
+  keyboard, and the page is not sliding while the keyboard is on its way up. Dragging the page
+  puts the keyboard away, but not in the first moments after the tap (`dragHidesKeyboard`).
+
+  On the website the page never puts the keyboard away itself. It used to be told to "on drag",
+  which on the web means on any movement of the page at all. A phone's browser moves the page
+  to bring a tapped box above its keyboard, so the first tap on the box moved the page and lost
+  the keyboard, and a search that found little, which shortens the page, took the box away
+  mid-word.
 
 ### Live updates
 
@@ -1244,9 +1345,9 @@ private browser window or on another device.
 | `src/app/group/[id]/index.tsx` | Group page: lists, ideas, reactions |
 | `src/app/group/[id]/add.tsx` | Add an idea, by typing it or from a pasted link, with a picture of your own if you like |
 | `src/app/group/[id]/edit.tsx` | Change an idea or remove it |
-| `src/app/group/[id]/plan.tsx` | Pick a date for an idea |
-| `src/app/group/[id]/calendar.tsx` | The group's calendar: plans and done things, a month at a time |
-| `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment |
+| `src/app/group/[id]/plan.tsx` | Pick a date for an idea: a day, then a time by its hour and its minute (`src/components/time-picker.tsx`, every fifth minute) |
+| `src/app/group/[id]/calendar.tsx` | The group's calendar: plans and done things, a month at a time, each with a way to delete it |
+| `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment. "Add a comment" on an idea's card opens it with the box ready to type in |
 | `src/app/group/[id]/done.tsx` | Things we did: the do-again shelf, and done ideas with the do-again question |
 | `src/app/group/[id]/stamps.tsx` | The group's rank, the ladder of ranks, points and stamps |
 | `src/app/group/[id]/pick.tsx` | Pick for us |
@@ -1259,6 +1360,7 @@ private browser window or on another device.
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
+| `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment or a person to the people who run SomeDaisy: the rules and words, and the sheet that asks |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
 | `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |

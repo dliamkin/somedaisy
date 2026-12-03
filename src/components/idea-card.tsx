@@ -60,6 +60,7 @@ export function IdeaCard({
   onPickEmoji,
   onPlan,
   onComments,
+  onAddComment,
   onMore,
   onOpenLink,
   onAskDone,
@@ -92,6 +93,8 @@ export function IdeaCard({
   onPickEmoji: () => void;
   onPlan: () => void;
   onComments: () => void;
+  /** "Add a comment", on an idea that has none: opens the idea's page ready to type one. */
+  onAddComment: () => void;
   onMore: () => void;
   onOpenLink: () => void;
   onAskDone: () => void;
@@ -305,11 +308,12 @@ export function IdeaCard({
         </T>
       ) : null}
 
-      {/* Always there, on every card: the newest comment, or the way to write the first. One tap opens the comments. */}
+      {/* Always there, on every card: the newest comment, or the way to write the first. One tap opens the
+          comments. "Add a comment" opens them with the box to type in ready, and the keyboard up on a phone. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={comments === 0 ? `Add a comment on ${idea.title}` : comments === 1 ? 'Open the comment' : `Open all ${comments} comments`}
-        onPress={onComments}
+        onPress={latest ? onComments : onAddComment}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',

@@ -195,7 +195,8 @@ function Home() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen fade footer={<Button label="Start a new group" onPress={() => router.push('/new-group')} />}>
+    {/* The button sits on the band of flowers, as "Add an idea" does inside a group. */}
+    <Screen flowers footer={<Button label="Start a new group" onPress={() => router.push('/new-group')} />}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Brand />
         {profile ? (

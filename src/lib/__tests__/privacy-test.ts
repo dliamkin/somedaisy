@@ -77,6 +77,18 @@ describe('the privacy policy', () => {
     expect(words).toContain('Nobody else using SomeDaisy can see your groups');
   });
 
+  it('says what a report keeps, who sees it, and that it outlives what it is about', () => {
+    expect(words).toContain('If you report an idea, a comment or a person: your report');
+    expect(words).toContain('A report also keeps a copy of what was reported');
+    expect(words).toContain('A report is seen only by the people who run SomeDaisy');
+    expect(words).toContain('Nobody in the group is told who sent it');
+    // The page for the people who run the app shows what people wrote in this one case.
+    expect(words).toContain('except in a report');
+    expect(words).toContain('until a year after we have dealt with it');
+    expect(words).toContain('It stays when the thing reported, the group or an account is deleted');
+    expect(words).toContain('The one thing that stays after a group or an account is deleted is a report');
+  });
+
   it('says how to have an account deleted, and gives a way to write in', () => {
     expect(words).toContain('delete your account');
     expect(words).toContain(CONTACT);

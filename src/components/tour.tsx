@@ -8,6 +8,8 @@ import { formatPlan, WEEKDAYS } from '@/lib/plans';
 import { useSession } from '@/lib/session';
 import { avatarColors, useTheme } from '@/lib/theme';
 import {
+  BACK_A_STEP,
+  canGoBack,
   endingFor,
   ENDINGS,
   KEEP_GOING,
@@ -36,10 +38,10 @@ import { AvatarStack } from './avatar-stack';
 import { PopIn, SlideIn, useReducedMotion } from './celebrate';
 import { Cover } from './cover';
 import { SeamPill } from './cover-page';
-import { CheckIcon, Daisy } from './daisy';
+import { BackIcon, CheckIcon, Daisy } from './daisy';
 import { ListTile } from './list-tile';
 import { YouDidIt } from './together';
-import { Avatar, Button, Card, Chip, FlowerCard, GUTTER, T } from './ui';
+import { Avatar, Button, Card, Chip, CircleButton, FlowerCard, GUTTER, T } from './ui';
 
 // The pretend group's garden is the real garden, whose drawing code is large. It is fetched when
 // the round reaches it, and not with the first page of the website.
@@ -82,8 +84,9 @@ export function Tour() {
  * The round itself. The words at the top say what the step is and name the one button to tap.
  * That button glows, and tapping it is what moves the round on: there is no "Next". The buttons
  * are the app's own, with the words they have in a real group, so what is learned here is found
- * again there. "Skip" at the top leaves from any step, as does the Escape key. The phone's back
- * button undoes a step, and leaves from the first.
+ * again there. "Skip" at the top leaves from any step, as does the Escape key. The back arrow
+ * beside it, which is the app's own, goes to the step before, from every step but the first, and
+ * from the last page too. The phone's back button does the same, and leaves from the first step.
  *
  * The last step is the garden. The button that opens one on a group's page is tapped, and the
  * pretend group's garden fills the round from the words down, with the button that leaves it
@@ -127,15 +130,13 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
     setPractice((round) => practiceAfter(round, tap));
   }, []);
 
+  const backable = canGoBack(practice);
+
   useEffect(() => {
     // The phone's back button undoes a step, and leaves the round where there is nothing to undo.
     const press = BackHandler.addEventListener('hardwareBackPress', () => {
-      const before = practiceAfter(practice, { do: 'back' });
-      if (before === practice) onClose();
-      else {
-        setNudged(false);
-        setPractice(before);
-      }
+      if (backable) move({ do: 'back' });
+      else onClose();
       return true;
     });
     if (Platform.OS !== 'web' || typeof document === 'undefined') return () => press.remove();
@@ -147,7 +148,7 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
       press.remove();
       document.removeEventListener('keydown', onKey);
     };
-  }, [practice, onClose]);
+  }, [backable, move, onClose]);
 
   const { at } = practice;
 
@@ -203,13 +204,20 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
     <Animated.View testID="practice-round" accessibilityViewIsModal style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, opacity: shown }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingTop: insets.top + 12, paddingBottom: insets.bottom > 0 ? insets.bottom + 4 : 12 }}>
         <View style={{ paddingHorizontal: GUTTER, gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
+            {/* The app's own back arrow, where every screen has it. Not at the first step, which has nothing before it. */}
+            {backable ? (
+              <CircleButton label={BACK_A_STEP} onPress={() => move({ do: 'back' })}>
+                <BackIcon />
+              </CircleButton>
+            ) : null}
             {/* Always on show, so nobody takes the pretend group for something they have made. */}
             <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.today }}>
-              <T size={13} weight="extra">
+              <T size={13} weight="extra" lines={1}>
                 Practice round
               </T>
             </View>
+            <View style={{ flex: 1 }} />
             {end ? null : (
               <Pressable accessibilityRole="button" accessibilityLabel="Skip the practice round" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 12, opacity: pressed ? 0.6 : 1 })}>
                 <T size={15} weight="extra" color={colors.link}>
@@ -238,7 +246,7 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
             <View style={{ flex: 1, minHeight: 0 }}>
               <Suspense fallback={null}>
                 {/* A device that cannot draw the garden goes on to the last page, which still says a group has one. */}
-                <PracticeGarden practice={practice} leaves={[me.color, ...friends.map((friend) => friend.color)]} now={now} onFailed={() => move({ do: 'seen' })} />
+                <PracticeGarden practice={practice} leaves={[me.color, ...friends.map((friend) => friend.color)]} now={now} onFailed={() => move({ do: 'seen', failed: true })} />
               </Suspense>
             </View>
           </View>

@@ -3,7 +3,8 @@
 // It is a pretend group with two pretend friends, and the newcomer taps the same buttons a real
 // group has: add an idea, say "I'm in", pick a day, mark it done, and open the garden. Each step
 // asks for one tap, on a button that glows, and the tap is what moves it on. There is no "Next"
-// to find. Nothing in it is saved or sent anywhere.
+// to find. A back arrow at the top goes to the step before, for anyone who wants another look.
+// Nothing in it is saved or sent anywhere.
 //
 // It opens by itself once, the first time a person picks their name, and can be opened again from
 // the account screen. "Skip" leaves it at any step.
@@ -67,12 +68,18 @@ export type Practice = {
   idea: PracticeIdea | null;
   /** When it was planned for, as the database would give it. None until a day is picked. */
   when: string | null;
+  /** True once this device has turned out unable to draw the garden. Going back then stops at the garden's button. */
+  noGarden?: boolean;
 };
 
 /** How every round starts. */
 export const PRACTICE_START: Practice = { at: 'add', idea: null, when: null };
 
-/** One tap in the round. "back" is the phone's own back button. */
+/**
+ * One tap in the round. "back" is the arrow at the top of the round, and the phone's own back
+ * button. "seen" leaves the garden: by its button, or with `failed` when the device could not
+ * draw it.
+ */
 export type Move =
   | { do: 'add'; idea: PracticeIdea }
   | { do: 'in' }
@@ -81,13 +88,13 @@ export type Move =
   | { do: 'done' }
   | { do: 'nice' }
   | { do: 'garden' }
-  | { do: 'seen' }
+  | { do: 'seen'; failed?: boolean }
   | { do: 'back' };
 
 /**
  * The round after a tap. A tap that does not belong to the step on show changes nothing, and the
  * very same round is handed back, so a second tap on the way cannot skip a step. "back" undoes
- * one step, and changes nothing at the first step or the last page.
+ * one step, and changes nothing at the first step, where there is nothing before it.
  */
 export function practiceAfter(now: Practice, move: Move): Practice {
   switch (move.do) {
@@ -106,7 +113,8 @@ export function practiceAfter(now: Practice, move: Move): Practice {
     case 'garden':
       return now.at === 'garden' ? { ...now, at: 'yard' } : now;
     case 'seen':
-      return now.at === 'yard' ? { ...now, at: 'end' } : now;
+      if (now.at !== 'yard') return now;
+      return move.failed ? { ...now, at: 'end', noGarden: true } : { ...now, at: 'end' };
     case 'back':
       if (now.at === 'in') return PRACTICE_START;
       if (now.at === 'plan') return { ...now, at: 'in' };
@@ -116,9 +124,20 @@ export function practiceAfter(now: Practice, move: Move): Practice {
       // Not back to the celebration: that was a moment, and the step before it is the one to undo.
       if (now.at === 'garden') return { ...now, at: 'done' };
       if (now.at === 'yard') return { ...now, at: 'garden' };
+      // From the last page, back into the garden. Where the garden could not be drawn that would
+      // come straight back here, so it is the step with the garden's button.
+      if (now.at === 'end') return { ...now, at: now.noGarden ? 'garden' : 'yard' };
       return now;
   }
 }
+
+/** Whether there is a step before this one to go back to: everywhere but the first. */
+export function canGoBack(now: Practice): boolean {
+  return practiceAfter(now, { do: 'back' }) !== now;
+}
+
+/** What the back arrow at the top of the round is called, for a screen reader. */
+export const BACK_A_STEP = 'Back a step';
 
 /** The round has five steps a person counts: add an idea, say you are in, pick a day, do it, see the garden. */
 export const STEP_COUNT = 5;

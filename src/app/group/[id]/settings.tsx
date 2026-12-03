@@ -2,8 +2,10 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 
+import { IconAction } from '@/components/action-icons';
 import { Cover } from '@/components/cover';
 import { CoverCredit } from '@/components/cover-credit';
+import { ReportSheet } from '@/components/report-sheet';
 import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import {
   fetchGroup,
@@ -24,6 +26,7 @@ import { uploadedPhoto } from '@/lib/cover-photos';
 import { coverOf, NAME_MAX } from '@/lib/covers';
 import { removeCover } from '@/lib/picture-files';
 import { levelFor, TITLES } from '@/lib/points';
+import { canReport } from '@/lib/reports';
 import { useTheme } from '@/lib/theme';
 
 // The one thing waiting for a "yes, really" at a time.
@@ -37,6 +40,8 @@ export default function GroupSettings() {
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
+  // The person being reported to the people who run SomeDaisy, from the flag beside their name.
+  const [reporting, setReporting] = useState<Member | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -154,6 +159,8 @@ export default function GroupSettings() {
   };
 
   return (
+    // A box round the page, so that the sheet for a report can lie over all of it.
+    <View style={{ flex: 1 }}>
     <Screen>
       <TopBar title="Group settings" subtitle={group.name} backTo={`/group/${id}`} />
       <ErrorNote message={error} />
@@ -242,6 +249,8 @@ export default function GroupSettings() {
               <T weight="extra" lines={1} style={{ flex: 1 }}>
                 {tags ? `${m.name} (${tags})` : m.name}
               </T>
+              {/* Anyone can report anyone else in the group. Only the owner can remove them. */}
+              {canReport(m.user_id, userId) ? <IconAction icon="flag" label={`Report ${m.name}`} tip="end" onPress={() => setReporting(m)} /> : null}
               {isOwner && m.user_id !== userId ? (
                 <Button label="Remove" kind="ghost" small onPress={() => setConfirm({ kind: 'member', member: m })} disabled={busy} style={{ paddingHorizontal: 8 }} />
               ) : null}
@@ -324,5 +333,7 @@ export default function GroupSettings() {
         <Button label="Leave this group" kind="ghost" small onPress={() => setConfirm({ kind: 'leave' })} disabled={busy} />
       )}
     </Screen>
+      {reporting ? <ReportSheet key={reporting.user_id} groupId={id} what={{ kind: 'person', id: reporting.user_id, words: reporting.name }} onClose={() => setReporting(null)} /> : null}
+    </View>
   );
 }

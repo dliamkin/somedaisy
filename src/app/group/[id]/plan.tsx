@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { MonthGrid } from '@/components/month-grid';
+import { TimePicker } from '@/components/time-picker';
 import { Button, Card, Chip, ErrorNote, Loading, Screen, T, TopBar } from '@/components/ui';
 import { byDay, dayKey, monthOf, shiftMonth, type Month } from '@/lib/calendar';
 import { fetchGroup, markChanged, planIdea, type Idea } from '@/lib/data';
-import { atTime, daysFromToday, formatPlan, minutesLabel, minutesOf, plannedIdeas, shiftTime, slotFor, slotMinutes, thisSaturday, TIME_SLOTS, TIME_STEP } from '@/lib/plans';
+import { atTime, daysFromToday, formatPlan, minutesOf, plannedIdeas, slotFor, slotMinutes, thisSaturday, TIME_SLOTS } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
 export default function PlanIdea() {
@@ -140,19 +141,9 @@ export default function PlanIdea() {
         <T size={16} weight="extra">
           What time?
         </T>
-        <Card style={{ padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Chip label="−" outlined accessibilityLabel={`${TIME_STEP} minutes earlier`} onPress={() => setMinutes(shiftTime(minutes, -1))} />
-          <View style={{ alignItems: 'center' }} accessibilityLiveRegion="polite">
-            <T size={24} weight="black">
-              {minutesLabel(minutes)}
-            </T>
-            <T size={12} color={colors.textMuted}>
-              Tap − or + to change the time
-            </T>
-          </View>
-          <Chip label="+" outlined accessibilityLabel={`${TIME_STEP} minutes later`} onPress={() => setMinutes(shiftTime(minutes, 1))} />
-        </Card>
-        {/* Shortcuts to the usual times. The − and + above set the exact one. */}
+        {/* The hour and the minute are each chosen with one tap. */}
+        <TimePicker minutes={minutes} onChange={setMinutes} />
+        {/* Shortcuts to the usual times. The hour and minute above set the exact one. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {TIME_SLOTS.map((s) => (
             <Chip key={s.key} label={s.label} selected={s.key === part.key} onPress={() => setMinutes(slotMinutes(s))} />

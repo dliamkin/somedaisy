@@ -6,7 +6,7 @@
 /** Where people write to about their information. This address has to reach a person. */
 export const CONTACT = 'hello@somedaisy.com';
 
-export const UPDATED = '24 November 2026';
+export const UPDATED = '2 December 2026';
 
 /** A paragraph is a string. A list of points is an array of strings. */
 export type Block = string | string[];
@@ -32,6 +32,7 @@ export const SECTIONS: Section[] = [
         'If a group\'s cover or an idea\'s picture is a photo found by search: the web address of that photo and the name of the person who took it. We keep those, not the photo.',
         'How your group has made its garden look: the colours of its house, how its lawn is kept, and which of the things it has earned are out.',
         'If someone in your group waters an idea to nudge you: who did, and when. We keep it so that you are not nudged about the same idea more than once a day.',
+        'If you report an idea, a comment or a person: your report, with what you said was wrong and anything you added in your own words. A report also keeps a copy of what was reported, as it stood at that moment: an idea\'s name, note, link and the address of its picture, a comment\'s words, or a person\'s name.',
         'If you turn on notifications: an address that lets us send notifications to your phone, whether it is an Android phone or an iPhone, your time zone, and which kinds of notification you want.',
         'A sign-in kept on your phone or in your browser, so you stay signed in.',
       ],
@@ -49,8 +50,9 @@ export const SECTIONS: Section[] = [
         'A picture added to an idea is shown to the group. It also has a long web address of its own that nobody could guess, and anyone who is given that address can open the picture. The app only gives it to the group.',
         'A photo uploaded as a group\'s cover is shown only to the people in that group, while they are signed in. Someone holding the invite link sees the cover\'s colour, not the photo.',
         'Nobody else using SomeDaisy can see your groups.',
+        'A report is seen only by the people who run SomeDaisy. Nobody in the group is told who sent it, or that it was sent.',
       ],
-      'The people who run SomeDaisy can open a page that lists the people and groups using it. It shows names, email addresses, when each person joined, the names of groups and lists, and how much has been added, as numbers. It is there to keep SomeDaisy working and to help when you write in. It does not show ideas, notes, comments or pictures.',
+      'The people who run SomeDaisy can open a page that lists the people and groups using it. It shows names, email addresses, when each person joined, the names of groups and lists, and how much has been added, as numbers. It is there to keep SomeDaisy working and to help when you write in. It does not show ideas, notes, comments or pictures, except in a report: when someone reports an idea, a comment or a person, the page shows that report and its copy of what was reported.',
       'Like anyone who runs a service, they can also reach the database itself when something needs fixing.',
     ],
   },
@@ -75,6 +77,7 @@ export const SECTIONS: Section[] = [
     title: 'How long we keep it',
     blocks: [
       'We keep your information for as long as you use SomeDaisy. When you delete your account it is removed straight away, as described below. Sign-in codes stop working after a short time.',
+      'A report is kept, with its copy of what was reported, until a year after we have dealt with it. It stays when the thing reported, the group or an account is deleted, so that deleting something does not make a report about it disappear. If you delete your account, a report you sent, or one about something you added, stays with the name you had and no longer points to your account.',
     ],
   },
   {
@@ -88,7 +91,7 @@ export const SECTIONS: Section[] = [
         'Delete your account, from your account in the app or at somedaisy.com/account. If you use SomeDaisy without an email, the same place lets you delete your data.',
         'Ask for a copy of your information, or ask us to correct it.',
       ],
-      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture you put on them, and so does the record of what the group has done. To take a picture away first, remove it from its idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included.',
+      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture you put on them, and so does the record of what the group has done. To take a picture away first, remove it from its idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included. The one thing that stays after a group or an account is deleted is a report someone sent: see "How long we keep it".',
       `For a copy or a correction, or if you cannot get into your account to delete it, write to ${CONTACT} from the email address on your account. We aim to answer within 30 days.`,
       'Depending on where you live, the law may give you further rights over your information, including the right to complain to your data protection authority.',
     ],

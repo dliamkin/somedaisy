@@ -14,6 +14,7 @@ import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/togethe
 import { SlideIn } from '@/components/celebrate';
 import { ListStrip } from '@/components/list-strip';
 import { ListIcon } from '@/components/list-tile';
+import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SearchBox, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
 import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
@@ -22,6 +23,7 @@ import { startDive } from '@/lib/daisy-dive';
 import { coverOf } from '@/lib/covers';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
+import { canReport } from '@/lib/reports';
 import { isToDo, optionsOf } from '@/lib/list-options';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
@@ -49,6 +51,8 @@ export default function GroupScreen() {
   // The plan opened from the row of plans, and the idea whose "..." was tapped: each shows on a sheet.
   const [planOpen, setPlanOpen] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // The idea being reported to the people who run SomeDaisy, from its menu.
+  const [reportFor, setReportFor] = useState<string | null>(null);
   // The list whose menu is open, the list being asked about before it is removed, and why it could not be.
   const [listMenu, setListMenu] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -311,6 +315,8 @@ export default function GroupScreen() {
 
   const openPlan = (idea: Idea) => router.push(`/group/${group.id}/plan?idea=${idea.id}` as never);
   const openComments = (idea: Idea) => router.push(`/group/${group.id}/comments?idea=${idea.id}` as never);
+  // The same page, with the box for a comment ready to type in.
+  const writeComment = (idea: Idea) => router.push(`/group/${group.id}/comments?idea=${idea.id}&write=1` as never);
   const openEdit = (idea: Idea) => router.push(`/group/${group.id}/edit?idea=${idea.id}` as never);
   // A list is made on a page of its own, so its form is never mixed up with the ideas under it.
   const openNewList = () => router.push(`/group/${group.id}/new-list` as never);
@@ -357,6 +363,7 @@ export default function GroupScreen() {
   // The plan opened from the row, and the idea whose "..." was tapped. Each goes when its idea does.
   const planShown = plans.find((plan) => plan.id === planOpen) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
+  const reportIdea = group.ideas.find((idea) => idea.id === reportFor) ?? null;
   // The same for a list: its menu, and the question before it is removed, go when the list does.
   const menuList = group.lists.find((l) => l.id === listMenu) ?? null;
   const removingList = group.lists.find((l) => l.id === removing) ?? null;
@@ -555,6 +562,7 @@ export default function GroupScreen() {
                 onPickEmoji={() => setPickerFor(pickerFor === idea.id ? null : idea.id)}
                 onPlan={() => openPlan(idea)}
                 onComments={() => openComments(idea)}
+                onAddComment={() => writeComment(idea)}
                 onMore={() => setMenuFor(idea.id)}
                 onOpenLink={() => idea.link && openLink(idea.link)}
                 onAskDone={() => setConfirmDone(`card:${idea.id}`)}
@@ -628,9 +636,22 @@ export default function GroupScreen() {
                 openEdit(menuIdea);
               }}
             />
+            {/* Not on an idea of your own, which you can change or remove yourself. */}
+            {canReport(menuIdea.added_by, userId) ? (
+              <SheetRow
+                icon={<ActionIcon name="flag" />}
+                label="Report"
+                onPress={() => {
+                  setMenuFor(null);
+                  setReportFor(menuIdea.id);
+                }}
+              />
+            ) : null}
           </View>
         </Sheet>
       ) : null}
+
+      {reportIdea ? <ReportSheet key={reportIdea.id} groupId={group.id} what={{ kind: 'idea', id: reportIdea.id, words: reportIdea.title }} onClose={() => setReportFor(null)} /> : null}
 
       {/* What can be done with a list, behind the dots on its tab, or by holding a finger on the tab. */}
       {menuList ? (

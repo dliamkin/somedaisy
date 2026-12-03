@@ -9,19 +9,24 @@ import {
   countOf,
   coverSays,
   dayOf,
+  goneSays,
   GROUP_SORTS,
+  handledLine,
   loadGroup,
   loadGroups,
   loadOverview,
   loadPeople,
   loadPerson,
+  loadReports,
   NOT_LOADED,
+  reportHeading,
   SEARCH_MAX,
   share,
   signsInWith,
   weekLabel,
   type AdminGroup,
   type AdminPerson,
+  type AdminReport,
   type GroupDetail,
   type GroupSort,
   type Listed,
@@ -35,11 +40,12 @@ import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, Segmented, T, 
 // The pieces of the admin page (src/app/admin.tsx). They only show what the database hands over,
 // and the database hands it over to nobody but an admin (supabase/updates/020-admin.sql).
 
-type Tab = 'overview' | 'people' | 'groups';
+type Tab = 'overview' | 'people' | 'groups' | 'reports';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'people', label: 'People' },
   { key: 'groups', label: 'Groups' },
+  { key: 'reports', label: 'Reports' },
 ];
 
 const said = (e: unknown) => (e instanceof Error ? e.message : NOT_LOADED);
@@ -49,11 +55,28 @@ const groupPage = (id: string) => `/admin?group=${id}`;
 /** The page itself: the overview, and the lists of people and groups. */
 export function AdminHome() {
   const [tab, setTab] = useState<Tab>('overview');
+  // How many reports are waiting, to say so whichever tab is open. Null until known, and when
+  // it cannot be found out, which the Reports tab itself then says.
+  const [waiting, setWaiting] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadReports(true).then(
+      (reports) => alive && setWaiting(reports.total),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   return (
     <Screen>
       <TopBar title="Admin" subtitle="Only you can see this" backTo="/" />
-      <Segmented label="What to look at" options={TABS} value={tab} onChange={setTab} />
-      {tab === 'overview' ? <AdminOverview /> : tab === 'people' ? <AdminPeople /> : <AdminGroups />}
+      <Segmented label="What to look at" options={TABS} value={tab} onChange={setTab} tight />
+      {/* Said on every other tab, since a report is the one thing here that waits for something to be done. */}
+      {waiting && tab !== 'reports' ? <Button label={`${countOf(waiting, 'report is', 'reports are')} waiting`} kind="outline" small onPress={() => setTab('reports')} /> : null}
+      {tab === 'overview' ? <AdminOverview /> : tab === 'people' ? <AdminPeople /> : tab === 'groups' ? <AdminGroups /> : <AdminReports onCounted={setWaiting} />}
     </Screen>
   );
 }
@@ -460,6 +483,164 @@ function AdminGroups() {
           {found.rows.length < found.total ? <Button label="Show more" kind="outline" small onPress={() => void load(sort, asked, found.rows)} busy={busy} /> : null}
         </>
       )}
+    </>
+  );
+}
+
+// ---------- Reports ----------
+
+type Which = 'waiting' | 'done';
+const REPORT_SORTS: { key: Which; label: string }[] = [
+  { key: 'waiting', label: 'Waiting' },
+  { key: 'done', label: 'Dealt with' },
+];
+
+/** A fact whose value is a name that opens that person's or group's page, or plain words when there is nothing left to open. */
+function NameFact({ label, name, to }: { label: string; name: string; to: string | null }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center', minHeight: 28 }}>
+      <T size={14} weight="medium" color={colors.textMuted}>
+        {label}
+      </T>
+      {to ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`Open ${name}`} onPress={() => router.push(to as never)} hitSlop={8} style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.7 : 1 })}>
+          <T size={14} weight="extra" color={colors.link} lines={1} style={{ textAlign: 'right', textDecorationLine: 'underline' }}>
+            {name}
+          </T>
+        </Pressable>
+      ) : (
+        <T size={14} lines={1} style={{ flexShrink: 1, textAlign: 'right' }}>
+          {name}
+        </T>
+      )}
+    </View>
+  );
+}
+
+function ReportCard({ report }: { report: AdminReport }) {
+  const { colors } = useTheme();
+  const gone = goneSays(report);
+  return (
+    <Card style={{ padding: 16, gap: 10 }}>
+      <View style={{ gap: 2 }}>
+        <T size={16} weight="extra">
+          {reportHeading(report)}
+        </T>
+        <Quiet>{`${report.reason} · Reported ${dayOf(report.created_at)}`}</Quiet>
+      </View>
+      {/* The copy kept of what was reported, as it stood then. The one place this page shows what someone wrote. */}
+      <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.background }}>
+        {report.lines.length === 0 ? <Quiet>Nothing was kept of it.</Quiet> : null}
+        {report.lines.map((line) => (
+          <View key={line.label} style={{ gap: 1 }}>
+            <Quiet>{line.label}</Quiet>
+            <T size={15} weight="medium">
+              {line.value}
+            </T>
+          </View>
+        ))}
+      </View>
+      {report.note ? (
+        <View style={{ gap: 1 }}>
+          <Quiet>{`What ${report.reporter.name} added`}</Quiet>
+          <T size={15} weight="medium">
+            {report.note}
+          </T>
+        </View>
+      ) : null}
+      {gone ? (
+        <T size={14} weight="extra" color={colors.textMuted}>
+          {gone}
+        </T>
+      ) : null}
+      <View style={{ gap: 4 }}>
+        <NameFact label="Reported by" name={report.reporter.name} to={report.reporter.id ? personPage(report.reporter.id) : null} />
+        {report.about ? <NameFact label="About" name={report.about.name} to={report.about.id ? personPage(report.about.id) : null} /> : null}
+        <NameFact label="In the group" name={report.group.name} to={report.group.there && report.group.id ? groupPage(report.group.id) : null} />
+        {report.handled_at ? <Fact label="Dealt with" value={`${dayOf(report.handled_at)}${report.handled_note ? `: ${report.handled_note}` : ''}`} /> : null}
+      </View>
+      {report.handled_at ? null : (
+        <View style={{ gap: 2 }}>
+          <Quiet>Once you have dealt with it, run this in the Supabase SQL editor, with what you did in place of the words in quotes:</Quiet>
+          <T size={12} weight="medium" color={colors.textMuted} style={{ lineHeight: 17 }}>
+            {handledLine(report.id)}
+          </T>
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function AdminReports({ onCounted }: { onCounted: (waiting: number) => void }) {
+  const [which, setWhich] = useState<Which>('waiting');
+  const [found, setFound] = useState<Listed<AdminReport> | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadReports(true)
+      .then(
+        (first) => {
+          if (!alive) return;
+          setFound(first);
+          onCounted(first.total);
+        },
+        (e: unknown) => alive && setError(said(e)),
+      )
+      .finally(() => alive && setBusy(false));
+    return () => {
+      alive = false;
+    };
+  }, [onCounted]);
+
+  // Choosing the other kind starts the list again. "Show more" adds to the one on show.
+  const load = async (kind: Which, after: AdminReport[]) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await loadReports(kind === 'waiting', after.length);
+      const have = new Set(after.map((r) => r.id));
+      setFound({ rows: [...after, ...next.rows.filter((r) => !have.has(r.id))], total: next.total });
+      setWhich(kind);
+      if (kind === 'waiting') onCounted(next.total);
+    } catch (e) {
+      setError(said(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Segmented label="Which reports to show" options={REPORT_SORTS} value={which} onChange={(kind) => void load(kind, [])} />
+      <ErrorNote message={error} />
+      {!found ? (
+        busy ? (
+          <Loading />
+        ) : null
+      ) : (
+        <>
+          <Quiet>
+            {found.rows.length === 0
+              ? which === 'waiting'
+                ? 'No reports are waiting.'
+                : 'No reports have been dealt with yet.'
+              : `${shown(found.rows.length, found.total, 'report', 'reports')}, newest first.`}
+          </Quiet>
+          {found.rows.map((report) => (
+            <ReportCard key={report.id} report={report} />
+          ))}
+          {found.rows.length < found.total ? <Button label="Show more" kind="outline" small onPress={() => void load(which, found.rows)} busy={busy} /> : null}
+        </>
+      )}
+      <Quiet>
+        People send a report from inside the app, about an idea, a comment or a person in one of their groups. Each comes with a copy of what was reported, as it stood then. This page only shows:
+        remove what needs removing in the Supabase dashboard. A report that is dealt with is removed a year later.
+      </Quiet>
     </>
   );
 }

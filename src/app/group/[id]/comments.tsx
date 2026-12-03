@@ -7,6 +7,7 @@ import { ActionIcon } from '@/components/action-icons';
 import { CommentEditor, EditCommentPill } from '@/components/comment-editor';
 import { AddReaction, afterHold, CLUSTER_HANGS, ReactionCluster, ReactionPeople, ReactionPicker } from '@/components/comment-reactions';
 import { PhotoCredit } from '@/components/cover-credit';
+import { ReportSheet } from '@/components/report-sheet';
 import { Sheet } from '@/components/sheet';
 import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { DOUBLE_TAP_EMOJI, fetchCommentReactions, isDoubleTap, nextReaction, setCommentReaction, summarize, tapOn, withReaction, type CommentReaction, type Tap } from '@/lib/comment-reactions';
@@ -17,6 +18,7 @@ import { gather } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
 import { formatPlan } from '@/lib/plans';
+import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { somedayLabel } from '@/lib/someday';
 import { supabase } from '@/lib/supabase';
@@ -44,7 +46,8 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
 /**
  * An idea's own page: what it is (its picture, its name, who added it, its note, its link and its
  * date), then the conversation about it, with the box to add to that pinned at the bottom.
- * Tapping an idea's card on the group's page opens this.
+ * Tapping an idea's card on the group's page opens this. Tapping "Add a comment" on the card opens
+ * it with the box at the bottom ready to type in.
  *
  * A comment can be reacted to with an emoji: tap the small face that hangs off its bottom left
  * corner or, with a finger, press and hold it. Tapping it twice with a finger leaves a heart. Its
@@ -58,7 +61,8 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
  */
 export default function IdeaComments() {
   const { colors } = useTheme();
-  const { id, idea: ideaId } = useLocalSearchParams<{ id: string; idea?: string }>();
+  // `write` is there when "Add a comment" was tapped on the idea's card: the box is then ready to type in.
+  const { id, idea: ideaId, write } = useLocalSearchParams<{ id: string; idea?: string; write?: string }>();
   const { userId } = useSession();
   const [thread, setThread] = useState<Thread | undefined>(undefined);
   const [now, setNow] = useState(() => new Date());
@@ -72,6 +76,9 @@ export default function IdeaComments() {
   const [looking, setLooking] = useState<string | null>(null);
   // The comment of the person's own that is open to be changed or deleted.
   const [editing, setEditing] = useState<string | null>(null);
+  // Somebody else's comment being reported, as it read when "Report" was tapped. Kept whole, so
+  // the sheet stays up if the comment is changed or deleted while it is open.
+  const [reporting, setReporting] = useState<Reporting | null>(null);
   const notifyRef = useRef<() => void>(() => {});
   // The comment that has just arrived, which the page slides down to, and the comments the last
   // look found, by idea, to tell an arrival by.
@@ -242,6 +249,7 @@ export default function IdeaComments() {
             value={text}
             onChangeText={setText}
             placeholder="Say something about this idea"
+            focusSoon={Boolean(write)}
             maxLength={COMMENT_MAX}
             onSubmit={send}
           />
@@ -365,8 +373,25 @@ export default function IdeaComments() {
               void react(comment, nextReaction(gathered[comment]?.mine ?? null, emoji));
             }}
           />
+          {/* Under the emoji, and quiet: the way to tell the people who run SomeDaisy about a comment that should not be here. */}
+          {canReport(pickingFor.user_id, userId) ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Report ${sayer(pickingFor)} comment`}
+              onPress={() => {
+                setReporting({ kind: 'comment', id: pickingFor.id, words: pickingFor.body, name: who(pickingFor.user_id)?.name ?? null });
+                setPicking(null);
+              }}
+              style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.7 : 1 })}>
+              <ActionIcon name="flag" size={16} color={colors.textMuted} />
+              <T size={14} weight="extra" color={colors.textMuted}>
+                Report this comment
+              </T>
+            </Pressable>
+          ) : null}
         </Sheet>
       ) : null}
+      {reporting && id ? <ReportSheet key={reporting.id} groupId={id} what={reporting} onClose={() => setReporting(null)} /> : null}
       {editingOne ? (
         <CommentEditor key={editingOne.id} body={editingOne.body} onSave={(words) => saveWords(editingOne, words)} onDelete={() => remove(editingOne)} onClose={() => setEditing(null)} />
       ) : null}
