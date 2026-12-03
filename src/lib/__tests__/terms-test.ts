@@ -25,8 +25,13 @@ describe('the terms of service', () => {
   });
 
   it('says how to report something, what else a person can do, and what happens to what breaks the terms', () => {
+    expect(words).toContain('report it from inside SomeDaisy');
+    // Where "Report" is, in the three places it can be found.
+    expect(words).toContain("in an idea's menu, under the emoji you react to a comment with, and beside each person in a group's settings");
     expect(words).toContain(`write to ${CONTACT}`);
     expect(words).toContain('We read every report');
+    expect(words).toContain('A report comes to us with a copy of what was reported');
+    expect(words).toContain('Nobody in the group is told who sent it');
     expect(words).toContain('You can leave any group');
     expect(words).toContain("a group's owner can remove someone from it and replace its invite link");
     expect(words).toContain('We can remove anything that breaks these terms');

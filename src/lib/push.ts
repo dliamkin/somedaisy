@@ -1,6 +1,7 @@
 // Push notifications for phones. The database decides when to send one (see
-// supabase/updates/001-push-notifications.sql); this file only gets permission, tells the
-// database which phone belongs to whom, and opens the right group when a push is tapped.
+// supabase/updates/001-push-notifications.sql, and 031-comment-pushes.sql for comments and
+// reactions to them); this file only gets permission, tells the database which phone belongs to
+// whom, and opens the right group when a push is tapped.
 //
 // Pushes need a real build of the app. They are not available on the web or inside Expo Go,
 // so every function here quietly does nothing there.
@@ -31,10 +32,13 @@ export function stateFromPermissions(p: Permissions): PushState {
 
 /**
  * The in-app path a tapped push should open, or null if it does not carry one we trust.
- * A push always names a group; one about a comment also names the idea, and opens its comments.
+ * A push always names a group; one about a comment, or a reaction to one, also names the idea, and opens its comments.
+ * The one other place is the admin page, for the push that tells whoever runs SomeDaisy that a
+ * report has come in (update 030). To anyone else that page is a "not found".
  */
 export function routeFromPush(data: unknown): string | null {
   const { url, idea } = (data ?? {}) as { url?: unknown; idea?: unknown };
+  if (url === '/admin') return '/admin';
   if (typeof url !== 'string' || !/^\/group\/[0-9a-f-]{36}$/i.test(url)) return null;
   return typeof idea === 'string' && /^[0-9a-f-]{36}$/i.test(idea) ? `${url}/comments?idea=${idea}` : url;
 }
@@ -124,9 +128,9 @@ export async function forgetDevice(): Promise<void> {
 
 /** Which notifications a person wants. These follow the person, not the phone. */
 export type NotificationSettings = {
-  /** Someone reacted to an idea I added. */
+  /** Someone reacted to an idea I added, or to a comment I wrote. */
   reactions: boolean;
-  /** Someone commented on an idea I added. */
+  /** Someone commented on an idea in one of my groups. Before update 031, only on an idea I added. */
   comments: boolean;
   /** A plan is about two hours away. */
   reminders: boolean;

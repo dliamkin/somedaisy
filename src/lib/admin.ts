@@ -3,8 +3,10 @@
 // The page is for whoever runs SomeDaisy. It only reads. Who may open it is decided in the
 // database (supabase/updates/020-admin.sql), every time something is asked for: nothing here, and
 // nothing in the app, is what keeps it shut. It is given names, email addresses, dates and
-// counts, and never the words of an idea, a note or a comment.
+// counts, and never the words of an idea, a note or a comment, with one exception: a report
+// (supabase/updates/030-reports.sql) comes with a copy of the one thing that was reported.
 
+import { reasonSays, type ReportKind } from './reports';
 import { db } from './supabase';
 
 /** How many people or groups the page asks for at a time. */
@@ -85,6 +87,29 @@ export type GroupDetail = Omit<AdminGroup, 'members' | 'recent'> & {
   comments: number;
   members: { id: string; name: string; color: string; guest: boolean; joined: string | null; started: boolean }[];
   lists: { id: string; name: string; ideas: number }[];
+};
+
+/**
+ * A report someone sent about an idea, a comment or a person (update 030). `lines` is the copy
+ * kept of what was reported, as it stood then, each part with what it is. `reporter` and `about`
+ * have no id once that account is gone, and `about` is null when it was about nobody who could
+ * be named. `there` says whether the thing itself is still there.
+ */
+export type AdminReport = {
+  id: string;
+  created_at: string | null;
+  kind: ReportKind;
+  /** In words, such as "Spam or a scam". */
+  reason: string;
+  /** What the person added in their own words. */
+  note: string | null;
+  lines: { label: string; value: string }[];
+  reporter: { id: string | null; name: string };
+  about: { id: string | null; name: string } | null;
+  group: { id: string | null; name: string; there: boolean };
+  there: boolean;
+  handled_at: string | null;
+  handled_note: string | null;
 };
 
 export type Listed<T> = { rows: T[]; /** How many match in all, shown or not. */ total: number };
@@ -210,6 +235,57 @@ export function groupDetailFrom(data: unknown): GroupDetail | null {
   };
 }
 
+// The parts of a copy that are shown, in order, for each kind of thing.
+const COPIED: Record<ReportKind, [key: string, label: string][]> = {
+  idea: [
+    ['title', 'The idea'],
+    ['note', 'Its note'],
+    ['link', 'Its link'],
+    ['picture', 'Its picture, in idea-pictures'],
+    ['photo', 'Its photo, found by search'],
+  ],
+  comment: [
+    ['body', 'The comment'],
+    ['idea', 'On the idea'],
+  ],
+  person: [['name', 'Their name']],
+};
+
+/** The copy kept of what was reported, as lines to show. Parts that are empty are left out. */
+export function reportLines(kind: ReportKind, copy: unknown): { label: string; value: string }[] {
+  const kept = loose(copy) ?? {};
+  const lines: { label: string; value: string }[] = [];
+  for (const [key, label] of COPIED[kind]) {
+    const value = text(kept[key]);
+    if (value) lines.push({ label, value });
+  }
+  return lines;
+}
+
+function reportFrom(row: unknown): AdminReport | null {
+  const r = loose(row);
+  const id = r && text(r.id);
+  const kind = r && (r.kind === 'idea' || r.kind === 'comment' || r.kind === 'person') ? r.kind : null;
+  // The id is written into a line of SQL for the person to run (`handledLine`), so it has to be one.
+  if (!r || !isId(id) || !kind) return null;
+  const about = text(r.about);
+  const aboutName = text(r.about_name);
+  return {
+    id,
+    created_at: date(r.created_at),
+    kind,
+    reason: reasonSays(text(r.reason)),
+    note: text(r.note),
+    lines: reportLines(kind, r.copy),
+    reporter: { id: text(r.reporter), name: text(r.reporter_name) ?? 'Someone who has left' },
+    about: about || aboutName ? { id: about, name: aboutName ?? 'Someone with no name' } : null,
+    group: { id: text(r.group_id), name: text(r.group_name) ?? 'No name', there: r.group_there === true },
+    there: r.there === true,
+    handled_at: date(r.handled_at),
+    handled_note: text(r.handled_note),
+  };
+}
+
 /** A page of rows, with how many there are in all (which every row carries). */
 export function listedFrom<T>(data: unknown, read: (row: unknown) => T | null): Listed<T> {
   const rows: T[] = [];
@@ -280,6 +356,21 @@ export async function loadGroup(id: string): Promise<GroupDetail | null> {
   return groupDetailFrom(await ask('admin_group', { p_group: id }));
 }
 
+export const NO_REPORTS = 'Reports are not set up yet. Run supabase/updates/030-reports.sql in the Supabase SQL editor.';
+
+/** Reports, newest first: the ones waiting to be dealt with (`waiting`), or the ones that have been. */
+export async function loadReports(waiting: boolean, offset = 0): Promise<Listed<AdminReport>> {
+  let answer: { data: unknown; error: { code?: string } | null };
+  try {
+    answer = await db().rpc('admin_reports', { p_open: waiting, p_limit: PAGE, p_offset: Math.max(0, offset) });
+  } catch {
+    throw new Error(NOT_LOADED);
+  }
+  // PGRST202 is the database saying it has no such function: update 030 has not been run.
+  if (answer.error) throw new Error(answer.error.code === 'PGRST202' ? NO_REPORTS : NOT_LOADED);
+  return listedFrom(answer.data, reportFrom);
+}
+
 /** Whether a word from the page's address could be the id of a person or a group. */
 export function isId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -337,6 +428,30 @@ export function countOf(n: number, one: string, many: string): string {
 /** How someone signs in, in a word or two. */
 export function signsInWith(person: { guest: boolean; google: boolean }): string {
   return person.guest ? 'Guest' : person.google ? 'Google' : 'Email';
+}
+
+/** What a report is about, in a few words: "A comment by Bo", "An idea added by Ann", "A person: Bo". */
+export function reportHeading(report: Pick<AdminReport, 'kind' | 'about'>): string {
+  const who = report.about?.name ?? null;
+  if (report.kind === 'person') return `A person: ${who ?? 'someone with no name'}`;
+  if (report.kind === 'comment') return `A comment by ${who ?? 'someone who has left'}`;
+  return who ? `An idea added by ${who}` : 'An idea';
+}
+
+/** What has become of the thing reported, when it is no longer as it was. Null while it is still there. */
+export function goneSays(report: Pick<AdminReport, 'kind' | 'there' | 'group'>): string | null {
+  if (!report.group.there) return 'The group has since been deleted, with everything in it.';
+  if (report.there) return null;
+  if (report.kind === 'person') return 'They are no longer in the group.';
+  return report.kind === 'comment' ? 'The comment has since been deleted.' : 'The idea has since been removed.';
+}
+
+/**
+ * The line to run in the Supabase SQL editor once a report has been dealt with, with its id in
+ * it. The page only shows, so this is how a report is moved to "Dealt with".
+ */
+export function handledLine(id: string): string {
+  return `update public.reports set handled_at = now(), handled_note = 'What you did about it' where id = '${id}';`;
 }
 
 const COVER_SAYS: Record<string, string> = { classic: 'A classic colour', look: 'A three-colour look', upload: 'An uploaded photo', search: 'A photo from search' };

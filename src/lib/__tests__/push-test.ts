@@ -53,6 +53,12 @@ describe('routeFromPush', () => {
     expect(routeFromPush({ url: '/group/not-an-id' })).toBeNull();
   });
 
+  it('opens the admin page for the push about a new report, and nothing near it', () => {
+    expect(routeFromPush({ url: '/admin' })).toBe('/admin');
+    expect(routeFromPush({ url: '/admin', idea: '0b9f6a1e-52a4-4f0e-9c0b-6c7f0f1f2a33' })).toBe('/admin');
+    for (const near of ['/admin/', '/admin?person=x', '/Admin', 'admin', '/admin/../account']) expect(routeFromPush({ url: near })).toBeNull();
+  });
+
   it('refuses to open anything other than a group, such as an outside website', () => {
     expect(routeFromPush({ url: 'https://example.com/phish' })).toBeNull();
     expect(routeFromPush({ url: '/account' })).toBeNull();

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View, type TextStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isDark, type Cover as CoverData } from '@/lib/covers';
@@ -14,7 +14,7 @@ import { Cover, COVER } from './cover';
 import { CoverCredit } from './cover-credit';
 import { BackIcon, ForwardIcon } from './daisy';
 import { ListIcon } from './list-tile';
-import { CircleButton, FooterBand, GUTTER, T, TypingContext, useKeepInView } from './ui';
+import { BringUpContext, CircleButton, FooterBand, GUTTER, T, TypingContext, useKeepInView } from './ui';
 
 // How far the panel under the cover rides up over it, and how round its top corners are.
 const OVERLAP = 28;
@@ -43,8 +43,9 @@ export type CoverAction = { label: string; icon: (color: string) => ReactNode; o
  * cover, drawn over both. `onDaisy` makes the cover's daisy lead somewhere (see `Cover`).
  *
  * A box on the page that is being typed in is kept above the keyboard, as on every other page
- * (see `useKeepInView`), and clear of the small bar. Sliding the page puts the keyboard away,
- * so what a search found can be read with the whole screen.
+ * (see `useKeepInView`), and clear of the small bar. A search box is slid up to just under that
+ * bar before its keyboard comes. Sliding the page puts the keyboard away, so what a search found
+ * can be read with the whole screen.
  */
 export function CoverPage({
   cover,
@@ -86,7 +87,7 @@ export function CoverPage({
     }, []),
   );
   const leaves = COVER.page.height - OVERLAP - 8;
-  const { scroller, reveal, typing, scrolled } = useKeepInView(insets.top + BAR + 12);
+  const { scroller, reveal, typing, scrolled, bringUp, dragged } = useKeepInView(insets.top + BAR + 12);
   const coverDark = isDark(cover, cover.kind === 'photo' && Boolean(photo));
 
   return (
@@ -96,10 +97,16 @@ export function CoverPage({
       {/* Makes room for the keyboard: the page gets shorter, so the box being typed in and the pinned buttons stay in view. */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' }}>
         <TypingContext.Provider value={typing}>
+        <BringUpContext.Provider value={bringUp}>
         <ScrollView
           ref={scroller}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          // An iPhone puts the keyboard away itself when the page is dragged. On Android the page does
+          // it (`dragged`), which knows to leave a keyboard alone that is still on its way up. On the
+          // website neither: there every movement of the page counts as a drag, and a search that
+          // finds little makes the page shorter, which moves it, and took the box away mid-word.
+          keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
+          onScrollBeginDrag={Platform.OS === 'android' ? dragged : undefined}
           onLayout={reveal}
           scrollEventThrottle={32}
           onScroll={(event) => {
@@ -164,6 +171,7 @@ export function CoverPage({
             {children}
           </View>
         </ScrollView>
+        </BringUpContext.Provider>
         </TypingContext.Provider>
         {gone ? (
           <View

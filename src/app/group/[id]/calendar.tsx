@@ -4,9 +4,10 @@ import { View } from 'react-native';
 
 import { DeleteDoneDialog, DeleteDoneLink } from '@/components/delete-done';
 import { MonthGrid } from '@/components/month-grid';
+import { RemovePlanDialog } from '@/components/remove-plan';
 import { Button, Card, Chip, ErrorNote, FlowerCard, Loading, Screen, T, TopBar } from '@/components/ui';
 import { byDay, dayKey, longDayLabel, monthOf, shiftMonth, type Month } from '@/lib/calendar';
-import { fetchDone, fetchGroup, type DoneIdea, type GroupData } from '@/lib/data';
+import { fetchDone, fetchGroup, type DoneIdea, type GroupData, type Idea } from '@/lib/data';
 import { dayLabel, plannedIdeas, timeLabel } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
@@ -22,6 +23,8 @@ export default function GroupCalendar() {
   const [error, setError] = useState<string | null>(null);
   // The finished thing whose "Delete" was tapped, while the app asks to be sure.
   const [deleting, setDeleting] = useState<DoneIdea | null>(null);
+  // The plan whose "Delete" was tapped, while the app asks which is meant: its date, or the idea itself.
+  const [removing, setRemoving] = useState<Idea | null>(null);
 
   // Reload whenever the screen comes back into view, for example after changing a date.
   useFocusEffect(
@@ -122,8 +125,10 @@ export default function GroupCalendar() {
                 </T>
               ) : null}
             </View>
-            <View style={{ flexDirection: 'row' }}>
+            {/* A plan can be taken off the calendar here, whether its day has passed or is still to come. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <Chip outlined label="Change date" accessibilityLabel={`Change the date of ${plan.title}`} onPress={() => router.push(`/group/${id}/plan?idea=${plan.id}` as never)} />
+              <DeleteDoneLink title={plan.title} onPress={() => setRemoving(plan)} />
             </View>
           </FlowerCard>
         ))}
@@ -160,6 +165,19 @@ export default function GroupCalendar() {
             const fresh = await fetchDone(id).catch(() => null);
             if (fresh) setDone(fresh);
             setDeleting(null);
+          }}
+        />
+      ) : null}
+      {removing && id ? (
+        <RemovePlanDialog
+          groupId={id}
+          plan={removing}
+          onClose={() => setRemoving(null)}
+          onGone={async () => {
+            // The plans are read afresh first, so this one is gone from behind the question as it shuts.
+            const fresh = await fetchGroup(id).catch(() => null);
+            if (fresh) setGroup(fresh);
+            setRemoving(null);
           }}
         />
       ) : null}

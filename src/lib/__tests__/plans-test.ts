@@ -1,6 +1,14 @@
 import {
   atTime,
+  CLOCK_HOURS,
+  CLOCK_MINUTES,
+  clockOf,
   combine,
+  fromClock,
+  minuteLabel,
+  withHalf,
+  withHour,
+  withMinute,
   dayLabel,
   dayOptions,
   daysFromToday,
@@ -13,7 +21,6 @@ import {
   minutesLabel,
   minutesOf,
   plannedIdeas,
-  shiftTime,
   slotFor,
   slotMinutes,
   slotOf,
@@ -39,22 +46,64 @@ describe('picking an exact time', () => {
     expect(minutesLabel(0)).toBe('12 AM');
   });
 
-  it('moves a quarter of an hour at a time', () => {
-    expect(shiftTime(750, -1)).toBe(735);
-    expect(shiftTime(750, 1)).toBe(765);
-    expect(shiftTime(750, -4)).toBe(690);
+  it('reads a time as a clock shows it', () => {
+    expect(clockOf(19 * 60 + 30)).toEqual({ hour: 7, minute: 30, pm: true });
+    expect(clockOf(9 * 60 + 5)).toEqual({ hour: 9, minute: 5, pm: false });
+    // Midnight and noon are both 12.
+    expect(clockOf(0)).toEqual({ hour: 12, minute: 0, pm: false });
+    expect(clockOf(12 * 60)).toEqual({ hour: 12, minute: 0, pm: true });
+    expect(clockOf(23 * 60 + 59)).toEqual({ hour: 11, minute: 59, pm: true });
   });
 
-  it('lands on a quarter hour from a time that is not on one', () => {
-    expect(shiftTime(752, 1)).toBe(765);
-    expect(shiftTime(752, -1)).toBe(750);
+  it('and turns a clock back into the same time, for every minute of the day', () => {
+    for (let minutes = 0; minutes < 24 * 60; minutes++) expect(fromClock(clockOf(minutes))).toBe(minutes);
   });
 
-  it('stays within the day', () => {
-    expect(shiftTime(0, -1)).toBe(0);
-    expect(shiftTime(10, -1)).toBe(0);
-    expect(shiftTime(23 * 60 + 45, 1)).toBe(23 * 60 + 45);
-    expect(shiftTime(23 * 60 + 50, 1)).toBe(23 * 60 + 45);
+  it('changes the hour and keeps the minute and the half of the day', () => {
+    expect(withHour(19 * 60 + 30, 9)).toBe(21 * 60 + 30);
+    expect(withHour(7 * 60 + 15, 11)).toBe(11 * 60 + 15);
+    // 12 in the morning is midnight, and 12 in the afternoon is noon.
+    expect(withHour(7 * 60 + 15, 12)).toBe(15);
+    expect(withHour(19 * 60, 12)).toBe(12 * 60);
+  });
+
+  it('changes the minute and keeps the hour', () => {
+    expect(withMinute(19 * 60, 45)).toBe(19 * 60 + 45);
+    expect(withMinute(19 * 60 + 45, 0)).toBe(19 * 60);
+    expect(withMinute(0, 55)).toBe(55);
+  });
+
+  it('moves a time to the morning or the afternoon', () => {
+    expect(withHalf(19 * 60 + 30, false)).toBe(7 * 60 + 30);
+    expect(withHalf(7 * 60 + 30, true)).toBe(19 * 60 + 30);
+    expect(withHalf(7 * 60 + 30, false)).toBe(7 * 60 + 30);
+    expect(withHalf(12 * 60, false)).toBe(0);
+    expect(withHalf(0, true)).toBe(12 * 60);
+  });
+
+  it('never leaves the day, whatever is chosen', () => {
+    for (const hour of CLOCK_HOURS) {
+      for (const minute of CLOCK_MINUTES) {
+        for (const pm of [false, true]) {
+          const time = withHalf(withMinute(withHour(19 * 60, hour), minute), pm);
+          expect(time).toBeGreaterThanOrEqual(0);
+          expect(time).toBeLessThan(24 * 60);
+          expect(clockOf(time)).toEqual({ hour, minute, pm });
+        }
+      }
+    }
+  });
+
+  it('offers every hour of a clock, 12 first, and every fifth minute', () => {
+    expect(CLOCK_HOURS).toEqual([12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(CLOCK_MINUTES).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+    expect(minuteLabel(0)).toBe(':00');
+    expect(minuteLabel(5)).toBe(':05');
+    expect(minuteLabel(45)).toBe(':45');
+  });
+
+  it('has every shortcut on a minute that can be chosen', () => {
+    for (const s of TIME_SLOTS) expect(CLOCK_MINUTES).toContain(s.minute);
   });
 
   it('knows which part of the day a time is in, whatever the minute', () => {

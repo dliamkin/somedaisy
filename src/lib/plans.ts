@@ -64,10 +64,6 @@ export function combine(day: Date, slot: TimeSlot): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), slot.hour, slot.minute);
 }
 
-/** How far the − and + beside the time move it. */
-export const TIME_STEP = 15;
-const LAST_TIME = 24 * 60 - TIME_STEP;
-
 /** A time of day as minutes after midnight: 7 PM is 1140. */
 export function minutesOf(d: Date): number {
   return d.getHours() * 60 + d.getMinutes();
@@ -88,13 +84,45 @@ export function minutesLabel(minutes: number): string {
   return timeLabel(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
 }
 
-/**
- * Move a time earlier or later by `steps` quarter hours, landing on a quarter hour and staying
- * within the same day (12 AM to 11:45 PM).
- */
-export function shiftTime(minutes: number, steps: number): number {
-  const snapped = steps > 0 ? Math.floor(minutes / TIME_STEP) * TIME_STEP : Math.ceil(minutes / TIME_STEP) * TIME_STEP;
-  return Math.min(LAST_TIME, Math.max(0, snapped + steps * TIME_STEP));
+/** The hours to choose from, in the order a clock has them: 12 first. */
+export const CLOCK_HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+/** How far apart the minutes to choose from are. */
+export const MINUTE_STEP = 5;
+/** The minutes to choose from: on the hour, five past, ten past, and so on to five to. */
+export const CLOCK_MINUTES = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => i * MINUTE_STEP);
+
+/** A time of day as a clock shows it: the hour from 1 to 12, the minute, and whether it is after noon. */
+export type Clock = { hour: number; minute: number; pm: boolean };
+
+/** A time of day (minutes after midnight) as a clock shows it: 1170 is 7:30 PM, and 0 is 12 AM. */
+export function clockOf(minutes: number): Clock {
+  const hour24 = Math.floor(minutes / 60) % 24;
+  return { hour: hour24 % 12 === 0 ? 12 : hour24 % 12, minute: minutes % 60, pm: hour24 >= 12 };
+}
+
+/** The other way round: 7:30 PM is 1170 minutes after midnight. */
+export function fromClock(clock: Clock): number {
+  return ((clock.hour % 12) + (clock.pm ? 12 : 0)) * 60 + clock.minute;
+}
+
+/** The same time with a different hour (1 to 12). The minute, and morning or afternoon, stay. */
+export function withHour(minutes: number, hour: number): number {
+  return fromClock({ ...clockOf(minutes), hour });
+}
+
+/** The same time with a different minute. The hour stays. */
+export function withMinute(minutes: number, minute: number): number {
+  return fromClock({ ...clockOf(minutes), minute });
+}
+
+/** The same time before noon or after it: 7:30 AM and 7:30 PM. */
+export function withHalf(minutes: number, pm: boolean): number {
+  return fromClock({ ...clockOf(minutes), pm });
+}
+
+/** A minute as it stands after the hour: ":05". */
+export function minuteLabel(minute: number): string {
+  return `:${String(minute).padStart(2, '0')}`;
 }
 
 /**

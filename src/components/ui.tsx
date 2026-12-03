@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,9 +17,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { keyboardFor, type BoxKind } from '@/lib/text-boxes';
+import { dragHidesKeyboard, keyboardFor, slideToTop, type BoxKind } from '@/lib/text-boxes';
 import { fonts, useTheme } from '@/lib/theme';
 
 import { BackIcon, CloseIcon, SearchIcon } from './daisy';
@@ -63,9 +63,19 @@ type Box = ComponentRef<typeof TextInput>;
  */
 export const TypingContext = createContext<(box: Box | null, on: boolean) => void>(() => {});
 
+/**
+ * How a search box asks the page it is on to slide it up to the top before it is typed in, and to
+ * say when that is done. Only a page that offers this has it (see `useKeepInView`): on any other
+ * page it is null, and the box is simply typed in where it stands.
+ */
+export const BringUpContext = createContext<((box: Box | null, then: () => void) => void) | null>(null);
+
 /** How far from the top and bottom of the part that scrolls a box being typed in is kept. Room for its label above. */
 const ABOVE = 40;
 const BELOW = 16;
+// How long a page takes to slide a box to its top, in milliseconds, and so how long the box waits
+// before it asks for the keyboard. A phone's own slide takes about a quarter of a second.
+const SLIDE_UP = 280;
 
 /**
  * Keeps the box being typed in above the keyboard, for a page that scrolls.
@@ -78,10 +88,23 @@ const BELOW = 16;
  * onLayout and `scrolled` from its onScroll, puts the ScrollView inside a KeyboardAvoidingView,
  * and hands `typing` to the boxes on it through `TypingContext`. `above` is how far from the top of
  * the part that scrolls the box is kept, for a page with a bar of its own lying over the top.
+ *
+ * Two more things are for a page with a search box on it, which hands `bringUp` to its boxes
+ * through `BringUpContext` and calls `dragged` from its ScrollView's onScrollBeginDrag:
+ *
+ * `bringUp` slides a box to the top of the page first, and only then lets it ask for the keyboard.
+ * What a search finds then has all the room between the box and the keyboard. It also means the
+ * page is not sliding while the keyboard comes up: on Android that could leave the box at the top
+ * with no keyboard, the first time it was tapped.
+ *
+ * `dragged` puts the keyboard away when the page is dragged, so what was found can be read with
+ * the whole screen. Not in the first moments after a box is tapped, while the keyboard is still
+ * arriving.
  */
 export function useKeepInView(above: number = ABOVE) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const typingIn = useRef<Box | null>(null);
+  const typingSince = useRef(0);
   const scrolledTo = useRef(0);
   const reveal = useCallback(() => {
     const box = typingIn.current;
@@ -106,6 +129,7 @@ export function useKeepInView(above: number = ABOVE) {
     (box: Box | null, on: boolean) => {
       if (on) {
         typingIn.current = box;
+        typingSince.current = Date.now();
         // A moment later, for when the keyboard is already up and only the box has changed.
         setTimeout(reveal, 80);
       } else if (typingIn.current === box) {
@@ -118,7 +142,38 @@ export function useKeepInView(above: number = ABOVE) {
   const scrolled = useCallback((y: number) => {
     scrolledTo.current = y;
   }, []);
-  return { scroller, reveal, typing, scrolled };
+  const bringUp = useCallback(
+    (box: Box | null, then: () => void) => {
+      const page = scroller.current;
+      if (Platform.OS === 'web' || !box || !page) return then();
+      // Whatever happens to the measuring, the box is typed in: once, and no later than this.
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        then();
+      };
+      setTimeout(go, SLIDE_UP * 2);
+      try {
+        page.measureInWindow((_x, top) => {
+          box.measureInWindow((_bx, boxTop) => {
+            const to = slideToTop(boxTop, top, above, scrolledTo.current);
+            // Already there, or as near as the page can get: nothing to wait for.
+            if (to === null) return go();
+            page.scrollTo({ y: to, animated: true });
+            setTimeout(go, SLIDE_UP);
+          });
+        });
+      } catch {
+        go();
+      }
+    },
+    [above],
+  );
+  const dragged = useCallback(() => {
+    if (dragHidesKeyboard(typingIn.current ? typingSince.current : null, Date.now())) Keyboard.dismiss();
+  }, []);
+  return { scroller, reveal, typing, scrolled, bringUp, dragged };
 }
 
 // How long the page waits before it slides to its end, in milliseconds: long enough for what was
@@ -128,7 +183,6 @@ const SLIDE_WAIT = 60;
 /**
  * Page wrapper: pastel background, phone-width column, optional pinned footer.
  * `flowers` draws the footer as a band of the brand's flowers that reaches the bottom of the screen.
- * `fade` lets what scrolls fade out as it reaches a plain footer, instead of being cut off in a line.
  * `slideToEnd` names the newest thing at the foot of the page, such as a comment that has just
  * arrived. Each time it becomes a new name the page slides down to its end. Empty, the page stays
  * where it is. A page short enough to be seen whole has nowhere to slide.
@@ -137,13 +191,11 @@ export function Screen({
   children,
   footer,
   flowers,
-  fade,
   slideToEnd,
 }: {
   children: ReactNode;
   footer?: ReactNode;
   flowers?: boolean;
-  fade?: boolean;
   slideToEnd?: string | null;
 }) {
   const { colors } = useTheme();
@@ -188,7 +240,6 @@ export function Screen({
         {/* The same space above and below the pinned buttons. A phone's own bar at the bottom already leaves room there. */}
         {footer && !band ? (
           <View style={{ paddingHorizontal: GUTTER, paddingTop: 12, paddingBottom: insets.bottom > 0 ? 4 : 12, gap: 8 }}>
-            {fade ? <EdgeFade /> : null}
             {footer}
           </View>
         ) : null}
@@ -225,29 +276,6 @@ export function FooterBand({ children }: { children: ReactNode }) {
         <FlowerField />
         {children}
       </View>
-    </View>
-  );
-}
-
-// How far up the page the fade above a pinned footer reaches.
-const FADE = 36;
-
-/** The page's own colour, from nothing to solid, laid over the bottom of what scrolls behind a pinned footer. */
-function EdgeFade() {
-  const { colors, dark } = useTheme();
-  // One name for each mode, since the two are different colours and a website shares names across the page.
-  const id = dark ? 'page-fade-dark' : 'page-fade';
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: -FADE, height: FADE }}>
-      <Svg width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.background} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.background} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect width={1} height={1} fill={`url(#${id})`} />
-      </Svg>
     </View>
   );
 }
@@ -458,6 +486,9 @@ export function Chip({
   );
 }
 
+// How long a box that asked for `focusSoon` waits, in milliseconds: a page takes about a third of a second to slide in.
+const FOCUS_WAIT = 450;
+
 export function Field({
   label,
   value,
@@ -465,6 +496,7 @@ export function Field({
   placeholder,
   multiline,
   autoFocus,
+  focusSoon,
   maxLength,
   onSubmit,
   kind,
@@ -482,6 +514,11 @@ export function Field({
    */
   maxHeight?: number;
   autoFocus?: boolean;
+  /**
+   * Like `autoFocus`, for a box on a page that is still sliding in when the box appears: it waits
+   * until the page has arrived, since a phone asked for its keyboard any sooner may not bring it.
+   */
+  focusSoon?: boolean;
   maxLength?: number;
   onSubmit?: () => void;
   /**
@@ -503,6 +540,13 @@ export function Field({
     const mine = box.current;
     return () => typing(mine, false);
   }, [typing]);
+  // Once, when the box first appears. It is the box at that moment that is waited for.
+  const [soon] = useState(Boolean(focusSoon));
+  useEffect(() => {
+    if (!soon) return;
+    const timer = setTimeout(() => box.current?.focus(), FOCUS_WAIT);
+    return () => clearTimeout(timer);
+  }, [soon]);
   const signIn = kind === 'email' || kind === 'code';
   return (
     <View style={{ gap: 6 }}>
@@ -564,6 +608,10 @@ export function Field({
 /**
  * A box to search with: a magnifying glass, the words, and an X that empties it once there is
  * something in it. What it finds changes as each letter is typed, so there is no button to press.
+ *
+ * On a phone, on a page that offers it (see `BringUpContext`), tapping the box first slides it to
+ * the top of the page, and the keyboard comes up once it is there. Until the box is being typed
+ * in, the whole of it takes that tap, the magnifying glass included.
  */
 export function SearchBox({
   label,
@@ -583,11 +631,20 @@ export function SearchBox({
   const [focused, setFocused] = useState(false);
   const box = useRef<Box>(null);
   const typing = useContext(TypingContext);
+  const bringUp = useContext(BringUpContext);
+  const lifts = Platform.OS !== 'web' && bringUp !== null;
   // A box that goes away while it is being typed in is no longer the one to keep in view.
   useEffect(() => {
     const mine = box.current;
     return () => typing(mine, false);
   }, [typing]);
+  // A phone's back button puts the keyboard away and leaves the box as if it were still being typed
+  // in. Here the box lets go as well, so the next tap on it is a first tap again and slides it up.
+  useEffect(() => {
+    if (!lifts) return;
+    const hidden = Keyboard.addListener('keyboardDidHide', () => box.current?.blur());
+    return () => hidden.remove();
+  }, [lifts]);
   return (
     <View
       style={{
@@ -598,8 +655,8 @@ export function SearchBox({
         borderWidth: 2,
         borderColor: focused ? colors.button : colors.line,
         backgroundColor: colors.card,
-        paddingLeft: 14,
       }}>
+      <View style={{ flex: 1, minWidth: 0, height: '100%', flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
       <SearchIcon color={colors.textMuted} />
       <TextInput
         ref={box}
@@ -637,6 +694,17 @@ export function SearchBox({
           color: colors.text,
         }}
       />
+        {/* Laid over the box until it is being typed in, to take the first tap. A screen reader goes
+            straight to the box underneath. */}
+        {lifts && !focused ? (
+          <Pressable
+            accessible={false}
+            importantForAccessibility="no"
+            onPress={() => bringUp(box.current, () => box.current?.focus())}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          />
+        ) : null}
+      </View>
       {value ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => onChangeText('')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <CloseIcon color={colors.textMuted} />
@@ -676,6 +744,7 @@ export function Segmented<K extends string>({
   value,
   onChange,
   flat,
+  tight,
 }: {
   /** What is being chosen, for a screen reader. */
   label: string;
@@ -684,6 +753,8 @@ export function Segmented<K extends string>({
   onChange: (key: K) => void;
   /** For a switch that sits on a card: the page's colour behind it, and no shadow. */
   flat?: boolean;
+  /** For four choices in a row, which have to fit on a narrow phone: slightly smaller words with less room beside them. */
+  tight?: boolean;
 }) {
   const { colors, shadow } = useTheme();
   return (
@@ -696,9 +767,11 @@ export function Segmented<K extends string>({
             accessibilityRole="radio"
             accessibilityLabel={option.label}
             accessibilityState={{ checked: on }}
+            // Said this way too, because the website leaves the line above out of the page.
+            aria-checked={on}
             onPress={() => onChange(option.key)}
-            style={{ flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, backgroundColor: on ? colors.button : 'transparent' }}>
-            <T size={15} weight="extra" color={on ? colors.onButton : colors.text} lines={1}>
+            style={{ flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: tight ? 2 : 8, backgroundColor: on ? colors.button : 'transparent' }}>
+            <T size={tight ? 14 : 15} weight="extra" color={on ? colors.onButton : colors.text} lines={1}>
               {option.label}
             </T>
           </Pressable>

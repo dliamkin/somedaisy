@@ -39,6 +39,8 @@ const DRAWINGS = {
   trash: ['M4 7h16', 'M9.5 7V4.5h5V7', 'M6.5 7l.9 12a2 2 0 0 0 2 1.85h5.2a2 2 0 0 0 2-1.85l.9-12', 'M10 11v5.5M14 11v5.5'],
   // An arrow going out through a doorway.
   leave: ['M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14', 'M10 8l-4 4 4 4', 'M6 12h9.5'],
+  // A flag on its pole: report this to the people who run SomeDaisy.
+  flag: ['M5.5 21V3.5', 'M5.5 4.5h12l-2.5 4 2.5 4h-12'],
   // A smiling face with a plus beside it.
   emoji: [dot(10.5, 13.5, 7.5), dot(8, 12, 0.4), dot(13, 12, 0.4), 'M7.5 15.5a3.6 3.6 0 0 0 6 0', 'M20 2.5v5M17.5 5h5'],
 } as const;

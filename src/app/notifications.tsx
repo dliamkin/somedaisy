@@ -61,15 +61,15 @@ export default function Notifications() {
       {settings ? (
         <Card style={{ padding: 18, gap: 18 }}>
           <Choice
-            title="Reactions to your ideas"
-            detail="When a friend reacts to an idea you added."
+            title="Reactions"
+            detail="When a friend reacts to an idea you added or a comment you wrote."
             value={settings.reactions}
             onChange={(reactions) => change({ ...settings, reactions })}
           />
           <View style={{ height: 1, backgroundColor: colors.line }} />
           <Choice
-            title="Comments on your ideas"
-            detail="When a friend comments on an idea you added."
+            title="Comments"
+            detail="When a friend comments on an idea in one of your groups."
             value={settings.comments}
             onChange={(comments) => change({ ...settings, comments })}
           />
