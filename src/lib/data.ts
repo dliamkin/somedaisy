@@ -1,6 +1,8 @@
 import { countByIdea, latestByIdea, type Comment } from './comments';
 import { coverChange, NO_COVERS, type Cover } from './covers';
 import { COUNTED, everyRow } from './every-row';
+import { toCheckIn, type CheckIn, type CheckInRow, type Daily } from './board';
+import { answerOf, type DateAsk, type FreeDays, type FreeDaysRow } from './free-days';
 import { NO_GARDEN_LOOK, type GardenLook } from './garden-look';
 import { NO_IDEA_PHOTOS, type IdeaPhoto } from './idea-photos';
 import { ALL_ON, sameOptions, type ListOptions } from './list-options';
@@ -29,8 +31,8 @@ export type GroupSummary = {
 };
 /**
  * `icon` and `color` need supabase/updates/012-list-looks.sql, and `dates`, `links` and `notes`
- * need 015-list-options.sql; without those updates they are simply absent. See `optionsOf` in
- * `src/lib/list-options.ts` for what an absent choice means.
+ * need 015-list-options.sql, and `checks` needs 033-checklists.sql; without those updates they are
+ * simply absent. See `optionsOf` in `src/lib/list-options.ts` for what an absent choice means.
  */
 export type List = {
   id: string;
@@ -39,6 +41,7 @@ export type List = {
   icon?: string | null;
   color?: string | null;
   dates?: boolean | null;
+  checks?: boolean | null;
   links?: boolean | null;
   notes?: boolean | null;
 };
@@ -61,6 +64,26 @@ export type Idea = {
   takes?: string | null;
   /** "in" for staying in, "out" for going out. Absent until update 014 has been run. */
   setting?: string | null;
+  /**
+   * When the idea was marked as done on its list, and who by (see `src/lib/checklist.ts`). It stays
+   * on the list all the same: this is not `done_at`, which takes an idea to "Things we did".
+   * Absent until update 033 has been run.
+   */
+  checked_at?: string | null;
+  checked_by?: string | null;
+  /**
+   * A moment on the plan's last day, when it lasts more than a day (see `lastDayOf` in
+   * `src/lib/plans.ts`). Absent until update 034 has been run.
+   */
+  planned_until?: string | null;
+  /** The kind of daily board the plan keeps: "tick", "score", "low" or "tries" (see `src/lib/board.ts`). Absent until update 035 has been run. */
+  daily?: string | null;
+  /** The most tries a "fewest tries" board allows. Empty means 6. Absent until update 037 has been run. */
+  daily_max?: number | null;
+  /** Who the group has named the winner, who named them, and when. The database writes the last two. Absent until update 035 has been run. */
+  winner?: string | null;
+  winner_by?: string | null;
+  winner_at?: string | null;
 };
 
 /** The two optional tags "Pick for us" goes by (see `src/lib/pick.ts`). Null means not said. */
@@ -87,6 +110,12 @@ export type GroupData = {
   latestComments: Record<string, Comment[]>;
   /** The points the group has earned by doing things. Null when points are not set up in the database yet (update 008). */
   points: number | null;
+  /** The ideas the group is finding a day for (see `src/lib/free-days.ts`). Null when that is not set up in the database yet (update 032). */
+  asks: DateAsk[] | null;
+  /** The days each member has said they are free, and when on each, for those ideas. */
+  freeDays: FreeDays[];
+  /** Everyone's entries on the group's daily boards (see `src/lib/board.ts`). Null when boards are not set up in the database yet (update 035). */
+  checkIns: CheckIn[] | null;
 };
 
 type MemberProfile = { name: string; color: string; photo_url?: string | null };
@@ -103,21 +132,23 @@ function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
 
-/** A plan as Home needs it: what it is and when. */
-export type PlanSummary = { title: string; planned_for: string };
+/** A plan as Home needs it: what it is and when, with its last day if it lasts more than one. */
+export type PlanSummary = { title: string; planned_for: string; planned_until?: string | null };
 
 /**
  * Every plan (an idea with a date that is not done yet) in the groups this person is in, by
  * group id. For the "Next:" line on each group's card on Home.
  */
 export async function fetchPlansByGroup(): Promise<Record<string, PlanSummary[]>> {
-  const { data, error } = await everyRow((from, to) =>
-    db().from('ideas').select('group_id, title, planned_for', COUNTED).not('planned_for', 'is', null).is('done_at', null).order('planned_for').order('id').range(from, to),
-  );
+  const read = (columns: string) =>
+    everyRow((from, to) => db().from('ideas').select(columns, COUNTED).not('planned_for', 'is', null).is('done_at', null).order('planned_for').order('id').range(from, to));
+  let { data, error } = await read('group_id, title, planned_for, planned_until');
+  // Before update 034 no plan has a last day, and asking for one is refused.
+  if (noSuchColumn(error)) ({ data, error } = await read('group_id, title, planned_for'));
   fail(error);
   const byGroup: Record<string, PlanSummary[]> = {};
-  for (const row of (data ?? []) as { group_id: string; title: string; planned_for: string }[]) {
-    (byGroup[row.group_id] ??= []).push({ title: row.title, planned_for: row.planned_for });
+  for (const row of (data ?? []) as unknown as { group_id: string; title: string; planned_for: string; planned_until?: string | null }[]) {
+    (byGroup[row.group_id] ??= []).push({ title: row.title, planned_for: row.planned_for, planned_until: row.planned_until ?? null });
   }
   return byGroup;
 }
@@ -146,7 +177,7 @@ export async function fetchGroups(): Promise<GroupSummary[]> {
 
 export async function fetchGroup(id: string): Promise<GroupData | null> {
   const client = db();
-  const [g, m, l, i, r, c, p] = await Promise.all([
+  const [g, m, l, i, r, c, p, a, f, b] = await Promise.all([
     // "*" again, for the same reason as the lists and ideas below: the cover's details came with update 018.
     client.from('groups').select('*').eq('id', id).maybeSingle(),
     client.from('group_members').select('user_id, profiles(*)').eq('group_id', id).order('joined_at'),
@@ -176,6 +207,20 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
       (c) => c.id,
     ),
     everyRow<{ points: number }>((from, to) => client.from('completions').select('points', COUNTED).eq('group_id', id).order('id').range(from, to)),
+    // What the group is finding a day for, and the days and times each person is free (update 032).
+    everyRow<DateAsk>(
+      (from, to) => client.from('date_asks').select('idea_id, asked_by, created_at', COUNTED).eq('group_id', id).order('idea_id').range(from, to),
+      (ask) => ask.idea_id,
+    ),
+    everyRow<FreeDaysRow>(
+      (from, to) => client.from('free_days').select('idea_id, user_id, days, starts, ends', COUNTED).eq('group_id', id).order('idea_id').order('user_id').range(from, to),
+      (answer) => `${answer.idea_id} ${answer.user_id}`,
+    ),
+    // Everyone's entries on the group's daily boards (update 035).
+    everyRow<CheckInRow>(
+      (from, to) => client.from('check_ins').select(CHECK_IN, COUNTED).eq('group_id', id).order('idea_id').order('day').order('user_id').range(from, to),
+      (entry) => `${entry.idea_id} ${entry.user_id} ${entry.day}`,
+    ),
   ]);
   fail(g.error ?? m.error ?? l.error ?? i.error ?? r.error);
   if (!g.data) return null;
@@ -197,6 +242,12 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     latestComments: c.error ? {} : latestByIdea(c.data),
     // The same goes for points: without them the group still shows, just with no bar.
     points: p.error ? null : (p.data ?? []).reduce((sum, row) => sum + row.points, 0),
+    // And for finding a day: without it the group still shows, with no way to ask. That goes
+    // for a database that keeps days without their times too, which an early draft of update 032 did.
+    asks: a.error || f.error ? null : (a.data ?? []),
+    freeDays: a.error || f.error ? [] : (f.data ?? []).map(answerOf),
+    // And for daily boards: without them the group still shows, and no plan offers one.
+    checkIns: b.error ? null : (b.data ?? []).map(toCheckIn),
   };
 }
 
@@ -337,6 +388,18 @@ export function keepsListOptions(lists: List[]): boolean | null {
   return lists.some((l) => typeof l.dates === 'boolean');
 }
 
+/**
+ * Said when a checklist cannot be saved, or something on one cannot be marked as done, because the
+ * database does not have update 033. It names the update for the same reason.
+ */
+export const NO_CHECKLISTS = 'Checklists cannot be saved yet. The database is missing update 033 (checklists).';
+
+/** Whether the database keeps checklists (update 033). Null when there is no list to tell from. */
+export function keepsChecklists(lists: List[]): boolean | null {
+  if (lists.length === 0) return null;
+  return lists.some((l) => typeof l.checks === 'boolean');
+}
+
 /** Lists in order of name, as people look for them: capitals and small letters together, and "List 2" before "List 10". */
 export function listsByName<T extends { name: string }>(lists: T[]): T[] {
   return [...lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
@@ -349,28 +412,38 @@ export type ListLookChoice = { icon: string | null; color: string | null };
  * Add a list. Before update 012 a list cannot keep an icon or colour, and then it is made without
  * them. What the list asks for (update 015) is never dropped like that: a list made as "just a
  * list" that quietly became a list of things to do would be the wrong list. Without that update
- * the list is not made at all, and the person is told why.
+ * the list is not made at all, and the person is told why. The same goes for a checklist, which
+ * needs update 033 as well.
  */
 export async function addList(groupId: string, name: string, position: number, look?: ListLookChoice, options?: ListOptions): Promise<void> {
   const row = { group_id: groupId, name, position };
   const chosen = look && (look.icon || look.color) ? { icon: look.icon, color: look.color } : null;
-  // Only said when something is turned off: a list starts with everything on anyway.
-  const asked = options && !sameOptions(options, ALL_ON) ? options : null;
+  // Only said when it differs from what a list starts with: everything on, and not a checklist.
+  // "Not a checklist" is never said at all, so the other kinds are made as they were before update 033.
+  const asked =
+    options && !sameOptions(options, ALL_ON) ? { dates: options.dates, links: options.links, notes: options.notes, ...(options.checks ? { checks: true } : null) } : null;
   const tries = [{ ...row, ...chosen, ...asked }, ...(chosen ? [{ ...row, ...asked }] : [])];
   for (const [i, attempt] of tries.entries()) {
     const { error } = await db().from('lists').insert(attempt);
     if (noSuchColumn(error)) {
       if (i < tries.length - 1) continue;
-      if (asked) throw new Error(NO_LIST_OPTIONS);
+      if (asked) throw new Error(options?.checks ? NO_CHECKLISTS : NO_LIST_OPTIONS);
     }
     fail(error);
     return;
   }
 }
 
-/** Change what a list asks for (update 015). */
+/** Change what a list asks for (update 015), and whether it is a checklist (update 033). */
 export async function setListOptions(listId: string, options: ListOptions): Promise<void> {
-  const { error } = await db().from('lists').update({ dates: options.dates, links: options.links, notes: options.notes }).eq('id', listId);
+  const row = { dates: options.dates, links: options.links, notes: options.notes };
+  let { error } = await db().from('lists').update({ ...row, checks: options.checks }).eq('id', listId);
+  if (noSuchColumn(error)) {
+    // Before update 033 no list is a checklist, so there is nothing to turn off: the rest is
+    // saved as it always was. Turning one on is never dropped quietly.
+    if (options.checks) throw new Error(NO_CHECKLISTS);
+    ({ error } = await db().from('lists').update(row).eq('id', listId));
+  }
   if (noSuchColumn(error)) throw new Error(NO_LIST_OPTIONS);
   fail(error);
 }
@@ -511,18 +584,123 @@ export async function deleteIdea(ideaId: string): Promise<void> {
   fail(error);
 }
 
-/** Give an idea a date, turning it into a plan. Pass null to take the date away again. */
-export async function planIdea(ideaId: string, when: Date | null): Promise<void> {
-  const { error } = await db()
-    .from('ideas')
-    .update({ planned_for: when ? when.toISOString() : null })
-    .eq('id', ideaId);
+/**
+ * Said when a plan cannot be given a last day because the database does not have update 034. It
+ * names the update on purpose: only whoever looks after the database can put this right.
+ */
+export const NO_RANGES = 'A plan cannot last more than a day yet. The database is missing update 034 (date ranges).';
+
+/** The same for a daily board, which needs update 035. */
+export const NO_BOARDS = 'A daily challenge cannot be kept yet. The database is missing update 035 (daily board).';
+
+/** And for the kinds of board that came later, "lowest score wins" and "fewest tries", which need update 037. */
+export const NO_BOARD_KINDS = 'A daily challenge cannot be scored that way yet. The database is missing update 037 (board kinds).';
+
+/** The database refusing a value it has no room for: here, a kind of board it does not know yet. */
+const notAllowed = (error: unknown) => (error as { code?: string } | null)?.code === '23514';
+
+/**
+ * Give an idea a date, turning it into a plan. Pass null to take the date away again.
+ *
+ * `until` is a moment on the plan's last day, for one that lasts more than a day (update 034; see
+ * `untilFor` in `src/lib/plans.ts`). `daily` is the kind of daily board such a plan keeps (update
+ * 035, and 037 for the two newer kinds): leave it out to keep what the plan has now, or pass null
+ * for none. `tries` is the most tries a "fewest tries" board allows.
+ *
+ * A plan that asks for neither is saved the same with or without those updates. One that does is
+ * never saved as something less: without the update it needs, nothing is saved and the person is
+ * told which update is missing.
+ */
+export async function planIdea(ideaId: string, when: Date | null, more: { until?: Date | null; daily?: Daily | null; tries?: number } = {}): Promise<void> {
+  const until = when ? (more.until ?? null) : null;
+  const start = { planned_for: when ? when.toISOString() : null };
+  const end = { planned_until: until ? until.toISOString() : null };
+  // A plan of one moment asks for nothing each day, whatever was chosen while it was longer.
+  const kind = until ? (more.daily ?? null) : null;
+  // The most tries is only said for the one kind that has it, so the others are saved the same with or without update 037.
+  const asks = more.daily === undefined ? null : { daily: kind, ...(kind === 'tries' && more.tries ? { daily_max: more.tries } : null) };
+  const newer = kind === 'low' || kind === 'tries';
+  const save = (row: Record<string, string | number | null>) => db().from('ideas').update(row).eq('id', ideaId);
+
+  let { error } = await save({ ...start, ...end, ...asks });
+  // A kind the database does not know yet is refused by it, or has nowhere to keep its most tries.
+  if (newer && (notAllowed(error) || noSuchColumn(error))) throw new Error(NO_BOARD_KINDS);
+  if (noSuchColumn(error)) {
+    if (asks?.daily) throw new Error(NO_BOARDS);
+    if (asks) ({ error } = await save({ ...start, ...end }));
+  }
+  if (noSuchColumn(error)) {
+    if (until) throw new Error(NO_RANGES);
+    ({ error } = await save(start));
+  }
+  fail(error);
+}
+
+// "*" takes whatever an entry has, so this works before and after update 037 (a miss).
+const CHECK_IN = '*';
+
+/** PGRST202 is the database saying it has no such function: update 035 has not been run. */
+const noBoards = (error: unknown) => (error as { code?: string } | null)?.code === 'PGRST202';
+
+/** Everyone's entries on one idea's daily board, whether or not the idea is done. */
+export async function fetchCheckIns(ideaId: string): Promise<CheckIn[]> {
+  const { data, error } = await everyRow<CheckInRow>(
+    (from, to) => db().from('check_ins').select(CHECK_IN, COUNTED).eq('idea_id', ideaId).order('day').order('user_id').range(from, to),
+    (entry) => `${entry.user_id} ${entry.day}`,
+  );
+  fail(error);
+  return (data ?? []).map(toCheckIn);
+}
+
+/**
+ * Save this person's entry for one day of an idea's board, in place of any they saved for that
+ * day before (update 035). `day` and `today` are calendar days such as "2026-12-05": the day the
+ * entry is for, and today on this device, which is how the database tells that the day has come
+ * and whether the entry is late. `score` is left out for a check-in. `missed` says it was not got
+ * that day, on a "fewest tries" board (update 037).
+ */
+export async function saveCheckIn(ideaId: string, day: string, today: string, score: number | null, note?: string | null, missed = false): Promise<void> {
+  const sent = { p_idea: ideaId, p_day: day, p_today: today, p_score: missed ? null : score, p_note: note?.trim() || null };
+  // A miss is only said when it is one, so every other entry is saved the same with or without update 037.
+  const { error } = await db().rpc('save_check_in', missed ? { ...sent, p_missed: true } : sent);
+  if (noBoards(error)) throw new Error(missed ? NO_BOARD_KINDS : NO_BOARDS);
+  fail(error);
+}
+
+/** Take back this person's entry for one day of an idea's board. */
+export async function removeCheckIn(ideaId: string, day: string): Promise<void> {
+  const { error } = await db().rpc('remove_check_in', { p_idea: ideaId, p_day: day });
+  if (noBoards(error)) throw new Error(NO_BOARDS);
+  fail(error);
+}
+
+/**
+ * Name the winner of an idea, or with null take the name off (update 035). Anyone in the group
+ * can, and anyone can name someone else afterwards. The database writes who named them and when.
+ */
+export async function nameWinner(ideaId: string, userId: string | null): Promise<void> {
+  const { error } = await db().from('ideas').update({ winner: userId }).eq('id', ideaId);
+  if (noSuchColumn(error)) throw new Error(NO_BOARDS);
   fail(error);
 }
 
 /** Mark an idea as done. Done ideas no longer show in the group's lists. */
 export async function markDone(ideaId: string): Promise<void> {
   const { error } = await db().from('ideas').update({ done_at: new Date().toISOString() }).eq('id', ideaId);
+  fail(error);
+}
+
+/**
+ * Mark an idea as done on its list, or take the mark off again (update 033). It stays on the list
+ * either way, and earns nothing: see `src/lib/checklist.ts`. The database writes the time and the
+ * person itself, so the time sent here only says "done".
+ */
+export async function setIdeaChecked(ideaId: string, done: boolean): Promise<void> {
+  const { error } = await db()
+    .from('ideas')
+    .update({ checked_at: done ? new Date().toISOString() : null })
+    .eq('id', ideaId);
+  if (noSuchColumn(error)) throw new Error(NO_CHECKLISTS);
   fail(error);
 }
 

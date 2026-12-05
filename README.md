@@ -15,6 +15,8 @@ reaction to an idea you added or a comment you wrote, and a reminder before a pl
 can switch any of them off.
 And comments: every idea has a conversation any member of the group can add to, a comment can
 be reacted to with an emoji, and you can change or delete your own.
+And finding a day: one person asks the group when it is free for an idea, everyone says when
+they are, day by day, and a calendar shades each day by how many people can make it together.
 
 ## First-time setup
 
@@ -137,6 +139,22 @@ sends on purpose: in the garden, watering an idea nudges the members who have no
 (see "The garden" below). A person gets at most one nudge about the same idea in 24 hours, whoever
 waters it, and "Nudges" on the Notification settings page switches them off. Run updates 001 and
 003 before it.
+
+With `supabase/updates/032-find-a-day.sql` there are three more, all about finding a day for an
+idea (see "Finding a day" below) and all switched off by "Nudges" as well: to everyone else in
+the group when someone starts asking, to the person who asked the first time each other person
+answers, and to everyone who took part when a day is picked. The first two open the calendar for
+that idea when tapped. A copy of the app from before this update opens the idea's own page
+instead. Picking a date for an idea nobody was asking about stays quiet, as before.
+
+With `supabase/updates/035-daily-board.sql` there is one more, also switched off by "Nudges":
+when someone names the winner of a plan that keeps a daily board (see "The daily board" below),
+or names a different one, everyone else in the group is told. Tapping it opens that idea.
+
+With `supabase/updates/036-board-pushes.sql` there are two more for a daily board, under "Nudges"
+as well: to everyone else when someone adds their entry for a day, and at 8 in the evening to
+whoever has not added today's. Both open the board with today's entry ready, and the one about a
+winner opens the board too. A copy of the app from before this opens the idea's own page instead.
 
 To check it end to end: install the build on two phones, join the same group, turn on notifications
 on both from the home screen, add an idea on one and react to it on the other. Expo's push tool at
@@ -828,10 +846,12 @@ and is saved as a download otherwise.
 Every idea needs a name, and nothing else. Each list says whether its ideas can be given a date,
 and whether the form for a new idea shows the link box and the note box. Movies, Places and Food
 want all of that; a list such as "Song titles" can be a list of names only. The choice is put as
-two kinds of list. "Things to do" can be given dates, and starts with the link and the note on.
-"Just a list" cannot, and starts with only the name. The link and the note each have a switch
-under the kind, so either can be changed. The kind is not stored by itself: it is whether the
-list gives dates (`kindOf` and `withKind`). The choices are made
+three kinds of list. "Things to do" can be given dates, and starts with the link and the note on.
+"Checklist" has no dates, and each thing on it can be marked as done where it is (see
+"Checklists" below). "Just a list" has neither. Both of those start with only the name. The link
+and the note each have a switch under the kind, so either can be changed. The kind is not stored
+by itself: it is whether the list gives dates and, when it does not, whether its ideas can be
+marked as done (`kindOf` and `withKind`). The choices are made
 when adding a list and changed under Group settings, by any member. They need
 `supabase/updates/015-list-options.sql`; without it every list has everything turned on, as
 before. Turning something off only changes what the app offers: an idea that already has a
@@ -857,6 +877,174 @@ where table_schema = 'public' and table_name = 'lists' order by 1;
 A box the list leaves off can still be added to one idea: the forms for a new idea and for
 editing one show "+ Add a link" and "+ Add a note" for whatever is not on show. That changes the
 idea only, not the list.
+
+### Checklists
+
+A checklist is the third kind of list, for shopping, packing or chores. It is shown like "Just a
+list" (a thumbs up and a thumbs down, no dates, nobody waited on), with one more button on each
+idea's card, where "Plan it" is on a list of things to do: "Mark as done". One tap marks it, with
+nothing to confirm. A done idea stays on its list. Its card gets a green edge, a tick where its
+list's icon was, "Done by Sam · 5 min ago" in place of who added it, and "Undo" where the button
+was, which anyone in the group can tap at any time. The idea's own page says the same.
+
+What is done goes under what is still to do. On the checklist itself, whatever has waited longest
+is at the top and the most recently marked is the first of the done ones, with "3 of 7 done" over
+them all. On "Newest" the order stays newest first, with done ideas last (`doneLast` in
+`src/lib/checklist.ts`). "Pick for us" never picks a done idea, and the page of every list says
+how much of each checklist is done.
+
+A mark is only a mark. It earns no points and no stamp, sends no notification, and the idea does
+not move to "Things we did": all of that still belongs to "We did it!" on an idea with a date,
+which works as before. The two are kept apart in the database too: `ideas.done_at` is "We did
+it!", and `ideas.checked_at` with `ideas.checked_by` is the mark.
+
+It needs `supabase/updates/033-checklists.sql`, which needs update 015. It adds `lists.checks`
+and the two columns on ideas. The app only says "done" or "not done": the database writes the
+time from its own clock and the person from who is signed in, so nobody can mark something in
+someone else's name, and marking what is already done changes nothing. Turning a checklist into
+another kind removes no mark: a marked idea keeps its green edge and its "Undo" on any list.
+Without the update nothing else changes. A checklist is not made as some other kind instead, and
+the page says the database is missing update 033 (`NO_CHECKLISTS` in `src/lib/data.ts`). A copy
+of the app from before this shows a checklist as "Just a list", with its ideas and no marks.
+
+The rules are tested in `src/lib/__tests__/checklist-test.ts` and
+`src/lib/__tests__/list-options-test.ts`, and the database's side in
+`supabase/tests/checklists.test.mjs`.
+
+### Plans that last more than a day
+
+A plan used to be one moment, such as Saturday at 7 PM. A wedding from Friday to Sunday, a trip or
+a week-long challenge takes longer, so a plan can have a last day as well as a start. It is a
+choice about the idea, on the page that gives it a date, not about its list: the idea stays on
+whichever list it belongs to.
+
+The date page starts with a switch, "One day" or "Several days", over one calendar. "One day"
+is one tap on the calendar. "Several days" is two taps on the same calendar, the first day and
+then the last. The two are shown in boxes over the calendar, the box the next tap sets is marked,
+and a line says what that tap does ("Tap the first day on the calendar.", "Now tap the last
+day.", "7 days. Tap a day to move the last day, or a box to change the other."). Tapping a box
+goes back to that day, a tap before the first day is taken as a new first day, and "3 days", "A
+week" and "2 weeks" set the last day in one tap. The calendar fills in the days between the two.
+A plan of several days cannot be saved until its last day is there. The time it starts is in a
+row under the calendar, which opens the clock in place.
+
+There is one rule about when: a plan's last day, or its only day, is today or later. So a plan
+can be for today at a time that has already gone (the page says it will show as happening now),
+and one of several days can have started days ago. With "Several days" chosen, days that have
+gone are drawn faint on the calendar but can be tapped as the first day. This is how a challenge
+that is already under way is put in, and its earlier days are then open on its scoreboard to
+fill in, marked as late. A last day that has gone is not taken, and the page says why. With "One
+day" chosen, days that have gone cannot be tapped. Moving the first day leaves the last day
+where it was put. Changing a plan that is running starts from the day it really started.
+
+Everywhere a plan is shown, one that lasts several days gives its first and last day ("Fri 4 Dec
+to Thu 10 Dec"). "Coming up" counts down to it, then counts "Day 3 of 7" while it runs, then says
+"Ended". The calendar has it on every day it covers, and Home's "Next:" line says "day 3 of 7".
+"We did it!" is the filled button from the last day on, with the quiet "Did it early" before
+then. Finishing it earns its points once, however many days it lasted. The reminder two hours
+before a plan still goes by its start.
+
+It needs `supabase/updates/034-date-ranges.sql`, which depends on nothing else. It adds
+`ideas.planned_until`, a moment on the plan's last day. The app writes the same time of day as
+the start (`untilFor`), so the plan covers the same days in any time zone, and only the day it
+falls on is read back (`lastDayOf`). The database keeps the two in step: a last day that is not
+after the start is dropped, taking the date off takes it off too, and 366 days is the longest.
+Without the update a plan of one moment is saved exactly as before, and a longer one is refused
+with the name of the missing update (`NO_RANGES` in `src/lib/data.ts`), never saved as something
+shorter. A copy of the app from before this shows such a plan on its first day only.
+
+The rules are in `src/lib/plans.ts`, tested in `src/lib/__tests__/plans-test.ts`, and the
+database's side in `supabase/tests/date-ranges.test.mjs`.
+
+### The daily board
+
+A plan that lasts several days can keep a board where each person adds something every day. It
+is for a challenge between friends, which used to be kept as comments under the idea, each
+written its own way. People see it under two names: a "Daily challenge" is what a plan is, and
+the "Scoreboard" is the page where it is kept. (The code and the database call both a board.) On
+the date page, once "Several days" is chosen, there is a "Daily challenge" switch under the
+dates, with a line saying what it does. Switched on, it asks "How is it scored?" and shows the
+ways to choose from. Games keep score in different ways, so there are four, each named for what
+wins (`DAILY_KINDS` in `src/lib/board.ts`):
+
+- **Check-in.** Did it that day or not: steps, a workout, reading. One tap on a square. Whoever
+  has the most days is ahead.
+- **Highest score wins.** A number typed each day: Krillion, bowling. The highest total is ahead.
+- **Lowest score wins.** A number typed each day: golf strokes, a timed run. Whoever has entered
+  the most days is ahead, then the lowest total. Days come first because a day not played has
+  no number, and would otherwise be the best score of all.
+- **Fewest tries.** How many tries it took, tapped from 1 to 6, or "Didn't get it": Wordle. The
+  6 can be changed on the date page, from 2 to 20. The lowest total is ahead, where a miss
+  counts as one more than the most tries (7), and so does any day up to today with nothing
+  entered, so everyone is compared over the same days.
+
+The board says under its standings how its kind decides who is ahead (`rankWords`). That is only
+a guide: the winner is whoever the group names.
+
+The board is a page of its own (`src/app/group/[id]/board.tsx`). The idea's card on the group's
+page says where it stands ("Day 3 of 7 · 2 of 4 in today") with "Add today's" for whoever has not
+yet, and the idea's own page has the same line above its comments. On the board:
+
+- A grid, a row for each person and a column for each day. A week fits across the page, and a
+  longer board slides sideways and opens with today in view.
+- Your own squares are the ones you can tap. An empty one adds that day's entry. A filled one
+  changes it (a score can have a few words with it), or takes a check-in back.
+- **An entry belongs to the day it is for, not the moment it was saved.** Someone who forgot
+  Saturday taps Saturday's square on Sunday. The entry is marked as late, with a dot on its
+  square, and tapping anyone's square says when it was added and whether its score was changed.
+  There is one entry for a person and a day, so saving again replaces it.
+- A day that has not come yet cannot be filled in.
+- The board takes entries for two days after the plan's last day (`GRACE_DAYS`), and closes then,
+  or as soon as the plan is marked as done. A closed board is still there to look back at, from
+  "See the board" in "Things we did".
+- "How it stands" has whoever is ahead first, by the rule of the board's kind, with each
+  person's days, best day and misses. People who are level share a place.
+- **Anyone in the group can name the winner, and anyone can name someone else instead** or take
+  the name off. The board says who won and who named them. The rest of the group gets a
+  notification, unless they have "Nudges" switched off or the group muted.
+- Once the last day has gone, "Run it again" starts the next round as a new idea on the same
+  list, opened on the date page set to the same length and the same thing each day. Its name
+  counts on from a number at its end ("WEEK 1" becomes "WEEK 2", `nextRoundTitle`), and any other
+  name gets a 2. The round that ended keeps its board as it ended.
+
+With `supabase/updates/036-board-pushes.sql` the board also tells people, all under the "Nudges"
+switch. When someone adds their entry for a day, the others are told, with the score ("Sam added
+today's score for Krillion battle: 305"), the first time only and not when it is changed. At 8 in
+the evening on each person's own clock, whoever has not added today's entry on a board that is
+running is reminded, once. The clock is the time zone their phone gave when notifications were
+turned on, and the look is every ten minutes, by pg_cron. Tapping either opens the board with
+today's entry ready to add. The same update takes the winner's name off an idea when its date is
+taken off, so something put back on its list by "Do it again" starts without last time's winner.
+It needs updates 032 and 035, and is tested in `supabase/tests/board-pushes.test.mjs`.
+
+"Lowest score wins" and "Fewest tries" need `supabase/updates/037-board-kinds.sql`, which needs
+update 036. It lets `ideas.daily` be 'low' or 'tries' as well as 'tick' and 'score', adds
+`ideas.daily_max` (the most tries, 6 when empty) and `check_ins.missed`, and replaces
+`save_check_in` with one that takes a miss and checks an entry against its board's kind: a whole
+number of tries within the most allowed, or a miss. The notifications say the right thing for
+each kind. Every board and entry from before is left as it was. Without the update the two older
+kinds work as before, and the two newer ones are refused with the name of the missing update
+(`NO_BOARD_KINDS`), never saved as another kind. If update 035 or 036 is ever run again, run 037
+again after it: each puts back an older copy of the function that saves an entry. Its tests are
+in `supabase/tests/board-kinds.test.mjs`.
+
+There are no streaks. A missed day is an empty square that can still be filled, and nothing
+resets. An entry earns no points: the plan earns its points once, when it is marked as done.
+
+It needs `supabase/updates/035-daily-board.sql`, which needs updates 001, 010, 024 and 034, and
+016 for entries to reach the other screens at once. It adds `ideas.daily`, the `check_ins` table,
+and `ideas.winner` with who named them and when. Entries are only written through two database
+functions, `save_check_in` and `remove_check_in`, which hold to the rules above whatever a phone
+sends: only the caller's own entry, never a day still to come, never on a closed board. The app
+sends today's date as the phone has it, which is how the database tells that a day has come and
+whether an entry is late. It believes a date within a day of its own, for phones whose clocks
+are ahead or behind. The winner is an ordinary change to the idea, which any member can make,
+and the database writes who made it. Someone who leaves a group takes their entries with them.
+Without the update nothing else changes: the date page does not ask about each day, and a board
+is refused with the name of the missing update (`NO_BOARDS`).
+
+The rules are in `src/lib/board.ts`, tested in `src/lib/__tests__/board-test.ts`, and the
+database's side in `supabase/tests/daily-board.test.mjs`.
 
 ### The group's page
 
@@ -1144,6 +1332,99 @@ staying in or going out. An idea without a tag is never left out because of it. 
 `supabase/updates/014-idea-tags.sql`; without it the screen still works, on every idea, and
 tags chosen on the forms are simply not kept.
 
+### Finding a day
+
+For when no day is the obvious one. Settling on a date used to mean asking round: "does Saturday
+work for you? No? What about Sunday?". Now one person asks everyone at once, in one place.
+
+- **Asking.** The page that picks a date ("Plan it" on an idea) has a card, "Not sure when?",
+  with a "Find a day" button. It opens a page for that idea. The person says when they could do
+  it and taps "Ask the group". Everyone else gets a notification that opens the same page. A
+  group of one has nobody to ask, so the card is not there.
+- **My times: a day at a time.** A strip shows one week, with arrows to the weeks after it. Tap
+  a day and that day is drawn under the strip, hour by hour, the way a calendar app draws a day.
+  It starts at 7 AM, with "Show the hours before 7 AM" for the rest.
+  - Tap an hour to add a block of two hours there.
+  - Each block has a handle at its top and at its bottom. Drag one and the block starts or ends
+    at another time, in half hours. A block is never shorter than an hour, an end stops at the
+    block beside it, and two blocks that touch become one.
+  - A day takes as many blocks as it needs: 1 PM to 3 PM and 6 PM to 10 PM, say.
+  - Tap a block for a panel with buttons that move each end half an hour, and "Remove this
+    time". They do what the handles do, for a screen reader, a keyboard, and anyone who would
+    rather tap.
+  - "All day" is one switch.
+  Only a finger put down on a handle moves a block. Anywhere else on the day a finger slides the
+  page as usual, so a day taller than the screen can still be read through.
+- **Copy to other days.** Under the day is a button that opens a month calendar: choose the days
+  that are the same and the day's times are put on all of them. Tap a day to choose it and again
+  to let it go, tap a letter for every one of that day in the month, or rest a finger on a day
+  for a moment and slide across the others (with a mouse, hold the button down and drag). A drag
+  that starts on a day that is not chosen chooses what it crosses, and one that starts on a
+  chosen day lets go of what it crosses. A day that had times already gets the new ones in their
+  place.
+- **What you have marked** is read back under the day, with days that share the same times
+  gathered and days in a row said as one ("Sat 13 Jun to Tue 16 Jun"). A line goes to its first
+  day. "Save my times" saves. Saving with nothing marked is an answer too: it says "I looked,
+  and I am free on none of the days".
+- **Everyone: the picture of what the group said.** Once the group has been asked, a switch at
+  the top goes between "My times" and "Everyone". "Everyone" has who has answered and who is
+  still waited for, and a month in which each day is shaded by how many people are free together
+  on it: the more people, the deeper the colour, and the whole button colour only on a day
+  everyone can make. Free together means at the same time, for an hour at least: someone free in
+  the morning and someone free in the evening are not counted together. The number of people is
+  under each day's number, so the shade is not the only thing that says it, and a ring marks
+  your own days. Tap a day for the hours people share on it, a strip of the day shaded the same
+  way, and buttons to pick it or to go and change your own times for it. Under the month are the
+  days most people can make, three at first.
+- **While answering, the others are in view.** Beside the blocks on "My times" is a narrow strip
+  shaded where the others are free that day, with how many. The days of the week strip are
+  shaded like the month is.
+- **Picking.** "Pick this day" goes on to the page that picks a date, with the day already
+  chosen and the time set to one the people who are free can make: 7 PM when that suits them,
+  and otherwise when they are first free. While the group is asking, that page's own calendar is
+  shaded the same way, and it says when the people free on the chosen day can make it. Anyone in
+  the group can pick, as anyone can plan.
+- **While it goes on**, the idea's card on the group's page says "Finding a day" and how many
+  have answered, with "Add your days" for someone who has not, and "See the days" otherwise.
+- **When it ends.** Saving a date for the idea ends the asking, and so does marking the idea as
+  done, or anyone tapping "Stop asking" (it asks to be sure first). The times everyone marked
+  are removed with it. When it was a date, the people who took part are told which day, in their
+  own time zone.
+
+A day is a calendar day and a time is the time on the clock that day, as minutes after midnight.
+Neither has a time zone: they mean the same day and the same time on the clock for everyone, the
+way an invitation does, which suits friends who meet in one place. A day ends at midnight, so
+"until 1 AM" cannot be said. Days that have passed cannot be chosen and are left out when
+saving. Someone who leaves the group takes their times with them.
+
+How it came to be shaped like this. The first version marked whole days on a month, which left
+no way to say "only the evening". The second chose a time of day first and then tapped days for
+it: one drag could not both mark and clear, and only one set of times of one's own could be in
+hand at once, so it was dropped. This one is the day view of a calendar app, which most people
+already know how to use: the day is the thing on the screen, and its times are blocks to add and
+drag. What a day-at-a-time page costs is repeating a day, which "Copy to other days" is for.
+
+It needs `supabase/updates/032-find-a-day.sql`, which needs updates 001, 003, 010 and 024, and
+016 for other people's times to show up straight away (without it, within 20 seconds). Without
+update 032 nothing breaks: the group loads as before and the card that offers to find a day is
+simply not there. A database that ran an earlier draft of update 032 needs the file run again:
+until then the page either is not offered (the first draft, which kept no times) or says on
+saving that the update is missing (the second, whose function kept one stretch for a day and
+would have dropped the rest without a word, so the app calls a function by another name).
+Everything saved under a draft is kept. One thing is not carried over: a guest's times are not
+moved when they sign in to an account they already had, so they would mark them again.
+
+The rules are in `src/lib/free-days.ts` (a day's blocks and how they are added, dragged and
+joined; who is free together when; the best days; how deep each shade is). The week strip and
+the day are `src/components/day-timeline.tsx`, the buttons for a block and the strip of a day's
+hours are `src/components/time-range.tsx`, and the month is `src/components/month-grid.tsx`, the
+same one the group's calendar and the date page use. While a finger is on a block's handle, or
+slides over the days of the copy calendar, the phone apps ask the page to hold still
+(`HoldStillContext` in `src/components/ui.tsx`); in a browser the handle and the calendar do
+that themselves. The shades are the theme's button colour laid over the card, so they follow
+light and dark mode, and `src/lib/__tests__/free-days-test.ts` checks that a day's number can be
+read on every one of them. The database's side is tested in `supabase/tests/find-a-day.test.mjs`.
+
 ### The garden
 
 Another way to look at a group's ideas, reached from the Garden pill on the group's page, or by
@@ -1345,7 +1626,8 @@ private browser window or on another device.
 | `src/app/group/[id]/index.tsx` | Group page: lists, ideas, reactions |
 | `src/app/group/[id]/add.tsx` | Add an idea, by typing it or from a pasted link, with a picture of your own if you like |
 | `src/app/group/[id]/edit.tsx` | Change an idea or remove it |
-| `src/app/group/[id]/plan.tsx` | Pick a date for an idea: a day, then a time by its hour and its minute (`src/components/time-picker.tsx`, every fifth minute) |
+| `src/app/group/[id]/plan.tsx` | Pick a date for an idea: a day, then a time by its hour and its minute (`src/components/time-picker.tsx`, every fifth minute). Also the way in to finding a day |
+| `src/app/group/[id]/when.tsx` | Find a day: say when you are free for an idea, a day at a time, and see which days suit the most people |
 | `src/app/group/[id]/calendar.tsx` | The group's calendar: plans and done things, a month at a time, each with a way to delete it |
 | `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment. "Add a comment" on an idea's card opens it with the box ready to type in |
 | `src/app/group/[id]/done.tsx` | Things we did: the do-again shelf, and done ideas with the do-again question |
@@ -1367,7 +1649,10 @@ private browser window or on another device.
 | `src/lib/picture-crop.ts`, `src/components/picture-crop.tsx` | Choosing which part of a photo an idea shows: the sums, and the frame to drag it behind |
 | `src/lib/idea-photos.ts` | A photo found by search as an idea's picture: only its address and credit are kept |
 | `src/lib/every-row.ts` | Reading past the 1,000 rows one request gives |
+| `src/lib/free-days.ts` | Finding a day: a day's blocks of time, who is free together when, the days that suit the most people, and how deep each day is shaded |
 | `src/lib/group-files.ts` | Clearing out a group's idea pictures before the group is deleted, and deleting a group |
+| `src/lib/board.ts`, `src/app/group/[id]/board.tsx` | The daily board of a plan that lasts several days: a tick or a score from each person for each day, late entries, how it stands, and naming the winner |
+| `src/lib/checklist.ts` | Checklists: which ideas are marked as done, the order that puts them last, and the words on a done idea |
 | `src/lib/search.ts` | Finding an idea in a group by typing part of it |
 | `src/garden/` | The garden's 3D scene, drawn with three.js. Web code, shown through `src/components/garden-view.tsx` |
 | `src/lib/garden.ts` | What each idea looks like as a flower, the words on its sheet, and who a watering nudges |

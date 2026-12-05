@@ -21,12 +21,14 @@ function rowsOf<V>(values: V[]): V[][] {
  *
  * The minutes on offer are every fifth one. A time that is on none of them, which a plan made
  * some other way could have, is shown as it is, with no minute picked out, until one is tapped.
+ *
+ * `bare` leaves off the card it is usually on, for when it opens inside a card that is already there.
  */
-export function TimePicker({ minutes, onChange }: { minutes: number; onChange: (minutes: number) => void }) {
+export function TimePicker({ minutes, onChange, bare }: { minutes: number; onChange: (minutes: number) => void; bare?: boolean }) {
   const { colors } = useTheme();
   const clock = clockOf(minutes);
   return (
-    <Card style={{ padding: 14, gap: 12 }}>
+    <Card style={bare ? { padding: 0, gap: 12, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, borderRadius: 0 } : { padding: 14, gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <View accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
           <T size={26} weight="black" lines={1}>

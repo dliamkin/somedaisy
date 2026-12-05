@@ -34,6 +34,24 @@ describe('routeFromPush', () => {
     expect(routeFromPush({ url: group, idea })).toBe(`${group}/comments?idea=${idea}`);
   });
 
+  it('opens the calendar for marking free days when a push is about finding a day', () => {
+    const idea = '0b9f6a1e-52a4-4f0e-9c0b-6c7f0f1f2a33';
+    expect(routeFromPush({ url: group, idea, page: 'when' })).toBe(`${group}/when?idea=${idea}`);
+  });
+
+  it('opens the daily board for a push about one, with today\'s entry ready when it is about today', () => {
+    const idea = '0b9f6a1e-52a4-4f0e-9c0b-6c7f0f1f2a33';
+    expect(routeFromPush({ url: group, idea, page: 'board' })).toBe(`${group}/board?idea=${idea}`);
+    expect(routeFromPush({ url: group, idea, page: 'today' })).toBe(`${group}/board?idea=${idea}&add=1`);
+    expect(routeFromPush({ url: group, page: 'today' })).toBe(group);
+  });
+
+  it('opens the comments of the idea for any other page a push names, and the group when it names no idea', () => {
+    const idea = '0b9f6a1e-52a4-4f0e-9c0b-6c7f0f1f2a33';
+    for (const page of ['settings', '../../account', 'when?next=https://example.com', 42, null]) expect(routeFromPush({ url: group, idea, page })).toBe(`${group}/comments?idea=${idea}`);
+    expect(routeFromPush({ url: group, page: 'when' })).toBe(group);
+  });
+
   it('falls back to the group when the idea is missing or not an id', () => {
     expect(routeFromPush({ url: group, idea: null })).toBe(group);
     expect(routeFromPush({ url: group, idea: 42 })).toBe(group);

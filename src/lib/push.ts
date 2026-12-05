@@ -1,6 +1,6 @@
 // Push notifications for phones. The database decides when to send one (see
-// supabase/updates/001-push-notifications.sql, and 031-comment-pushes.sql for comments and
-// reactions to them); this file only gets permission, tells the database which phone belongs to
+// supabase/updates/001-push-notifications.sql, 031-comment-pushes.sql for comments and
+// reactions to them, and 032-find-a-day.sql for finding a day); this file only gets permission, tells the database which phone belongs to
 // whom, and opens the right group when a push is tapped.
 //
 // Pushes need a real build of the app. They are not available on the web or inside Expo Go,
@@ -33,14 +33,20 @@ export function stateFromPermissions(p: Permissions): PushState {
 /**
  * The in-app path a tapped push should open, or null if it does not carry one we trust.
  * A push always names a group; one about a comment, or a reaction to one, also names the idea, and opens its comments.
+ * One about finding a day for an idea (update 032) names the idea and the page "when", and opens
+ * the calendar where each person marks the days they are free. One about a daily board names the
+ * page "board", which opens the board, or "today" (update 036), which opens it with today's entry
+ * ready to add. Any other page named is ignored.
  * The one other place is the admin page, for the push that tells whoever runs SomeDaisy that a
  * report has come in (update 030). To anyone else that page is a "not found".
  */
 export function routeFromPush(data: unknown): string | null {
-  const { url, idea } = (data ?? {}) as { url?: unknown; idea?: unknown };
+  const { url, idea, page } = (data ?? {}) as { url?: unknown; idea?: unknown; page?: unknown };
   if (url === '/admin') return '/admin';
   if (typeof url !== 'string' || !/^\/group\/[0-9a-f-]{36}$/i.test(url)) return null;
-  return typeof idea === 'string' && /^[0-9a-f-]{36}$/i.test(idea) ? `${url}/comments?idea=${idea}` : url;
+  if (typeof idea !== 'string' || !/^[0-9a-f-]{36}$/i.test(idea)) return url;
+  if (page === 'board' || page === 'today') return `${url}/board?idea=${idea}${page === 'today' ? '&add=1' : ''}`;
+  return `${url}/${page === 'when' ? 'when' : 'comments'}?idea=${idea}`;
 }
 
 /** The phone's time zone, e.g. "America/New_York", so dates in a push read in local time. */
@@ -134,7 +140,10 @@ export type NotificationSettings = {
   comments: boolean;
   /** A plan is about two hours away. */
   reminders: boolean;
-  /** A friend watered an idea I have not voted on, in the garden. */
+  /**
+   * A friend watered an idea I have not voted on, in the garden. Since update 032 also: a friend
+   * is finding a day for an idea, answered when I asked, or picked the day.
+   */
   nudges: boolean;
 };
 

@@ -41,6 +41,15 @@ const DRAWINGS = {
   leave: ['M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14', 'M10 8l-4 4 4 4', 'M6 12h9.5'],
   // A flag on its pole: report this to the people who run SomeDaisy.
   flag: ['M5.5 21V3.5', 'M5.5 4.5h12l-2.5 4 2.5 4h-12'],
+  // One fewer, and one more.
+  minus: ['M6 12h12'],
+  plus: ['M12 6v12', 'M6 12h12'],
+  // A tick: mark this as done.
+  tick: ['M4.5 12.5l5 5L19.5 6.5'],
+  // A box with a tick in it: a list whose things are marked as done.
+  ticked: ['M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z', 'M8 12.5l2.8 2.8L16 9.2'],
+  // An arrow turning back on itself: take that back.
+  undo: ['M8.5 5L4 9.5 8.5 14', 'M4 9.5h10.5a5.5 5.5 0 0 1 0 11H9'],
   // A smiling face with a plus beside it.
   emoji: [dot(10.5, 13.5, 7.5), dot(8, 12, 0.4), dot(13, 12, 0.4), 'M7.5 15.5a3.6 3.6 0 0 0 6 0', 'M20 2.5v5M17.5 5h5'],
 } as const;

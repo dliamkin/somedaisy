@@ -3,21 +3,24 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { doneWords, isChecked } from '@/lib/checklist';
 import type { Comment } from '@/lib/comments';
 import type { Idea, Member, Reaction } from '@/lib/data';
+import { answeredLine, type AskSummary } from '@/lib/free-days';
 import { siteName } from '@/lib/links';
 import type { ListLook } from '@/lib/looks';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
-import { countdown, formatPlan } from '@/lib/plans';
+import { finishable, shortSpan } from '@/lib/plans';
 import { somedayLabel } from '@/lib/someday';
 import { MORE_REACTIONS, useTheme } from '@/lib/theme';
 
 import { ActionIcon, IconAction } from './action-icons';
 import { DoneButtons } from './coming-up';
 import { PhotoCredit } from './cover-credit';
+import { CheckIcon } from './daisy';
 import { Emoji } from './emoji';
-import { ListTile } from './list-tile';
+import { ListIcon, ListTile } from './list-tile';
 import { Avatar, Button, Card, Chip, T } from './ui';
 
 // The card's corners.
@@ -40,6 +43,14 @@ const SIDE = 14;
  * A picture that is a photo found by search has who took it under it, as Unsplash asks.
  *
  * Sharing and editing are behind the "..." button, to leave room for that comment row.
+ *
+ * While the group is finding a day for the idea (`ask`), a line under the votes says how many
+ * people have marked their days, with the way to the calendar where they do.
+ *
+ * On a checklist (`checkable`) the button beside the votes is "Mark as done". An idea that is
+ * marked has a green edge, a tick where its list's icon was, who marked it in place of who added
+ * it, and "Undo" where the button was. It keeps all of that on any list, so a mark made before a
+ * list changed its kind can still be seen and taken off.
  */
 export function IdeaCard({
   idea,
@@ -51,11 +62,17 @@ export function IdeaCard({
   now,
   toDo,
   canDate,
+  checkable,
   allIn,
   comments,
   latest,
   pickerOpen,
   confirming,
+  ask,
+  onWhen,
+  board,
+  onBoard,
+  onCheck,
   onReact,
   onPickEmoji,
   onPlan,
@@ -80,6 +97,10 @@ export function IdeaCard({
   toDo: boolean;
   /** Whether ideas on this list can be given a date. */
   canDate: boolean;
+  /** Whether this idea can be marked as done here: it is on a checklist. One that is already marked can always be unmarked. */
+  checkable?: boolean;
+  /** Mark the idea as done on its list (true), or take the mark off (false). */
+  onCheck?: (done: boolean) => void;
   /** Every member has said yes. */
   allIn: boolean;
   /** How many comments the idea has, and the newest of them. */
@@ -89,6 +110,17 @@ export function IdeaCard({
   pickerOpen: boolean;
   /** True once "We did it!" or "Did it early" has been tapped on this card, while the app asks to be sure. */
   confirming: boolean;
+  /** How far the group has got with finding a day for this idea, when it is. */
+  ask?: AskSummary | null;
+  /** Open the calendar where everyone marks the days they are free. */
+  onWhen?: () => void;
+  /**
+   * The idea's daily board, when it has one (see `src/lib/board.ts`): where it stands in a line,
+   * whether the person looking still has today's entry to add, and who has been named the winner.
+   */
+  board?: { line: string; todo: boolean; winner: string | null } | null;
+  /** Open that board. */
+  onBoard?: () => void;
   onReact: (emoji: string) => void;
   onPickEmoji: () => void;
   onPlan: () => void;
@@ -117,11 +149,15 @@ export function IdeaCard({
   const extras = [...new Set(reactions.map((r) => r.emoji))].filter((e) => e !== '👍' && e !== '👎');
   const waiting = members.filter((m) => !reactions.some((r) => r.user_id === m.user_id && (r.emoji === '👍' || r.emoji === '👎')));
   const nameOf = (uid: string | null) => (uid === userId ? 'you' : (members.find((m) => m.user_id === uid)?.name ?? 'someone'));
-  // The clock stops once the idea has a date.
-  const clock = idea.planned_for ? null : somedayLabel(idea.created_at, now);
-  const about = `Added by ${nameOf(idea.added_by)}${clock ? ` · ${clock}` : ''}`;
+  // Marked as done on its list. Then who did that, and when, is said in place of who added it.
+  const done = isChecked(idea);
+  // The clock stops once the idea has a date, or is done.
+  const clock = idea.planned_for || done ? null : somedayLabel(idea.created_at, now);
+  const about = idea.checked_at
+    ? doneWords(idea.checked_at, idea.checked_by ? nameOf(idea.checked_by) : null, now)
+    : `Added by ${nameOf(idea.added_by)}${clock ? ` · ${clock}` : ''}`;
   const agreed = allIn && toDo ? (members.length === 2 ? 'Both in' : "Everyone's in") : null;
-  const planned = idea.planned_for ? formatPlan(idea.planned_for, now) : null;
+  const planned = idea.planned_for ? shortSpan(idea.planned_for, idea.planned_until, now) : null;
   const commenter = latest ? members.find((m) => m.user_id === latest.user_id) : null;
 
   const more = (onPicture: boolean) => (
@@ -147,19 +183,28 @@ export function IdeaCard({
   // The two share one row, under the votes: when it is, at the left, and finishing it at the right.
   const planDate = planned ? <IconAction tip="start" icon="date" strong label={`Planned for ${planned}. Change date`} text={planned} onPress={onPlan} /> : null;
   const planIt = !planned && canDate ? <Button label="Plan it" small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} /> : null;
+  // On a checklist the same place has "Mark as done", and "Undo" once it is. An idea with a date is
+  // finished with "We did it!" further down instead, so it is not offered a second way.
+  const tickIt = !onCheck ? null : done ? (
+    <TickButton done title={idea.title} onPress={() => onCheck(false)} />
+  ) : checkable && !planned ? (
+    <TickButton title={idea.title} onPress={() => onCheck(true)} />
+  ) : null;
+  // The green edge is drawn inside the card's own, so what is cut to the card's corners turns a little tighter.
+  const edge = done ? 2 : 0;
 
   return (
     // The whole card can be tapped. It is left out of what a keyboard and a screen reader step
     // through, since the row at its foot is the button that says where a tap leads, and a button
     // must not hold other buttons.
     <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onComments} style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null}>
-    <Card style={{ padding: 0, gap: 0, borderRadius: RADIUS }}>
+    <Card style={[{ padding: 0, gap: 0, borderRadius: RADIUS }, done ? { borderWidth: edge, borderColor: colors.done } : null]}>
       {picture ? (
         // Only the picture is cut to the card's top corners. The rest of the card is left open, so the
         // words that appear over an icon on a computer are not cut off at its edge.
         // The picture is always the same shape, twice as wide as tall, whatever the width of the screen: it is the
         // shape someone adding a photo of their own chose a part of it for (src/components/picture-crop.tsx).
-        <View style={{ aspectRatio: PICTURE_SHAPE, borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, overflow: 'hidden', backgroundColor: colors.background }}>
+        <View style={{ aspectRatio: PICTURE_SHAPE, borderTopLeftRadius: RADIUS - edge, borderTopRightRadius: RADIUS - edge, overflow: 'hidden', backgroundColor: colors.background }}>
           <Pressable
             accessibilityRole={idea.link ? 'link' : 'image'}
             accessibilityLabel={idea.link ? `${idea.title}. ${about}. Open the link` : `${idea.title}. ${about}`}
@@ -187,6 +232,7 @@ export function IdeaCard({
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, right: 56, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {listName ? <Tag label={listName} background={colors.white} ink={colors.ink} /> : null}
+              {done ? <Tag label="Done" background={colors.mint} ink={colors.mintText} tick /> : null}
               {planned ? <Tag label={planned} background={colors.button} ink={colors.onButton} /> : null}
               {agreed ? <Tag label={agreed} background={colors.mint} ink={colors.mintText} /> : null}
             </View>
@@ -195,8 +241,18 @@ export function IdeaCard({
         </View>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 14, paddingLeft: SIDE, paddingRight: 10, paddingBottom: 2 }}>
-          {/* An idea with no picture still gets one, so no card is bare: its list's icon on the list's colour. */}
-          <ListTile icon={look.icon} color={look.color} />
+          {/* An idea with no picture still gets one, so no card is bare: its list's icon on the list's colour.
+              Once the idea is done, a tick on green takes that place. */}
+          {done ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{ width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint }}>
+              <CheckIcon color={colors.mintText} size={24} />
+            </View>
+          ) : (
+            <ListTile icon={look.icon} color={look.color} />
+          )}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <T size={17} weight="extra" style={{ lineHeight: 21 }}>
               {idea.title}
@@ -236,7 +292,7 @@ export function IdeaCard({
         </View>
       ) : null}
 
-      {/* The votes, and at the right "Plan it" until the idea has a date. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
+      {/* The votes, and at the right "Plan it" until the idea has a date, or on a checklist "Mark as done". A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: toDo ? 6 : 2, paddingHorizontal: 12, paddingVertical: 10 }}>
         {toDo ? (
           <>
@@ -266,7 +322,12 @@ export function IdeaCard({
             <IconAction tip="start" icon="emoji" label="Add a reaction" onPress={onPickEmoji} />
           </>
         )}
-        {planIt ? <View style={{ marginLeft: 'auto' }}>{planIt}</View> : null}
+        {planIt || tickIt ? (
+          <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {tickIt}
+            {planIt}
+          </View>
+        ) : null}
       </View>
 
       {pickerOpen ? (
@@ -294,11 +355,53 @@ export function IdeaCard({
         </View>
       ) : null}
 
+      {/* The group is finding a day for this idea. Whoever has not marked their days yet gets the filled
+          button, since they are the ones being waited for. */}
+      {ask && onWhen ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SIDE, paddingBottom: 10 }}>
+          <ListIcon name="calendar" size={20} color={colors.link} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T size={14} weight="extra" lines={1}>
+              Finding a day
+            </T>
+            <T size={13} color={colors.textMuted} lines={1}>
+              {answeredLine(ask.answered, ask.of)}
+            </T>
+          </View>
+          {ask.mine ? (
+            <Chip soft small label="See the days" accessibilityLabel={`See the days people are free for ${idea.title}`} onPress={onWhen} />
+          ) : (
+            <Button label="Add your days" small onPress={onWhen} style={{ height: 40, paddingHorizontal: 16 }} />
+          )}
+        </View>
+      ) : null}
+
+      {/* A plan that lasts several days and asks for something each day: where its board stands, and
+          the way to it. Whoever has not added today's yet gets the filled button. */}
+      {board && onBoard ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SIDE, paddingBottom: 10 }}>
+          <ListIcon name="trophy" size={20} color={colors.link} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T size={14} weight="extra" lines={1}>
+              {board.winner ? `Winner: ${board.winner}` : 'Daily challenge'}
+            </T>
+            <T size={13} color={colors.textMuted} lines={2}>
+              {board.line}
+            </T>
+          </View>
+          {board.todo ? (
+            <Button label="Add today's" small onPress={onBoard} style={{ height: 40, paddingHorizontal: 16 }} />
+          ) : (
+            <Chip soft small label="Scoreboard" accessibilityLabel={`See the scoreboard for ${idea.title}`} onPress={onBoard} />
+          )}
+        </View>
+      ) : null}
+
       {/* A plan can be finished from here as well as from "Coming up" at the top of the page. Whoever
           just gave the idea a date comes back to this card, often with that one scrolled out of sight. */}
       {idea.planned_for ? (
         <View style={{ paddingHorizontal: SIDE, paddingBottom: 10, gap: 8 }}>
-          <DoneButtons started={countdown(idea.planned_for, now) === null} confirming={confirming} onAskDone={onAskDone} onDone={onDone} onNotYet={onNotYet} lead={planDate} />
+          <DoneButtons started={finishable(idea.planned_for, idea.planned_until, now)} confirming={confirming} onAskDone={onAskDone} onDone={onDone} onNotYet={onNotYet} lead={planDate} />
         </View>
       ) : null}
 
@@ -353,13 +456,49 @@ export function IdeaCard({
   );
 }
 
-/** A small label over a picture, or under a name: the list, the date, or that everyone is in. */
-function Tag({ label, background, ink }: { label: string; background: string; ink: string }) {
+/** A small label over a picture, or under a name: the list, the date, that everyone is in, or with a `tick` that it is done. */
+function Tag({ label, background, ink, tick }: { label: string; background: string; ink: string; tick?: boolean }) {
   return (
-    <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: background, maxWidth: '100%' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: background, maxWidth: '100%' }}>
+      {tick ? <CheckIcon color={ink} size={11} /> : null}
       <T size={12} weight="extra" color={ink} lines={1}>
         {label}
       </T>
     </View>
+  );
+}
+
+/**
+ * The button on a checklist's idea. Until the idea is done it is a filled green "Mark as done"
+ * with a tick. Once it is (`done`), it is a quiet "Undo" in the same place, which takes the mark
+ * off. One tap does either, with nothing to confirm, since the other button undoes it.
+ */
+function TickButton({ done, title, onPress }: { done?: boolean; title: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  const ink = done ? colors.link : colors.onDone;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={done ? `Undo: ${title} is not done` : `Mark ${title} as done`}
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => ({
+        height: 40,
+        borderRadius: 20,
+        paddingLeft: 12,
+        paddingRight: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        borderWidth: 2,
+        borderColor: done ? colors.line : colors.done,
+        backgroundColor: done ? colors.card : colors.done,
+        opacity: pressed ? 0.85 : 1,
+      })}>
+      <ActionIcon name={done ? 'undo' : 'tick'} size={18} color={ink} />
+      <T size={15} weight="extra" color={ink} lines={1}>
+        {done ? 'Undo' : 'Mark as done'}
+      </T>
+    </Pressable>
   );
 }

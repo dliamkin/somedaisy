@@ -17,14 +17,17 @@ import { ListIcon } from '@/components/list-tile';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SearchBox, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
-import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
+import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
+import { boardSummary } from '@/lib/board';
+import { doneLast, progressLine, withCheck } from '@/lib/checklist';
 import { useCoverPhotos } from '@/lib/cover-addresses';
 import { startDive } from '@/lib/daisy-dive';
 import { coverOf } from '@/lib/covers';
+import { askSummary } from '@/lib/free-days';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
 import { canReport } from '@/lib/reports';
-import { isToDo, optionsOf } from '@/lib/list-options';
+import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
 import { levelFor, levelUp, TITLES, type Completion, type Level } from '@/lib/points';
@@ -72,6 +75,8 @@ export default function GroupScreen() {
   const pointsRef = useRef<number | null>(null);
   // True while a "mark as done" is being saved, so a second tap does nothing.
   const finishingRef = useRef(false);
+  // The ideas on a checklist whose mark is being saved right now, for the same reason.
+  const tickingRef = useRef(new Set<string>());
   // Who is signed in, for `load` to read without being rebuilt when it becomes known. Rebuilding
   // `load` would restart the live-updates channel below, and a channel restarted at once can go quiet.
   const userRef = useRef(userId);
@@ -237,6 +242,26 @@ export default function GroupScreen() {
     }
   };
 
+  // Mark an idea on a checklist as done, or take the mark off. The card answers at once, moving
+  // under what is still to do or back up, and the mark is saved behind that.
+  const tick = async (idea: Idea, done: boolean) => {
+    if (tickingRef.current.has(idea.id)) return;
+    tickingRef.current.add(idea.id);
+    setError(null);
+    setGroup((current) => (current ? { ...current, ideas: current.ideas.map((i) => (i.id === idea.id ? withCheck(i, done, userId, new Date()) : i)) } : current));
+    try {
+      await setIdeaChecked(idea.id, done);
+      await load();
+      notifyRef.current();
+    } catch (e) {
+      // Back to what the database has, and then why it could not be saved.
+      await load();
+      setError(e instanceof Error ? e.message : done ? 'Could not mark it as done.' : 'Could not undo that.');
+    } finally {
+      tickingRef.current.delete(idea.id);
+    }
+  };
+
   const finish = async (idea: Idea) => {
     // The confirmation stays as it is while this is saved: the card goes when the idea is done,
     // and the "You did it" screen takes over. Turning the buttons back first would only flicker.
@@ -314,6 +339,11 @@ export default function GroupScreen() {
   };
 
   const openPlan = (idea: Idea) => router.push(`/group/${group.id}/plan?idea=${idea.id}` as never);
+  // The calendar where everyone marks the days they are free for an idea.
+  const openWhen = (idea: Idea) => router.push(`/group/${group.id}/when?idea=${idea.id}` as never);
+  // The board where everyone adds something for each day of a plan that lasts several.
+  const openBoard = (idea: Idea, add: boolean) => router.push(`/group/${group.id}/board?idea=${idea.id}${add ? '&add=1' : ''}` as never);
+  const memberIds = group.members.map((m) => m.user_id);
   const openComments = (idea: Idea) => router.push(`/group/${group.id}/comments?idea=${idea.id}` as never);
   // The same page, with the box for a comment ready to type in.
   const writeComment = (idea: Idea) => router.push(`/group/${group.id}/comments?idea=${idea.id}&write=1` as never);
@@ -342,7 +372,10 @@ export default function GroupScreen() {
 
   const plans = plannedIdeas(group.ideas);
   const newestFirst = [...group.ideas].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const inList = activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst;
+  // What is marked as done on a checklist goes under everything still to do. A checklist on its own
+  // also turns round, so whatever has waited longest is at its top. "Newest" stays newest first.
+  const ticks = Boolean(activeList && isChecklist(activeList));
+  const inList = doneLast(activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst, ticks);
   // Search looks where the person is looking: in the list that is picked, or in every list on
   // "Newest". In a list, it also counts what the other lists hold, so nothing seems to be missing.
   const searching = findWords(find).length > 0;
@@ -435,6 +468,7 @@ export default function GroupScreen() {
             <ComingUpCard
               title={plans[0].title}
               plannedFor={plans[0].planned_for}
+              plannedUntil={plans[0].planned_until}
               now={now}
               confirming={confirmDone === plans[0].id}
               onAskDone={() => setConfirmDone(plans[0].id)}
@@ -512,6 +546,12 @@ export default function GroupScreen() {
               {activeList ? ` in ${activeList.name}` : ''}
             </T>
           ) : null}
+          {/* A checklist says how far along it is, over its ideas. */}
+          {ticks && !searching && ideas.length > 0 ? (
+            <T size={13} weight="extra" color={colors.textMuted}>
+              {progressLine(ideas)}
+            </T>
+          ) : null}
           {searching && ideas.length === 0 ? (
             <View style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
               <T size={20} weight="black" center>
@@ -530,7 +570,7 @@ export default function GroupScreen() {
                 {activeList ? `Nothing in ${activeList.name} yet` : 'No ideas yet'}
               </T>
               <T weight="medium" color={colors.textMuted} center>
-                Add the first idea and see who else is in.
+                {ticks ? 'Add the first thing, and mark it as done when it is.' : 'Add the first idea and see who else is in.'}
               </T>
             </View>
           ) : null}
@@ -539,6 +579,8 @@ export default function GroupScreen() {
             const place = group.lists.findIndex((l) => l.id === idea.list_id);
             const ideaList = place === -1 ? null : group.lists[place];
             const latest = group.latestComments[idea.id] ?? [];
+            const board = boardSummary(idea, group.checkIns, memberIds, userId, now);
+            const winner = idea.winner ? (idea.winner === userId ? 'you' : (group.members.find((m) => m.user_id === idea.winner)?.name ?? null)) : null;
             return (
               <IdeaCard
                 key={idea.id}
@@ -553,11 +595,17 @@ export default function GroupScreen() {
                 // kept on a list, such as a name for a band, gets a thumbs up or down.
                 toDo={isToDo(ideaList, idea.planned_for)}
                 canDate={canDate(idea)}
+                checkable={isChecklist(ideaList)}
+                onCheck={(done) => void tick(idea, done)}
                 allIn={everyoneIn(idea.id, group.members, group.reactions)}
                 comments={group.commentCounts[idea.id] ?? 0}
                 latest={latest[latest.length - 1] ?? null}
                 pickerOpen={pickerFor === idea.id}
                 confirming={confirmDone === `card:${idea.id}`}
+                ask={askSummary(group.asks, group.freeDays, idea.id, group.members, userId)}
+                onWhen={() => openWhen(idea)}
+                board={board ? { ...board, winner } : null}
+                onBoard={() => openBoard(idea, Boolean(board?.todo))}
                 onReact={(emoji) => void react(idea, emoji)}
                 onPickEmoji={() => setPickerFor(pickerFor === idea.id ? null : idea.id)}
                 onPlan={() => openPlan(idea)}

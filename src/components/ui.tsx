@@ -70,6 +70,14 @@ export const TypingContext = createContext<(box: Box | null, on: boolean) => voi
  */
 export const BringUpContext = createContext<((box: Box | null, then: () => void) => void) | null>(null);
 
+/**
+ * How something on a page asks the page to hold still while a finger is dragged across it, and
+ * to let go again afterwards: the calendar, while a finger held on a day slides over the days
+ * beside it. Without this the page would slide under the finger instead. Outside a `Screen` it
+ * does nothing.
+ */
+export const HoldStillContext = createContext<(still: boolean) => void>(() => {});
+
 /** How far from the top and bottom of the part that scrolls a box being typed in is kept. Room for its label above. */
 const ABOVE = 40;
 const BELOW = 16;
@@ -202,6 +210,8 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const band = Boolean(footer && flowers);
   const { scroller, reveal, typing, scrolled } = useKeepInView();
+  // True while something on the page has asked it to hold still (see `HoldStillContext`).
+  const [still, setStill] = useState(false);
 
   useEffect(() => {
     if (!slideToEnd) return;
@@ -227,8 +237,10 @@ export function Screen({
       {/* Makes room for the keyboard: the page gets shorter, so the box being typed in and the pinned buttons stay in view. */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' }}>
         <TypingContext.Provider value={typing}>
+        <HoldStillContext.Provider value={setStill}>
         <ScrollView
           ref={scroller}
+          scrollEnabled={!still}
           keyboardShouldPersistTaps="handled"
           onLayout={reveal}
           onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
@@ -236,6 +248,7 @@ export function Screen({
           contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: footer ? 12 : 16, gap: 18, flexGrow: 1 }}>
           {children}
         </ScrollView>
+        </HoldStillContext.Provider>
         </TypingContext.Provider>
         {/* The same space above and below the pinned buttons. A phone's own bar at the bottom already leaves room there. */}
         {footer && !band ? (

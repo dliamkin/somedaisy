@@ -7,6 +7,7 @@ import { DeleteDoneDialog, DeleteDoneLink } from '@/components/delete-done';
 import { AgainChoice, PointsBar } from '@/components/together';
 import { Button, Card, Chip, ErrorNote, FlowerCard, Loading, Screen, SHOW_AT_ONCE, ShowMore, T, TopBar } from '@/components/ui';
 import { fetchDone, fetchGroup, markChanged, restoreIdea, type DoneIdea, type GroupData } from '@/lib/data';
+import { boardOf } from '@/lib/board';
 import { dayLabel } from '@/lib/plans';
 import { answersFor, myAnswer, onShelf, type DoAgainVote } from '@/lib/points';
 import { useSession } from '@/lib/session';
@@ -164,6 +165,18 @@ export default function ThingsWeDid() {
                     Share as a picture
                   </T>
                 </Pressable>
+                {/* Something that kept a daily board keeps it: this is where the final scores are looked back at. */}
+                {boardOf(idea) ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`See the scoreboard for ${idea.title}`}
+                    onPress={() => router.push(`/group/${id}/board?idea=${idea.id}` as never)}
+                    style={{ minHeight: 44, justifyContent: 'center' }}>
+                    <T size={14} weight="extra" color={colors.link}>
+                      See the scoreboard
+                    </T>
+                  </Pressable>
+                ) : null}
                 {/* For something the group would rather not keep. It asks to be sure first. */}
                 <DeleteDoneLink title={idea.title} disabled={busyId !== null} onPress={() => setDeleting(idea)} />
               </View>

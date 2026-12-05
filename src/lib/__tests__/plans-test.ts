@@ -10,6 +10,18 @@ import {
   withHour,
   withMinute,
   dayLabel,
+  furthestStart,
+  finishable,
+  formatSpan,
+  isOver,
+  lastDayOf,
+  MAX_PLAN_DAYS,
+  planDays,
+  planPill,
+  shortSpan,
+  spanLength,
+  spanState,
+  untilFor,
   dayOptions,
   daysFromToday,
   formatPlan,
@@ -280,6 +292,135 @@ describe('nextPlanLine', () => {
 
   it('gives the date for anything further off', () => {
     expect(nextPlanLine('Ramen night', new Date(2026, 10, 21, 19, 0).toISOString(), now)).toBe('Ramen night, Sat 21 Nov 7 PM');
+  });
+});
+
+describe('plans that last more than a day', () => {
+  // Friday 4 December 2026 at 7 PM to Thursday 10 December: a week.
+  const start = new Date(2026, 11, 4, 19, 0).toISOString();
+  const until = new Date(2026, 11, 10, 19, 0).toISOString();
+  const on = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute);
+
+  it('has a last day only when that is a later day than the start', () => {
+    expect(lastDayOf(start, until)).toEqual(new Date(2026, 11, 10));
+    expect(lastDayOf(start, null)).toBeNull();
+    expect(lastDayOf(start, undefined)).toBeNull();
+    // Later the same day is still one day.
+    expect(lastDayOf(start, new Date(2026, 11, 4, 23, 30).toISOString())).toBeNull();
+    expect(lastDayOf(start, new Date(2026, 11, 1, 19, 0).toISOString())).toBeNull();
+  });
+
+  it('counts its days, first and last included', () => {
+    expect(spanLength(start, until)).toBe(7);
+    expect(spanLength(start, null)).toBe(1);
+    expect(spanLength(start, new Date(2026, 11, 5, 9, 0).toISOString())).toBe(2);
+    expect(spanLength(start, new Date(2030, 0, 1).toISOString())).toBe(MAX_PLAN_DAYS);
+  });
+
+  it('lists every day it covers, each at midnight', () => {
+    expect(planDays(start, until)).toEqual([4, 5, 6, 7, 8, 9, 10].map((d) => new Date(2026, 11, d)));
+    expect(planDays(start, null)).toEqual([new Date(2026, 11, 4)]);
+    // Over the end of a month and of a year.
+    expect(planDays(new Date(2026, 11, 30, 10, 0).toISOString(), new Date(2027, 0, 2, 10, 0).toISOString())).toEqual([new Date(2026, 11, 30), new Date(2026, 11, 31), new Date(2027, 0, 1), new Date(2027, 0, 2)]);
+  });
+
+  it('works out what to save as the last day: the same time on the last of its days', () => {
+    expect(untilFor(new Date(2026, 11, 4, 19, 0), 7)).toEqual(new Date(2026, 11, 10, 19, 0));
+    expect(untilFor(new Date(2026, 11, 4, 19, 0), 2)).toEqual(new Date(2026, 11, 5, 19, 0));
+    expect(untilFor(new Date(2026, 11, 4, 19, 0), 1)).toBeNull();
+    expect(untilFor(new Date(2026, 11, 4, 19, 0), 0)).toBeNull();
+    // And back again: what is saved gives the same number of days.
+    const saved = untilFor(new Date(2026, 11, 4, 19, 0), 14);
+    expect(spanLength(start, saved?.toISOString())).toBe(14);
+    expect(spanLength(start, untilFor(new Date(2026, 11, 4, 19, 0), 5000)?.toISOString())).toBe(MAX_PLAN_DAYS);
+  });
+
+  it('can have started already, as long as its last day is today or later', () => {
+    const now = on(10, 16);
+    // Started on a day that has gone, with today as its last day, it is not over.
+    const first = new Date(2026, 11, 2, 19, 0);
+    const until = untilFor(first, 9);
+    expect(lastDayOf(first.toISOString(), until?.toISOString())).toEqual(new Date(2026, 11, 10));
+    expect(isOver(first.toISOString(), until?.toISOString(), now)).toBe(false);
+    // With yesterday as its last day, it is.
+    expect(isOver(first.toISOString(), untilFor(first, 8)?.toISOString(), now)).toBe(true);
+  });
+
+  it('reaches back as far as a plan that is still running could have started', () => {
+    const now = on(10, 16);
+    const far = furthestStart(now);
+    expect(daysFromToday(far, now)).toBe(-(MAX_PLAN_DAYS - 1));
+    // The longest plan there is, started then, ends today.
+    expect(lastDayOf(far.toISOString(), untilFor(far, MAX_PLAN_DAYS)?.toISOString())).toEqual(new Date(2026, 11, 10));
+  });
+
+  it('says where a plan stands today', () => {
+    expect(spanState(start, until, on(3))).toEqual({ state: 'ahead', day: 1, of: 7 });
+    expect(spanState(start, until, on(4, 8))).toEqual({ state: 'on', day: 1, of: 7 });
+    expect(spanState(start, until, on(6))).toEqual({ state: 'on', day: 3, of: 7 });
+    expect(spanState(start, until, on(10, 23))).toEqual({ state: 'on', day: 7, of: 7 });
+    expect(spanState(start, until, on(11, 0))).toEqual({ state: 'over', day: 7, of: 7 });
+    expect(spanState(start, null, on(4))).toEqual({ state: 'on', day: 1, of: 1 });
+  });
+
+  it('writes its dates in full, and shorter for a card', () => {
+    const now = on(1);
+    expect(formatSpan(start, until, now)).toBe('Fri 4 Dec, 7 PM to Thu 10 Dec');
+    expect(shortSpan(start, until, now)).toBe('Fri 4 Dec to Thu 10 Dec');
+    expect(shortSpan(start, until, on(4))).toBe('Today to Thu 10 Dec');
+    // A last day that is today or tomorrow comes mid-sentence, so it loses its capital.
+    expect(shortSpan(start, until, on(10))).toBe('Fri 4 Dec to today');
+    expect(formatSpan(start, until, on(9))).toBe('Fri 4 Dec, 7 PM to tomorrow');
+    expect(shortSpan(start, until, on(11))).toBe('Fri 4 Dec to yesterday');
+    // A plan of one moment reads as it always has.
+    expect(formatSpan(start, null, now)).toBe('Fri 4 Dec, 7 PM');
+    expect(shortSpan(start, null, now)).toBe('Fri 4 Dec, 7 PM');
+  });
+
+  it('counts down on its pill, then says which day it is, then that it has ended', () => {
+    expect(planPill(start, until, on(1))).toEqual({ words: 'in 3 days', live: false });
+    expect(planPill(start, until, on(4, 17))).toEqual({ words: 'in 2 h', live: false });
+    expect(planPill(start, until, on(4, 19))).toEqual({ words: 'Day 1 of 7', live: true });
+    expect(planPill(start, until, on(6))).toEqual({ words: 'Day 3 of 7', live: true });
+    expect(planPill(start, until, on(10, 23))).toEqual({ words: 'Day 7 of 7', live: true });
+    expect(planPill(start, until, on(11))).toEqual({ words: 'Ended', live: true });
+    // A plan of one moment still says "Now" from its start.
+    expect(planPill(start, null, on(4, 18, 30))).toEqual({ words: 'in 30 m', live: false });
+    expect(planPill(start, null, on(5))).toEqual({ words: 'Now', live: true });
+  });
+
+  it('offers the filled "We did it!" from the last day, not from the first', () => {
+    expect(finishable(start, until, on(6))).toBe(false);
+    expect(finishable(start, until, on(10, 0))).toBe(true);
+    expect(finishable(start, until, on(12))).toBe(true);
+    // A plan of one moment: from its start time.
+    expect(finishable(start, null, on(4, 18))).toBe(false);
+    expect(finishable(start, null, on(4, 19))).toBe(true);
+  });
+
+  it('is behind us once its last day has gone', () => {
+    expect(isOver(start, until, on(6))).toBe(false);
+    expect(isOver(start, until, on(10, 23))).toBe(false);
+    expect(isOver(start, until, on(11, 0))).toBe(true);
+    expect(isOver(start, null, on(4, 20))).toBe(true);
+    expect(isOver(start, null, on(4, 18))).toBe(false);
+  });
+
+  it('is still the group\'s next plan while it runs', () => {
+    const ideas = [
+      { id: 'battle', planned_for: start, planned_until: until },
+      { id: 'tonight', planned_for: new Date(2026, 11, 6, 19, 0).toISOString() },
+    ];
+    expect(nextPlan(ideas, on(6))?.id).toBe('battle');
+    // Once its last day has gone, the next one to come takes over.
+    expect(nextPlan([...ideas, { id: 'later', planned_for: new Date(2026, 11, 20, 19, 0).toISOString() }], on(11))?.id).toBe('later');
+  });
+
+  it('says which day it is on in the line for Home, once it has started', () => {
+    expect(nextPlanLine('Krillion battle', start, on(6), until)).toBe('Krillion battle, day 3 of 7');
+    expect(nextPlanLine('Krillion battle', start, on(4, 10), until)).toBe('Krillion battle, today 7 PM');
+    expect(nextPlanLine('Krillion battle', start, on(1), until)).toBe('Krillion battle, Fri 4 Dec 7 PM');
+    expect(nextPlanLine('Mini golf', start, on(4, 10), null)).toBe('Mini golf, today 7 PM');
   });
 });
 

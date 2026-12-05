@@ -62,15 +62,15 @@ export function approved(ideaId: string, members: Member[], reactions: Reaction[
 }
 
 /**
- * The ideas to pick among: approved, with no date yet, and fitting what was asked for. An idea
- * with no tag for something is never left out because of it. With a time chosen, ideas that
- * take that long or less are in.
+ * The ideas to pick among: approved, with no date yet, not already marked as done on a checklist,
+ * and fitting what was asked for. An idea with no tag for something is never left out because of
+ * it. With a time chosen, ideas that take that long or less are in.
  */
 export function pickPool(group: { ideas: Idea[]; members: Member[]; reactions: Reaction[] }, filter: PickFilter): Idea[] {
   const order = TAKES.map((t) => t.value);
   const limit = filter.time ? order.indexOf(filter.time) : order.length - 1;
   return group.ideas.filter((idea) => {
-    if (idea.planned_for) return false;
+    if (idea.planned_for || idea.checked_at) return false;
     if (filter.listId && idea.list_id !== filter.listId) return false;
     if (isTakes(idea.takes) && order.indexOf(idea.takes) > limit) return false;
     if (filter.setting && isSetting(idea.setting) && idea.setting !== filter.setting) return false;

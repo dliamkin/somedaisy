@@ -17,6 +17,12 @@ describe('keyboardFor', () => {
     expect(keyboardFor('link', 'web')).toBe('url');
   });
 
+  it('gives a score a keyboard of numbers that has a point and a minus', () => {
+    expect(keyboardFor('number', 'ios')).toBe('numbers-and-punctuation');
+    expect(keyboardFor('number', 'android')).toBe('numeric');
+    expect(keyboardFor('number', 'web')).toBe('numeric');
+  });
+
   it('never asks Android for the web-address keyboard, which marks the box as a password', () => {
     // React Native builds that keyboard on Android from 0x10 alone, with the text mark taken away.
     // 0x10 is also what marks a box of numbers as a password, and a password is offered for saving.

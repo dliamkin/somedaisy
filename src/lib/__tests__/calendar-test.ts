@@ -1,4 +1,4 @@
-import { byDay, dayKey, longDayLabel, monthGrid, monthLabel, monthOf, shiftMonth } from '../calendar';
+import { byDay, byDays, dayKey, longDayLabel, monthGrid, monthLabel, monthOf, shiftMonth, weekLabel, weekOf } from '../calendar';
 
 // Dates are built from local parts, so these tests give the same result in any time zone.
 const iso = (...parts: [number, number, number, number?, number?]) => new Date(...parts).toISOString();
@@ -80,5 +80,34 @@ describe('dayKey and byDay', () => {
 
   it('gives nothing for an empty list', () => {
     expect(byDay([], () => null)).toEqual({});
+  });
+});
+
+describe('weekOf and weekLabel', () => {
+  it('gives the seven days of the week a day falls in, Sunday first', () => {
+    // 10 June 2026 is a Wednesday.
+    expect(weekOf(new Date(2026, 5, 10, 15, 30)).map(dayKey)).toEqual(['2026-06-07', '2026-06-08', '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13']);
+    expect(weekOf(new Date(2026, 5, 7)).map(dayKey)[0]).toBe('2026-06-07');
+    expect(weekOf(new Date(2026, 5, 13)).map(dayKey)[6]).toBe('2026-06-13');
+  });
+
+  it('carries over the end of a month and of a year', () => {
+    expect(weekOf(new Date(2026, 11, 31)).map(dayKey)).toEqual(['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+
+  it('puts a thing under every day it covers', () => {
+    const wedding = { name: 'Wedding', days: [new Date(2026, 5, 5), new Date(2026, 5, 6), new Date(2026, 5, 7)] };
+    const golf = { name: 'Golf', days: [new Date(2026, 5, 6)] };
+    const none = { name: 'No date', days: [] };
+    const found = byDays([wedding, golf, none], (thing) => thing.days);
+    expect(Object.keys(found).sort()).toEqual(['2026-06-05', '2026-06-06', '2026-06-07']);
+    expect(found['2026-06-06'].map((thing) => thing.name)).toEqual(['Wedding', 'Golf']);
+    expect(found['2026-06-07'].map((thing) => thing.name)).toEqual(['Wedding']);
+  });
+
+  it('says a week in a few words', () => {
+    expect(weekLabel(weekOf(new Date(2026, 5, 10)))).toBe('7 to 13 June 2026');
+    expect(weekLabel(weekOf(new Date(2026, 5, 30)))).toBe('28 June to 4 July 2026');
+    expect(weekLabel(weekOf(new Date(2026, 11, 31)))).toBe('27 December to 2 January 2027');
   });
 });

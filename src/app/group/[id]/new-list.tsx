@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ListLookPicker, type LookChoice } from '@/components/list-look-picker';
 import { ListOptionsPicker } from '@/components/list-options-picker';
 import { Button, Card, ErrorNote, Field, Loading, Screen, TopBar } from '@/components/ui';
-import { addList, fetchLists, keepsListOptions, markChanged, NO_LIST_OPTIONS, openList, type List } from '@/lib/data';
+import { addList, fetchLists, keepsChecklists, keepsListOptions, markChanged, NO_CHECKLISTS, NO_LIST_OPTIONS, openList, type List } from '@/lib/data';
 import { ALL_ON, type ListOptions } from '@/lib/list-options';
 
 /**
@@ -58,6 +58,8 @@ export default function NewList() {
       <Field label="List name" value={name} onChangeText={setName} placeholder="Shows, Games, Band names..." maxLength={40} />
       {/* Said before anything is chosen, where it can be told: the lists there are carry no kind. */}
       {keepsListOptions(lists) === false ? <ErrorNote message={`${NO_LIST_OPTIONS} Until it is run, every list is a list of things to do.`} /> : null}
+      {/* The same for a checklist, once that is the kind chosen. */}
+      {options.checks && keepsListOptions(lists) !== false && keepsChecklists(lists) === false ? <ErrorNote message={NO_CHECKLISTS} /> : null}
       <Card>
         <ListOptionsPicker fresh value={options} onChange={setOptions} />
       </Card>
