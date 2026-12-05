@@ -163,18 +163,130 @@ export function isPast(iso: string, now: Date): boolean {
   return new Date(iso).getTime() < now.getTime();
 }
 
-/**
- * The plan to name as the group's next one: the soonest that is still to come. Failing that, the
- * latest one whose time has passed without being marked as done. Null when nothing has a date.
- */
-export function nextPlan<I extends { planned_for: string | null }>(ideas: I[], now: Date): (I & { planned_for: string }) | null {
-  const plans = plannedIdeas(ideas);
-  return plans.find((p) => !isPast(p.planned_for, now)) ?? plans[plans.length - 1] ?? null;
+// ---------- Plans that last more than a day ----------
+//
+// A plan can have a last day as well as a start (`planned_until`, supabase/updates/034-date-ranges.sql).
+// It is kept as a moment on that day, and only the day it falls on matters here. A plan without
+// one, or whose last day is the day it starts, is a plan of one moment, as every plan used to be.
+
+/** The most days a plan can last. The database cuts anything longer to this. */
+export const MAX_PLAN_DAYS = 366;
+
+/** The plan's last day, at midnight, when it lasts more than one day. Null for a plan of one moment. */
+export function lastDayOf(start: string, until: string | null | undefined): Date | null {
+  if (!until) return null;
+  const last = startOfDay(new Date(until));
+  return daysFromToday(last, new Date(start)) > 0 ? last : null;
 }
 
-/** A plan in a few words, for a group's card on Home: "Mini golf, today 7 PM" or "Ramen night, Sat 21 Nov 7 PM". */
-export function nextPlanLine(title: string, iso: string, now: Date): string {
+/** How many days a plan covers: 1 for a plan of one moment. */
+export function spanLength(start: string, until: string | null | undefined): number {
+  const last = lastDayOf(start, until);
+  return last ? Math.min(MAX_PLAN_DAYS, daysFromToday(last, new Date(start)) + 1) : 1;
+}
+
+/** Every day a plan covers, first to last, each at midnight. */
+export function planDays(start: string, until: string | null | undefined): Date[] {
+  const first = new Date(start);
+  return Array.from({ length: spanLength(start, until) }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
+}
+
+/**
+ * What to save as the last day of a plan that starts at `start` and lasts `length` days: the same
+ * time of day on its last day, so it covers the same days in any time zone. Null for one day.
+ */
+export function untilFor(start: Date, length: number): Date | null {
+  const days = Math.min(MAX_PLAN_DAYS, Math.floor(length));
+  if (!(days > 1)) return null;
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1, start.getHours(), start.getMinutes());
+}
+
+/**
+ * The furthest back a plan can have started and still be running today: the most days a plan can
+ * last, less one. At midnight.
+ */
+export function furthestStart(now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (MAX_PLAN_DAYS - 1));
+}
+
+
+/**
+ * Where a plan stands today. "ahead" before its first day, "on" from its first day to its last,
+ * with which day of how many today is, and "over" once its last day has gone.
+ */
+export function spanState(start: string, until: string | null | undefined, now: Date): { state: 'ahead' | 'on' | 'over'; day: number; of: number } {
+  const of = spanLength(start, until);
+  const day = 1 - daysFromToday(new Date(start), now);
+  return { state: day < 1 ? 'ahead' : day > of ? 'over' : 'on', day: Math.min(Math.max(day, 1), of), of };
+}
+
+/** A last day as it reads after "to": "Thu 10 Dec", or "today" and "tomorrow" without their capitals. */
+function endLabel(last: Date, now: Date): string {
+  const label = dayLabel(last, now);
+  return Math.abs(daysFromToday(last, now)) <= 1 ? label.toLowerCase() : label;
+}
+
+/** A plan's dates in full: "Sat 21 Nov, 7 PM", or "Fri 4 Dec, 7 PM to Thu 10 Dec" when it lasts more than a day. */
+export function formatSpan(start: string, until: string | null | undefined, now: Date): string {
+  const last = lastDayOf(start, until);
+  return last ? `${formatPlan(start, now)} to ${endLabel(last, now)}` : formatPlan(start, now);
+}
+
+/** The same, shorter, for a card: a plan that lasts more than a day leaves its time out. "Fri 4 Dec to Thu 10 Dec". */
+export function shortSpan(start: string, until: string | null | undefined, now: Date): string {
+  const last = lastDayOf(start, until);
+  return last ? `${dayLabel(new Date(start), now)} to ${endLabel(last, now)}` : formatPlan(start, now);
+}
+
+/**
+ * The words on a plan's pill. Until it starts, how long there is to go. Then "Now" for a plan of
+ * one moment. One that lasts several days says "Day 3 of 7" while it runs and "Ended" after its
+ * last day. `live` is true from the start on, when the pill is drawn in green.
+ */
+export function planPill(start: string, until: string | null | undefined, now: Date): { words: string; live: boolean } {
+  const left = countdown(start, now);
+  if (left !== null) return { words: left, live: false };
+  if (!lastDayOf(start, until)) return { words: 'Now', live: true };
+  const at = spanState(start, until, now);
+  return { words: at.state === 'over' ? 'Ended' : `Day ${at.day} of ${at.of}`, live: true };
+}
+
+/**
+ * Whether the filled "We did it!" is offered, and not the quiet "Did it early": from the start
+ * time for a plan of one moment, and from the last day for one that lasts several.
+ */
+export function finishable(start: string, until: string | null | undefined, now: Date): boolean {
+  const last = lastDayOf(start, until);
+  return last ? daysFromToday(last, now) <= 0 : countdown(start, now) === null;
+}
+
+/** Whether a plan is behind us: its moment has passed, or for one that lasts several days, its last day has. */
+export function isOver(start: string, until: string | null | undefined, now: Date): boolean {
+  const last = lastDayOf(start, until);
+  return last ? daysFromToday(last, now) < 0 : isPast(start, now);
+}
+
+/**
+ * The plan to name as the group's next one: the soonest that is still to come, or is running now.
+ * Failing that, the latest one whose time has passed without being marked as done. Null when
+ * nothing has a date.
+ */
+export function nextPlan<I extends { planned_for: string | null; planned_until?: string | null }>(ideas: I[], now: Date): (I & { planned_for: string }) | null {
+  const plans = plannedIdeas(ideas);
+  return plans.find((p) => !isOver(p.planned_for, p.planned_until, now)) ?? plans[plans.length - 1] ?? null;
+}
+
+/**
+ * A plan in a few words, for a group's card on Home: "Mini golf, today 7 PM" or "Ramen night,
+ * Sat 21 Nov 7 PM". One that lasts several days and has started says which day it is on:
+ * "Krillion battle, day 3 of 7".
+ */
+export function nextPlanLine(title: string, iso: string, now: Date, until?: string | null): string {
   const d = new Date(iso);
+  if (lastDayOf(iso, until)) {
+    const at = spanState(iso, until, now);
+    if (at.state === 'on' && countdown(iso, now) === null) return `${title}, day ${at.day} of ${at.of}`;
+  }
   const day = dayLabel(d, now);
   // "Today", "Tomorrow" and "Yesterday" come mid-sentence here, so they lose their capital.
   const near = Math.abs(daysFromToday(d, now)) <= 1;

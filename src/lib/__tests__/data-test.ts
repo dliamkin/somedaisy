@@ -11,9 +11,18 @@ import {
   markChanged,
   openList,
   takeListToOpen,
+  keepsChecklists,
   keepsListOptions,
   listsByName,
+  NO_BOARD_KINDS,
+  NO_BOARDS,
+  NO_CHECKLISTS,
   NO_LIST_OPTIONS,
+  NO_RANGES,
+  fetchCheckIns,
+  nameWinner,
+  removeCheckIn,
+  saveCheckIn,
   markDone,
   newlyAllIn,
   ownerOf,
@@ -22,7 +31,9 @@ import {
   removeList,
   removeMember,
   renameList,
+  setIdeaChecked,
   setListLook,
+  setListOptions,
   addList,
   resetInviteCode,
   restoreIdea,
@@ -35,6 +46,7 @@ import {
   type Member,
   type Reaction,
 } from '../data';
+import { CHECKLIST, NAME_ONLY } from '../list-options';
 import { db } from '../supabase';
 
 jest.mock('../supabase', () => ({ db: jest.fn() }));
@@ -280,19 +292,178 @@ describe('planIdea', () => {
     const when = new Date(2026, 10, 21, 19, 0);
     await planIdea('i1', when);
     const [update] = stepsFor(calls, 'ideas');
-    expect(argsOf(update, 'update')).toEqual([{ planned_for: when.toISOString() }]);
+    expect(argsOf(update, 'update')).toEqual([{ planned_for: when.toISOString(), planned_until: null }]);
     expect(argsOf(update, 'eq')).toEqual(['id', 'i1']);
   });
 
   it('clears the date when given null', async () => {
     const { calls } = fakeClient();
     await planIdea('i1', null);
-    expect(argsOf(stepsFor(calls, 'ideas')[0], 'update')).toEqual([{ planned_for: null }]);
+    expect(argsOf(stepsFor(calls, 'ideas')[0], 'update')).toEqual([{ planned_for: null, planned_until: null }]);
   });
 
   it('throws the database error', async () => {
     fakeClient({ ideas: [{ error: { message: 'not a member' } }] });
     await expect(planIdea('i1', null)).rejects.toThrow('not a member');
+  });
+
+  const start = new Date(2026, 11, 4, 19, 0);
+  const last = new Date(2026, 11, 10, 19, 0);
+  const missing = { error: { message: 'no such column', code: 'PGRST204' } as never };
+  const updates = (calls: Call[]) => stepsFor(calls, 'ideas').map((steps) => argsOf(steps, 'update'));
+
+  it('saves a last day for a plan that lasts more than one', async () => {
+    const { calls } = fakeClient();
+    await planIdea('i1', start, { until: last });
+    expect(updates(calls)).toEqual([[{ planned_for: start.toISOString(), planned_until: last.toISOString() }]]);
+  });
+
+  it('saves what the plan asks each day, and leaves that alone when it is not said', async () => {
+    const { calls } = fakeClient();
+    await planIdea('i1', start, { until: last, daily: 'score' });
+    await planIdea('i1', start, { until: last, daily: null });
+    await planIdea('i1', start, { until: last });
+    expect(updates(calls)).toEqual([
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: 'score' }],
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: null }],
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString() }],
+    ]);
+  });
+
+  it('asks for nothing each day once the plan is one moment, or has no date', async () => {
+    const { calls } = fakeClient();
+    await planIdea('i1', start, { daily: 'tick' });
+    await planIdea('i1', null, { until: last, daily: 'tick' });
+    expect(updates(calls)).toEqual([[{ planned_for: start.toISOString(), planned_until: null, daily: null }], [{ planned_for: null, planned_until: null, daily: null }]]);
+  });
+
+  it('saves a plan of one moment as it always was, on a database without the newer updates', async () => {
+    // Without update 034 there is no last day to clear.
+    const older = fakeClient({ ideas: [missing] });
+    await planIdea('i1', start);
+    expect(updates(older.calls)).toEqual([[{ planned_for: start.toISOString(), planned_until: null }], [{ planned_for: start.toISOString() }]]);
+    // With 034 and without 035 there is nothing asked each day to clear.
+    const newer = fakeClient({ ideas: [missing] });
+    await planIdea('i1', start, { daily: null });
+    expect(updates(newer.calls)).toEqual([[{ planned_for: start.toISOString(), planned_until: null, daily: null }], [{ planned_for: start.toISOString(), planned_until: null }]]);
+    // With neither, it takes both steps down.
+    const oldest = fakeClient({ ideas: [missing, missing] });
+    await planIdea('i1', null, { daily: null });
+    expect(updates(oldest.calls)).toHaveLength(3);
+    expect(updates(oldest.calls)[2]).toEqual([{ planned_for: null }]);
+  });
+
+  it('never saves a plan as something less: without update 034 a last day is refused', async () => {
+    const { calls } = fakeClient({ ideas: [missing] });
+    await expect(planIdea('i1', start, { until: last })).rejects.toThrow(NO_RANGES);
+    expect(updates(calls)).toHaveLength(1);
+    // Asked with nothing each day, it tries once more without that, and is still refused.
+    const twice = fakeClient({ ideas: [missing, missing] });
+    await expect(planIdea('i1', start, { until: last, daily: null })).rejects.toThrow(NO_RANGES);
+    expect(updates(twice.calls)).toHaveLength(2);
+  });
+
+  it('saves the newer kinds of board, with the most tries only for the kind that has it', async () => {
+    const { calls } = fakeClient();
+    await planIdea('i1', start, { until: last, daily: 'low', tries: 6 });
+    await planIdea('i1', start, { until: last, daily: 'tries', tries: 8 });
+    await planIdea('i1', start, { until: last, daily: 'score', tries: 8 });
+    expect(updates(calls)).toEqual([
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: 'low' }],
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: 'tries', daily_max: 8 }],
+      [{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: 'score' }],
+    ]);
+  });
+
+  it('without update 037 the newer kinds are refused, with nothing saved, and the older two are not', async () => {
+    // The database turns away a kind it does not know.
+    const low = fakeClient({ ideas: [{ error: { message: 'violates check constraint "ideas_daily_kind"', code: '23514' } as never }] });
+    await expect(planIdea('i1', start, { until: last, daily: 'low' })).rejects.toThrow(NO_BOARD_KINDS);
+    expect(updates(low.calls)).toHaveLength(1);
+    // Or has nowhere to keep the most tries.
+    const tries = fakeClient({ ideas: [missing] });
+    await expect(planIdea('i1', start, { until: last, daily: 'tries', tries: 6 })).rejects.toThrow(NO_BOARD_KINDS);
+    expect(updates(tries.calls)).toHaveLength(1);
+    // A kind it has always known is saved as before.
+    const { calls } = fakeClient();
+    await planIdea('i1', start, { until: last, daily: 'tick', tries: 6 });
+    expect(updates(calls)).toEqual([[{ planned_for: start.toISOString(), planned_until: last.toISOString(), daily: 'tick' }]]);
+  });
+
+  it('and without update 035 a daily board is refused, with nothing saved', async () => {
+    const { calls } = fakeClient({ ideas: [missing] });
+    await expect(planIdea('i1', start, { until: last, daily: 'score' })).rejects.toThrow(NO_BOARDS);
+    expect(updates(calls)).toHaveLength(1);
+  });
+});
+
+describe('a daily board', () => {
+  it('saves an entry through the database, with the day it is for and today', async () => {
+    const { client } = fakeClient();
+    await saveCheckIn('i1', '2026-12-05', '2026-12-06', 305, '  New record!  ');
+    await saveCheckIn('i1', '2026-12-06', '2026-12-06', null);
+    expect(client.rpc.mock.calls).toEqual([
+      ['save_check_in', { p_idea: 'i1', p_day: '2026-12-05', p_today: '2026-12-06', p_score: 305, p_note: 'New record!' }],
+      ['save_check_in', { p_idea: 'i1', p_day: '2026-12-06', p_today: '2026-12-06', p_score: null, p_note: null }],
+    ]);
+  });
+
+  it('says a miss only when it is one, so every other entry is saved the same on an older database', async () => {
+    const { client } = fakeClient();
+    await saveCheckIn('i1', '2026-12-05', '2026-12-05', 3, null, false);
+    await saveCheckIn('i1', '2026-12-05', '2026-12-05', 4, null, true);
+    expect(client.rpc.mock.calls).toEqual([
+      ['save_check_in', { p_idea: 'i1', p_day: '2026-12-05', p_today: '2026-12-05', p_score: 3, p_note: null }],
+      // A miss has no number, whatever was passed with it.
+      ['save_check_in', { p_idea: 'i1', p_day: '2026-12-05', p_today: '2026-12-05', p_score: null, p_note: null, p_missed: true }],
+    ]);
+    // Without update 037 the database has no way to take a miss, and says which update is missing.
+    fakeClient({ 'rpc:save_check_in': [{ error: { message: 'no function', code: 'PGRST202' } as never }] });
+    await expect(saveCheckIn('i1', '2026-12-05', '2026-12-05', null, null, true)).rejects.toThrow(NO_BOARD_KINDS);
+  });
+
+  it('takes an entry back', async () => {
+    const { client } = fakeClient();
+    await removeCheckIn('i1', '2026-12-05');
+    expect(client.rpc.mock.calls).toEqual([['remove_check_in', { p_idea: 'i1', p_day: '2026-12-05' }]]);
+  });
+
+  it('says which update is missing, and passes on what the database refuses', async () => {
+    fakeClient({ 'rpc:save_check_in': [{ error: { message: 'no function', code: 'PGRST202' } as never }], 'rpc:remove_check_in': [{ error: { message: 'no function', code: 'PGRST202' } as never }] });
+    await expect(saveCheckIn('i1', '2026-12-05', '2026-12-05', 1)).rejects.toThrow(NO_BOARDS);
+    await expect(removeCheckIn('i1', '2026-12-05')).rejects.toThrow(NO_BOARDS);
+    fakeClient({ 'rpc:save_check_in': [{ error: { message: 'That board is closed' } }] });
+    await expect(saveCheckIn('i1', '2026-12-05', '2026-12-05', 1)).rejects.toThrow('That board is closed');
+  });
+
+  it("reads one idea's entries, with scores as numbers and days as days", async () => {
+    const { calls } = fakeClient({
+      check_ins: [
+        {
+          data: [
+            { idea_id: 'i1', user_id: 'ann', day: '2026-12-05', score: '305.5', note: null, logged_on: '2026-12-06', edited_at: null },
+            { idea_id: 'i1', user_id: 'bo', day: '2026-12-05', score: null, note: 'Done', logged_on: '2026-12-05', edited_at: null },
+          ],
+        },
+      ],
+    });
+    expect(await fetchCheckIns('i1')).toEqual([
+      { idea_id: 'i1', user_id: 'ann', day: '2026-12-05', score: 305.5, missed: false, note: null, logged_on: '2026-12-06', edited_at: null },
+      { idea_id: 'i1', user_id: 'bo', day: '2026-12-05', score: null, missed: false, note: 'Done', logged_on: '2026-12-05', edited_at: null },
+    ]);
+    expect(argsOf(stepsFor(calls, 'check_ins')[0], 'eq')).toEqual(['idea_id', 'i1']);
+  });
+
+  it('names the winner, or takes the name off, saying only who', async () => {
+    const { calls } = fakeClient();
+    await nameWinner('i1', 'bo');
+    await nameWinner('i1', null);
+    expect(stepsFor(calls, 'ideas').map((steps) => [argsOf(steps, 'update'), argsOf(steps, 'eq')])).toEqual([
+      [[{ winner: 'bo' }], ['id', 'i1']],
+      [[{ winner: null }], ['id', 'i1']],
+    ]);
+    fakeClient({ ideas: [{ error: { message: 'no winner column', code: 'PGRST204' } as never }] });
+    await expect(nameWinner('i1', 'bo')).rejects.toThrow(NO_BOARDS);
   });
 });
 
@@ -383,14 +554,15 @@ describe('saveCover', () => {
   });
 
   it('never drops what the list asks for: without update 015 the list is not made', async () => {
+    // "Not a checklist" is never sent, so this kind is made the same with or without update 033.
     const nameOnly = { dates: false, links: false, notes: false };
     const first = fakeClient();
-    await addList('g1', 'Band names', 3, undefined, nameOnly);
+    await addList('g1', 'Band names', 3, undefined, NAME_ONLY);
     expect(stepsFor(first.calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([[{ group_id: 'g1', name: 'Band names', position: 3, ...nameOnly }]]);
 
     const missing = { error: { message: 'no dates column', code: 'PGRST204' } as never };
     const { calls } = fakeClient({ lists: [missing] });
-    await expect(addList('g1', 'Band names', 3, undefined, nameOnly)).rejects.toThrow(NO_LIST_OPTIONS);
+    await expect(addList('g1', 'Band names', 3, undefined, NAME_ONLY)).rejects.toThrow(NO_LIST_OPTIONS);
     // One try, and no second one without the choices.
     expect(stepsFor(calls, 'lists')).toHaveLength(1);
   });
@@ -400,14 +572,94 @@ describe('saveCover', () => {
     const missing = { error: { message: 'no such column', code: 'PGRST204' } as never };
     // Update 015 is there and 012 is not: the list is made, without its look.
     const some = fakeClient({ lists: [missing] });
-    await addList('g1', 'Band names', 3, { icon: 'mic', color: null }, nameOnly);
+    await addList('g1', 'Band names', 3, { icon: 'mic', color: null }, NAME_ONLY);
     expect(stepsFor(some.calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([
       [{ group_id: 'g1', name: 'Band names', position: 3, icon: 'mic', color: null, ...nameOnly }],
       [{ group_id: 'g1', name: 'Band names', position: 3, ...nameOnly }],
     ]);
     // Neither is there: nothing is made.
     fakeClient({ lists: [missing, missing] });
-    await expect(addList('g1', 'Band names', 3, { icon: 'mic', color: null }, nameOnly)).rejects.toThrow(NO_LIST_OPTIONS);
+    await expect(addList('g1', 'Band names', 3, { icon: 'mic', color: null }, NAME_ONLY)).rejects.toThrow(NO_LIST_OPTIONS);
+  });
+
+  it('makes a checklist, and without update 033 makes nothing and says which update is missing', async () => {
+    const asChecklist = { dates: false, links: false, notes: false, checks: true };
+    const first = fakeClient();
+    await addList('g1', 'Packing', 3, undefined, CHECKLIST);
+    expect(stepsFor(first.calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([[{ group_id: 'g1', name: 'Packing', position: 3, ...asChecklist }]]);
+
+    const missing = { error: { message: 'no checks column', code: 'PGRST204' } as never };
+    const { calls } = fakeClient({ lists: [missing] });
+    await expect(addList('g1', 'Packing', 3, undefined, CHECKLIST)).rejects.toThrow(NO_CHECKLISTS);
+    // It is never made as some other kind of list instead.
+    expect(stepsFor(calls, 'lists')).toHaveLength(1);
+    // With a look chosen there is the one more try without it, and still no list of another kind.
+    const both = fakeClient({ lists: [missing, missing] });
+    await expect(addList('g1', 'Packing', 3, { icon: 'tent', color: null }, CHECKLIST)).rejects.toThrow(NO_CHECKLISTS);
+    expect(stepsFor(both.calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([
+      [{ group_id: 'g1', name: 'Packing', position: 3, icon: 'tent', color: null, ...asChecklist }],
+      [{ group_id: 'g1', name: 'Packing', position: 3, ...asChecklist }],
+    ]);
+  });
+
+  it('saves what a list asks for, with whether it is a checklist', async () => {
+    const { calls } = fakeClient();
+    await setListOptions('l1', CHECKLIST);
+    await setListOptions('l1', NAME_ONLY);
+    expect(stepsFor(calls, 'lists').map((steps) => [argsOf(steps, 'update'), argsOf(steps, 'eq')])).toEqual([
+      [[{ dates: false, links: false, notes: false, checks: true }], ['id', 'l1']],
+      [[{ dates: false, links: false, notes: false, checks: false }], ['id', 'l1']],
+    ]);
+  });
+
+  it('without update 033, still saves any kind but a checklist', async () => {
+    const missing = { error: { message: 'no checks column', code: 'PGRST204' } as never };
+    // Nothing is a checklist there, so the rest is saved as it always was.
+    const other = fakeClient({ lists: [missing] });
+    await setListOptions('l1', NAME_ONLY);
+    expect(stepsFor(other.calls, 'lists').map((steps) => argsOf(steps, 'update'))).toEqual([
+      [{ dates: false, links: false, notes: false, checks: false }],
+      [{ dates: false, links: false, notes: false }],
+    ]);
+    // A checklist is never saved as some other kind.
+    const { calls } = fakeClient({ lists: [missing] });
+    await expect(setListOptions('l1', CHECKLIST)).rejects.toThrow(NO_CHECKLISTS);
+    expect(stepsFor(calls, 'lists')).toHaveLength(1);
+    // Without update 015 either, it is that one which is named.
+    fakeClient({ lists: [missing, missing] });
+    await expect(setListOptions('l1', NAME_ONLY)).rejects.toThrow(NO_LIST_OPTIONS);
+  });
+
+  it('passes on any other failure to save what a list asks for', async () => {
+    fakeClient({ lists: [{ error: { message: 'not a member' } }] });
+    await expect(setListOptions('l1', CHECKLIST)).rejects.toThrow('not a member');
+  });
+
+  it('tells whether the database keeps checklists', () => {
+    expect(keepsChecklists([])).toBeNull();
+    expect(keepsChecklists([{ id: 'l1', name: 'Films', position: 1, dates: true, links: true, notes: true }])).toBe(false);
+    expect(keepsChecklists([{ id: 'l1', name: 'Films', position: 1, dates: true, checks: false, links: true, notes: true }])).toBe(true);
+    expect(keepsChecklists([{ id: 'l1', name: 'Packing', position: 1, dates: false, checks: true, links: false, notes: false }])).toBe(true);
+  });
+
+  it('marks an idea as done on its list and takes the mark off, saying only that', async () => {
+    const { calls } = fakeClient();
+    await setIdeaChecked('i1', true);
+    await setIdeaChecked('i1', false);
+    const [mark, unmark] = stepsFor(calls, 'ideas');
+    // The database writes who, and its own time over this one.
+    expect(Object.keys((argsOf(mark, 'update') as [Record<string, unknown>])[0])).toEqual(['checked_at']);
+    expect(typeof (argsOf(mark, 'update') as [{ checked_at: unknown }])[0].checked_at).toBe('string');
+    expect(argsOf(mark, 'eq')).toEqual(['id', 'i1']);
+    expect(argsOf(unmark, 'update')).toEqual([{ checked_at: null }]);
+    expect(argsOf(unmark, 'eq')).toEqual(['id', 'i1']);
+  });
+
+  it('says which update is missing when a mark cannot be kept, and passes on any other failure', async () => {
+    fakeClient({ ideas: [{ error: { message: 'no checked_at column', code: 'PGRST204' } as never }] });
+    await expect(setIdeaChecked('i1', true)).rejects.toThrow(NO_CHECKLISTS);
+    fakeClient({ ideas: [{ error: { message: 'not a member' } }] });
+    await expect(setIdeaChecked('i1', true)).rejects.toThrow('not a member');
   });
 
   it('tells whether the database keeps what lists ask for', () => {
@@ -735,7 +987,65 @@ describe('fetchGroup', () => {
         ],
       },
       points: 35,
+      asks: [],
+      freeDays: [],
+      checkIns: [],
     });
+  });
+
+  it('reads what the group is finding a day for, and the days and times each person is free', async () => {
+    const ask = { idea_id: 'i1', asked_by: 'ann', created_at: '2026-12-01T10:00:00Z' };
+    const { calls } = fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      date_asks: [{ data: [ask] }],
+      free_days: [
+        {
+          data: [
+            { idea_id: 'i1', user_id: 'ann', days: ['2026-12-12', '2026-12-13'], starts: [0, 1080], ends: [1440, 1320] },
+            { idea_id: 'i1', user_id: 'bo', days: null, starts: null, ends: null },
+          ],
+        },
+      ],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.asks).toEqual([ask]);
+    expect(group?.freeDays).toEqual([
+      {
+        idea_id: 'i1',
+        user_id: 'ann',
+        times: [
+          { day: '2026-12-12', from: 0, to: 1440 },
+          { day: '2026-12-13', from: 1080, to: 1320 },
+        ],
+      },
+      { idea_id: 'i1', user_id: 'bo', times: [] },
+    ]);
+    const orderOf = (table: string) => stepsFor(calls, table)[0].filter(([method]) => method === 'order').map(([, column]) => column);
+    expect(orderOf('date_asks')).toEqual(['idea_id']);
+    expect(orderOf('free_days')).toEqual(['idea_id', 'user_id']);
+    expect(stepsFor(calls, 'free_days')[0].find(([method]) => method === 'select')?.[1]).toBe('idea_id, user_id, days, starts, ends');
+  });
+
+  it('offers no asking where the database keeps days without their times', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      date_asks: [{ data: [{ idea_id: 'i1', asked_by: 'ann', created_at: '2026-12-01T10:00:00Z' }] }],
+      free_days: [{ error: { message: 'column free_days.starts does not exist' } }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.asks).toBeNull();
+    expect(group?.freeDays).toEqual([]);
+  });
+
+  it('still shows the group when finding a day is not set up, with no way to ask', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      date_asks: [{ error: { message: 'relation "date_asks" does not exist' } }],
+      free_days: [{ error: { message: 'relation "free_days" does not exist' } }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.asks).toBeNull();
+    expect(group?.freeDays).toEqual([]);
   });
 
   it('still shows the group when points are not set up, with no points', async () => {

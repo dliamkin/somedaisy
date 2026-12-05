@@ -5,7 +5,7 @@ import { Dialog } from '@/components/dialog';
 import { ListLookPicker, type LookChoice } from '@/components/list-look-picker';
 import { ListOptionsPicker } from '@/components/list-options-picker';
 import { Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
-import { fetchLists, keepsListOptions, markChanged, NO_LIST_OPTIONS, openList, removeList, renameList, setListLook, setListOptions, type List } from '@/lib/data';
+import { fetchLists, keepsChecklists, keepsListOptions, markChanged, NO_CHECKLISTS, NO_LIST_OPTIONS, openList, removeList, renameList, setListLook, setListOptions, type List } from '@/lib/data';
 import { optionsOf, sameOptions, type ListOptions } from '@/lib/list-options';
 import { cleanHex, isIcon } from '@/lib/looks';
 import { useTheme } from '@/lib/theme';
@@ -114,6 +114,7 @@ export default function EditList() {
         <TopBar title="Edit list" subtitle={list.name} backTo={`/group/${id}`} close />
         <Field label="List name" value={name} onChangeText={setName} maxLength={40} />
         {keepsListOptions(lists) === false ? <ErrorNote message={`${NO_LIST_OPTIONS} Until it is run, every list is a list of things to do.`} /> : null}
+        {options.checks && keepsListOptions(lists) !== false && keepsChecklists(lists) === false ? <ErrorNote message={NO_CHECKLISTS} /> : null}
         <Card>
           <ListOptionsPicker value={options} onChange={setOptions} />
         </Card>

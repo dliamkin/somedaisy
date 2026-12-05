@@ -246,7 +246,7 @@ function Home() {
                 rank={level?.title}
                 // One petal for each rank the group has reached. Until the ranks have loaded, the whole daisy.
                 petals={level ? level.index + 1 : TITLES.length}
-                next={plans ? (next ? `Next: ${nextPlanLine(next.title, next.planned_for, now)}` : null) : undefined}
+                next={plans ? (next ? `Next: ${nextPlanLine(next.title, next.planned_for, now, next.planned_until)}` : null) : undefined}
                 photo={photoOf(coverOf(g))}
                 hold={together.hold}
                 onPhoto={() => together.finished(g.id)}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
+import { ListIcon } from '@/components/list-tile';
 import { CommentEditor, EditCommentPill } from '@/components/comment-editor';
 import { AddReaction, afterHold, CLUSTER_HANGS, ReactionCluster, ReactionPeople, ReactionPicker } from '@/components/comment-reactions';
 import { PhotoCredit } from '@/components/cover-credit';
@@ -11,20 +12,22 @@ import { ReportSheet } from '@/components/report-sheet';
 import { Sheet } from '@/components/sheet';
 import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { DOUBLE_TAP_EMOJI, fetchCommentReactions, isDoubleTap, nextReaction, setCommentReaction, summarize, tapOn, withReaction, type CommentReaction, type Tap } from '@/lib/comment-reactions';
+import { boardSummary, type CheckIn } from '@/lib/board';
+import { doneWords } from '@/lib/checklist';
 import { addComment, arrived, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
 import { fetchGroup, markChanged, type Idea, type List, type Member } from '@/lib/data';
 import { openLink, siteName } from '@/lib/links';
 import { gather } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
-import { formatPlan } from '@/lib/plans';
+import { formatSpan } from '@/lib/plans';
 import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { somedayLabel } from '@/lib/someday';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
-type Thread = { idea: Idea | null; members: Member[]; lists: List[]; comments: Comment[]; reactions: CommentReaction[] };
+type Thread = { idea: Idea | null; members: Member[]; lists: List[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null };
 
 // The corners of the card the idea is shown on, which its picture is cut to.
 const RADIUS = 26;
@@ -95,12 +98,12 @@ export default function IdeaComments() {
       const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
       known.current = { idea: ideaId, ids };
       if (came) setNewest(came);
-      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], comments, reactions });
+      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], comments, reactions, checkIns: group?.checkIns ?? null });
       setNow(new Date());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the comments.');
-      setThread((current) => current ?? { idea: null, members: [], lists: [], comments: [], reactions: [] });
+      setThread((current) => current ?? { idea: null, members: [], lists: [], comments: [], reactions: [], checkIns: null });
     }
   }, [id, ideaId]);
 
@@ -233,10 +236,15 @@ export default function IdeaComments() {
   const credit = picture ? cardCredit(idea) : null;
   const listName = lists.find((l) => l.id === idea.list_id)?.name ?? null;
   const adder = idea.added_by === userId ? 'you' : (who(idea.added_by ?? '')?.name ?? 'someone');
-  // How long it has waited, until it has a date. Then the date is what matters.
-  const clock = idea.planned_for ? null : somedayLabel(idea.created_at, now);
+  // Marked as done on a checklist: said under the idea's name, with who marked it.
+  const doneLine = idea.checked_at ? doneWords(idea.checked_at, idea.checked_by ? (idea.checked_by === userId ? 'you' : (who(idea.checked_by)?.name ?? 'someone')) : null, now) : null;
+  // How long it has waited, until it has a date or is done. Then that is what matters.
+  const clock = idea.planned_for || doneLine ? null : somedayLabel(idea.created_at, now);
   const about = [listName, `Added by ${adder}`, clock].filter(Boolean).join(' · ');
   const link = idea.link;
+  // The idea's daily board, when it lasts several days and asks for something each day.
+  const board = boardSummary(idea, thread.checkIns, members.map((m) => m.user_id), userId, now);
+  const winnerName = idea.winner ? (idea.winner === userId ? 'you' : (who(idea.winner)?.name ?? null)) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -257,9 +265,10 @@ export default function IdeaComments() {
         </>
       }>
       <TopBar title="Comments" backTo={`/group/${id}`} />
-      <Card style={{ padding: 0, gap: 0, borderRadius: RADIUS }}>
+      {/* A done idea has the same green edge here as on its list. */}
+      <Card style={[{ padding: 0, gap: 0, borderRadius: RADIUS }, doneLine ? { borderWidth: 2, borderColor: colors.done } : null]}>
         {picture ? (
-          <View style={{ aspectRatio: PICTURE_SHAPE, borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, overflow: 'hidden', backgroundColor: colors.background }}>
+          <View style={{ aspectRatio: PICTURE_SHAPE, borderTopLeftRadius: RADIUS - (doneLine ? 2 : 0), borderTopRightRadius: RADIUS - (doneLine ? 2 : 0), overflow: 'hidden', backgroundColor: colors.background }}>
             <Image source={{ uri: picture }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityLabel={`The picture for ${idea.title}`} onError={() => setBroken(picture)} />
           </View>
         ) : null}
@@ -271,11 +280,19 @@ export default function IdeaComments() {
           <T size={13} color={colors.textMuted}>
             {about}
           </T>
+          {doneLine ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ActionIcon name="tick" size={16} color={colors.good} />
+              <T size={14} weight="extra" color={colors.good}>
+                {doneLine}
+              </T>
+            </View>
+          ) : null}
           {idea.planned_for ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <ActionIcon name="date" size={16} color={colors.link} />
               <T size={14} weight="extra" color={colors.link}>
-                {formatPlan(idea.planned_for, now)}
+                {formatSpan(idea.planned_for, idea.planned_until, now)}
               </T>
             </View>
           ) : null}
@@ -294,6 +311,21 @@ export default function IdeaComments() {
           ) : null}
         </View>
       </Card>
+      {/* The board is a page of its own, one tap from here: this says where it stands. */}
+      {board ? (
+        <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <ListIcon name="trophy" size={24} color={colors.link} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T size={16} weight="extra" lines={1}>
+              {winnerName ? `Winner: ${winnerName}` : 'Daily challenge'}
+            </T>
+            <T size={13} color={colors.textMuted}>
+              {board.line}
+            </T>
+          </View>
+          <Button label={board.todo ? "Add today's" : 'Open'} kind={board.todo ? 'primary' : 'outline'} small onPress={() => router.push(`/group/${id}/board?idea=${idea.id}${board.todo ? '&add=1' : ''}` as never)} />
+        </Card>
+      ) : null}
       <ErrorNote message={error} />
 
       {comments.length === 0 ? (

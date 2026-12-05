@@ -6,9 +6,9 @@ import { DeleteDoneDialog, DeleteDoneLink } from '@/components/delete-done';
 import { MonthGrid } from '@/components/month-grid';
 import { RemovePlanDialog } from '@/components/remove-plan';
 import { Button, Card, Chip, ErrorNote, FlowerCard, Loading, Screen, T, TopBar } from '@/components/ui';
-import { byDay, dayKey, longDayLabel, monthOf, shiftMonth, type Month } from '@/lib/calendar';
+import { byDay, byDays, dayKey, longDayLabel, monthOf, shiftMonth, type Month } from '@/lib/calendar';
 import { fetchDone, fetchGroup, type DoneIdea, type GroupData, type Idea } from '@/lib/data';
-import { dayLabel, plannedIdeas, timeLabel } from '@/lib/plans';
+import { dayLabel, daysFromToday, lastDayOf, planDays, plannedIdeas, shortSpan, spanLength, timeLabel } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
 /** The group's calendar: a month at a time, with its plans and the things it has done on their days. */
@@ -64,7 +64,8 @@ export default function GroupCalendar() {
     );
   }
 
-  const plansByDay = byDay(plannedIdeas(group.ideas), (i) => i.planned_for);
+  // A plan that lasts several days is on every one of them.
+  const plansByDay = byDays(plannedIdeas(group.ideas), (i) => planDays(i.planned_for, i.planned_until));
   const doneByDay = byDay(done, (i) => i.done_at);
   const pickedKey = dayKey(picked);
   const plans = plansByDay[pickedKey] ?? [];
@@ -114,7 +115,9 @@ export default function GroupCalendar() {
           <FlowerCard key={plan.id}>
             <View style={{ gap: 2 }}>
               <T size={13} weight="extra" color={colors.link}>
-                {timeLabel(new Date(plan.planned_for))}
+                {lastDayOf(plan.planned_for, plan.planned_until)
+                  ? `Day ${daysFromToday(picked, new Date(plan.planned_for)) + 1} of ${spanLength(plan.planned_for, plan.planned_until)} · ${shortSpan(plan.planned_for, plan.planned_until, now)}`
+                  : timeLabel(new Date(plan.planned_for))}
               </T>
               <T size={17} weight="extra">
                 {plan.title}

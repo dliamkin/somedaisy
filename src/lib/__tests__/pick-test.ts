@@ -69,6 +69,15 @@ describe('pickPool', () => {
     expect(ids(pickPool(group, ANY))).toEqual(['plain', 'quick-in', 'evening-out', 'day-out']);
   });
 
+  it('leaves out what is already marked as done on a checklist', () => {
+    const ticked = { ...group, ideas: ideas.map((i) => (i.id === 'quick-in' ? { ...i, checked_at: '2026-12-04T10:00:00Z', checked_by: 'ann' } : i)) };
+    expect(ids(pickPool(ticked, ANY))).toEqual(['plain', 'evening-out', 'day-out']);
+    expect(ids(pickPool(ticked, { ...ANY, undecided: true }))).not.toContain('quick-in');
+    // Taking the mark off puts it back among the choices.
+    const unticked = { ...group, ideas: ticked.ideas.map((i) => ({ ...i, checked_at: null })) };
+    expect(ids(pickPool(unticked, ANY))).toEqual(['plain', 'quick-in', 'evening-out', 'day-out']);
+  });
+
   it('leaves out what takes longer than the time there is, and keeps untagged ideas', () => {
     expect(ids(pickPool(group, { ...ANY, time: 'short' }))).toEqual(['plain', 'quick-in']);
     expect(ids(pickPool(group, { ...ANY, time: 'medium' }))).toEqual(['plain', 'quick-in', 'evening-out']);

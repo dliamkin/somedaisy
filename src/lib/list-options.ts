@@ -1,54 +1,76 @@
 // What a list asks for. Every list needs a name for each idea, and nothing else. A list can also
 // let its ideas be given a date, and show a link box and a note box on the form for a new idea.
 // Movies, Places and Food want all of that. A list such as "Song titles" may want only the name.
+// A list with no dates can instead let its ideas be marked as done where they are: a checklist.
 //
-// The choices are kept on the list (supabase/updates/015-list-options.sql). A list without them,
-// which is every list made before that update, has all three turned on.
+// The choices are kept on the list (supabase/updates/015-list-options.sql, and 033-checklists.sql
+// for the checklist). A list without them, which is every list made before those updates, gives
+// dates, shows both boxes, and is not a checklist.
 
 export type ListOptions = {
   /** Its ideas can be given a date, turning them into plans. */
   dates: boolean;
+  /** Its ideas can be marked as done on the list itself, and stay there. Only ever true without dates. */
+  checks: boolean;
   /** The form for an idea shows the link box. */
   links: boolean;
   /** The form for an idea shows the note box. */
   notes: boolean;
 };
 
-export const ALL_ON: ListOptions = { dates: true, links: true, notes: true };
-export const NAME_ONLY: ListOptions = { dates: false, links: false, notes: false };
+/** What every list was before lists had choices: things to do, with a link and a note. */
+export const ALL_ON: ListOptions = { dates: true, checks: false, links: true, notes: true };
+export const NAME_ONLY: ListOptions = { dates: false, checks: false, links: false, notes: false };
+/** A checklist as it starts out: the name alone, and a way to mark each thing as done. */
+export const CHECKLIST: ListOptions = { dates: false, checks: true, links: false, notes: false };
 
 /**
- * The two kinds of list, which is how the choice is put to people. "todo" is things to go and do:
- * its ideas can be given a date. "keep" is just a list, such as names for a band. The kind is not
- * stored by itself: it is whether the list gives dates.
+ * The three kinds of list, which is how the choice is put to people. "todo" is things to go and
+ * do: its ideas can be given a date. "check" is a checklist, such as what to pack: no dates, and
+ * each thing can be marked as done. "keep" is just a list, such as names for a band. The kind is
+ * not stored by itself: it is whether the list gives dates and, when it does not, whether its
+ * ideas can be marked as done.
  */
-export type ListKind = 'todo' | 'keep';
+export type ListKind = 'todo' | 'check' | 'keep';
+
+/** What each kind is called, wherever a list's kind is said. */
+export const KIND_NAMES: Record<ListKind, string> = { todo: 'Things to do', check: 'Checklist', keep: 'Just a list' };
 
 export function kindOf(options: ListOptions): ListKind {
-  return options.dates ? 'todo' : 'keep';
+  return options.dates ? 'todo' : options.checks ? 'check' : 'keep';
 }
 
 /**
- * The choices after a kind is picked. For a list that is being made (`fresh`), the kind sets all
- * three: things to do ask for a link and a note as well, and just a list asks for the name alone.
- * Either can then be changed. For a list that already exists only the dates change, so its link
- * and note boxes stay as its people left them.
+ * The choices after a kind is picked. For a list that is being made (`fresh`), the kind sets
+ * everything: things to do ask for a link and a note as well, and a checklist and just a list ask
+ * for the name alone. The link and the note can then be changed. For a list that already exists
+ * only the kind changes, so its link and note boxes stay as its people left them.
  */
 export function withKind(options: ListOptions, kind: ListKind, fresh: boolean): ListOptions {
   if (kindOf(options) === kind) return options;
-  if (fresh) return kind === 'todo' ? ALL_ON : NAME_ONLY;
-  return { ...options, dates: kind === 'todo' };
+  if (fresh) return kind === 'todo' ? ALL_ON : kind === 'check' ? CHECKLIST : NAME_ONLY;
+  return { ...options, dates: kind === 'todo', checks: kind === 'check' };
 }
 
-type Stored = { dates?: boolean | null; links?: boolean | null; notes?: boolean | null };
+type Stored = { dates?: boolean | null; checks?: boolean | null; links?: boolean | null; notes?: boolean | null };
 
-/** A list's choices. Anything not said, or a list that is not there, counts as turned on. */
+/**
+ * A list's choices. Dates, the link and the note count as turned on when nothing is said, or when
+ * the list is not there. Marking as done is the other way round: it is off unless the list says
+ * so, and off on any list that gives dates, where "We did it!" is how a thing is finished.
+ */
 export function optionsOf(list: Stored | null | undefined): ListOptions {
-  return { dates: list?.dates !== false, links: list?.links !== false, notes: list?.notes !== false };
+  const dates = list?.dates !== false;
+  return { dates, checks: !dates && list?.checks === true, links: list?.links !== false, notes: list?.notes !== false };
 }
 
 export function sameOptions(a: ListOptions, b: ListOptions): boolean {
-  return a.dates === b.dates && a.links === b.links && a.notes === b.notes;
+  return a.dates === b.dates && a.checks === b.checks && a.links === b.links && a.notes === b.notes;
+}
+
+/** Whether the ideas on a list can be marked as done there, and stay on it once they are. */
+export function isChecklist(list: Stored | null | undefined): boolean {
+  return optionsOf(list).checks;
 }
 
 /**
@@ -74,9 +96,9 @@ export function formShows(
   return { link: options.links || has.link, note: options.notes || has.note, tags: options.dates, countMeIn: options.dates };
 }
 
-/** A few words for what a list asks for, such as "Name only" or "Dates, links". */
+/** A few words for what a list asks for, such as "Name only", "Dates, links" or "Ticks, notes". */
 export function optionsLine(options: ListOptions): string {
-  const on = [options.dates ? 'dates' : null, options.links ? 'links' : null, options.notes ? 'notes' : null].filter(Boolean) as string[];
+  const on = [options.dates ? 'dates' : null, options.checks ? 'ticks' : null, options.links ? 'links' : null, options.notes ? 'notes' : null].filter(Boolean) as string[];
   if (on.length === 0) return 'Name only';
   const line = on.join(', ');
   return line[0].toUpperCase() + line.slice(1);

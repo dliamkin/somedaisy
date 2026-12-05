@@ -56,7 +56,20 @@ describe('the privacy policy', () => {
     expect(words).toContain('We keep when each one was made, not the words, and remove it within a day');
   });
 
-  it('says that a nudge is kept, and why, and that the garden\'s look is kept for the group', () => {
+  it('says that the days and times people are free are kept, who sees them, and when they go', () => {
+    expect(words).toContain('the days and times each of you said you are free');
+    expect(words).toContain('The people in your group see them');
+    expect(words).toContain('removed when the idea gets a date');
+    expect(words).toContain('the days and times you said you are free and notification details are removed straight away');
+  });
+
+  it('says that a daily challenge is kept, who sees it, and when its entries go', () => {
+    expect(words).toContain('the check-in or the score each of you adds for each day');
+    expect(words).toContain('who was named the winner and by whom');
+    expect(words).toContain('Your entries are removed if you leave the group');
+  });
+
+  it('says that a nudge is kept, and why,and that the garden\'s look is kept for the group', () => {
     expect(words).toContain('waters an idea to nudge you: who did, and when');
     expect(words).toContain('not nudged about the same idea more than once a day');
     expect(words).toContain('How your group has made its garden look');
