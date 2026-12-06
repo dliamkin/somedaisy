@@ -56,7 +56,7 @@ type Props = {
   pond: boolean;
   /** How far the house has grown with the group's rank, from 1 (the cottage) to 6 (the mansion). */
   level: number;
-  /** The walls of the hallway in the house, oldest first, each with up to twelve finished ideas. */
+  /** The walls of the hallway in the house, oldest first, each with up to twenty finished ideas. */
   memories: Memory[][];
   /** Goes up by one whenever `memories` has changed, which is when the walls are hung again. */
   hung: number;
@@ -100,7 +100,7 @@ type Props = {
   onInside: (inside: boolean) => Promise<void>;
   /** A swipe moved to another wall, or a far jump has landed there. */
   onWall: (index: number) => Promise<void>;
-  /** A frame on the wall in view was tapped (its place, 0 to 11), or the bare wallpaper was (null). */
+  /** A frame on the wall in view was tapped (its place, 0 to 19), or the bare wallpaper was (null). */
   onFrame: (slot: number | null) => Promise<void>;
   /** The watering can has poured on a flower. */
   onWatered: (id: string) => Promise<void>;

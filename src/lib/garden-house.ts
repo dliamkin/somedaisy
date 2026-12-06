@@ -10,10 +10,12 @@
 // The rule for the walls is the design handoff's (design_handoff_garden_a_v2/README.md), built to
 // look right with three finished ideas and to stay usable with three hundred:
 //   1. Every finished idea gets one frame. Nothing is hidden or dropped.
-//   2. A wall holds up to twelve frames and covers whole calendar months.
-//   3. Quiet months share a wall, for as long as the total stays at twelve or fewer.
-//   4. A month with more than twelve runs on to a second wall.
+//   2. A wall holds up to twenty frames and covers whole calendar months.
+//   3. Quiet months share a wall, for as long as the total stays at twenty or fewer.
+//   4. A month with more than twenty runs on to a second wall.
 //   5. Walls are filled from the oldest month forward, so only the newest wall ever changes.
+// The handoff's wall held twelve. It was raised to twenty on 6 December 2026, when people asked to
+// see more of what they had done at once: a quiet month had often been left on a wall of its own.
 
 import { WALL, type Memory } from '../garden/plan';
 import type { DoneIdea, List } from './data';

@@ -70,7 +70,7 @@ export type GardenEvents = {
   onInside: (inside: boolean) => void;
   /** A swipe moved to another wall, or a far jump has landed there. */
   onWall: (index: number) => void;
-  /** A frame on the wall in view was tapped (its place, 0 to 11), or the bare wallpaper was (null). */
+  /** A frame on the wall in view was tapped (its place, 0 to 19), or the bare wallpaper was (null). */
   onFrame: (slot: number | null) => void;
   /** The watering can has poured on a flower. */
   onWatered: (id: string) => void;
@@ -1112,7 +1112,7 @@ export function createGarden(host: HTMLElement, labelHost: HTMLElement, events: 
       renderer.render(world, camera);
       return canvas.toDataURL('image/jpeg', 0.92);
     },
-    /** The walls of the hallway, oldest first, each with up to twelve finished ideas, oldest first. Stands at the newest unless told which. */
+    /** The walls of the hallway, oldest first, each with up to twenty finished ideas, oldest first. Stands at the newest unless told which. */
     setMemories(walls: Memory[][], stand?: number) {
       hall.setMemories(walls, stand);
     },

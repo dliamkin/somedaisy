@@ -1477,9 +1477,14 @@ What else is in it:
   where every finished idea hangs in a frame. A frame shows the picture the idea's card showed:
   its own if the group gave it one, otherwise a photo found by search, otherwise the picture of
   the page it links to. With none of those, or with one that cannot be loaded, it shows a pressed
-  flower in its list's colour. A wall holds twelve frames and covers whole months. Quiet months
-  share a wall and a busy month runs on to the next, and walls fill from the oldest forward, so
-  only the newest wall ever changes. Swipe sideways or use the arrows to walk along, and use the
+  flower in its list's colour. A wall holds up to twenty frames and covers whole months. Quiet
+  months share a wall and a busy month runs on to the next, and walls fill from the oldest forward,
+  so only the newest wall ever changes. Up to twelve hang roomily, as the design handoff drew them
+  (`FRAMES` in `src/garden/plan.ts`). A wall with more hangs them about a quarter smaller in four
+  columns of five (`FRAMES_FULL`, the app's own). The handoff's wall stopped at twelve, which
+  could leave a quiet month's three frames on a wall of their own while the rest were a swipe
+  away: people asked to see more at once, so it was raised to twenty on 6 December 2026. Swipe
+  sideways or use the arrows to walk along, and use the
   list button to see everything and walk straight to one. The link at the foot of that list opens
   the full "Things we did" page. The rule for the walls is `buildWalls` in
   `src/lib/garden-house.ts`.

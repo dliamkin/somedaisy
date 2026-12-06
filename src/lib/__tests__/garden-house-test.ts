@@ -40,48 +40,55 @@ describe('hanging the walls', () => {
     expect(buildWalls(many).flatMap((w) => w.items)).toEqual(many);
   });
 
-  it('lets quiet months share a wall, for as long as it holds twelve or fewer', () => {
-    const walls = buildWalls([...month('2026-07', 3), ...month('2026-08', 4), ...month('2026-09', 5), ...month('2026-10', 1)]);
+  it('lets quiet months share a wall, for as long as it holds twenty or fewer', () => {
+    const walls = buildWalls([...month('2026-07', 7), ...month('2026-08', 6), ...month('2026-09', 7), ...month('2026-10', 1)]);
     expect(walls.map((w) => [w.label, w.items.length])).toEqual([
-      ['Jul – Sep 2026', 12],
+      ['Jul – Sep 2026', 20],
       ['October 2026', 1],
     ]);
   });
 
-  it('never splits a month of twelve or fewer across two walls', () => {
-    const walls = buildWalls([...month('2026-07', 8), ...month('2026-08', 8)]);
+  it('hangs a quiet month with the month before it, where a wall of twelve had left it on its own', () => {
+    const walls = buildWalls([...month('2026-11', 11), ...month('2026-12', 3)]);
+    expect(walls.map((w) => [w.label, w.items.length])).toEqual([['Nov – Dec 2026', 14]]);
+  });
+
+  it('never splits a month of twenty or fewer across two walls', () => {
+    const walls = buildWalls([...month('2026-07', 12), ...month('2026-08', 12)]);
     expect(walls.map((w) => [w.label, w.items.length])).toEqual([
-      ['July 2026', 8],
-      ['August 2026', 8],
+      ['July 2026', 12],
+      ['August 2026', 12],
     ]);
   });
 
   it('runs a busy month on to more walls, and lets nothing share them', () => {
-    const walls = buildWalls([...month('2026-09', 2), ...month('2026-10', 15), ...month('2026-11', 2)]);
+    const walls = buildWalls([...month('2026-09', 2), ...month('2026-10', 25), ...month('2026-11', 2)]);
     expect(walls.map((w) => [w.label, w.items.length])).toEqual([
       ['September 2026', 2],
-      ['October 2026 · 1 of 2', 12],
-      ['October 2026 · 2 of 2', 3],
+      ['October 2026 · 1 of 2', 20],
+      ['October 2026 · 2 of 2', 5],
       ['November 2026', 2],
     ]);
   });
 
   it('fills walls from the oldest month forward, so finishing something only changes the newest wall', () => {
-    const before = [...month('2025-12', 6), ...month('2026-01', 5), ...month('2026-02', 4), ...month('2026-11', 3)];
+    const before = [...month('2025-12', 9), ...month('2026-01', 8), ...month('2026-02', 7), ...month('2026-11', 3)];
     const after = [...before, ...month('2026-11', 1)];
     const was = buildWalls(before);
     const is = buildWalls(after);
+    expect(was.map((w) => w.items.length)).toEqual([17, 10]);
     expect(is.slice(0, -1)).toEqual(was.slice(0, -1));
     expect(is[is.length - 1].items).toHaveLength(was[was.length - 1].items.length + 1);
   });
 
-  it('handles hundreds without a wall ever holding more than twelve', () => {
+  it('handles hundreds without a wall ever holding more than twenty', () => {
     const list: Finished[] = [];
-    const per = [6, 9, 4, 13, 7, 15, 10, 8, 5, 12, 9, 3];
+    const per = [6, 9, 4, 13, 7, 23, 10, 8, 5, 12, 9, 3];
     for (let year = 2023; year <= 2026; year++) for (let m = 0; m < 12; m++) list.push(...month(`${year}-${String(m + 1).padStart(2, '0')}`, per[(m + year * 5) % 12]));
     const walls = buildWalls(list);
     expect(list.length).toBeGreaterThan(300);
-    expect(walls.every((w) => w.items.length >= 1 && w.items.length <= 12)).toBe(true);
+    expect(walls.every((w) => w.items.length >= 1 && w.items.length <= 20)).toBe(true);
+    expect(walls.some((w) => w.items.length > 12)).toBe(true);
     expect(walls.flatMap((w) => w.items)).toEqual(list);
   });
 });
@@ -99,10 +106,10 @@ describe('what a wall is called', () => {
 });
 
 describe('the words under a wall', () => {
-  const walls = buildWalls([...month('2026-09', 12), ...month('2026-11', 1)]);
+  const walls = buildWalls([...month('2026-09', 20), ...month('2026-11', 1)]);
 
   it('says what the wall is and where it stands among the others', () => {
-    expect(wallCaption(walls, 0, null, NOW)).toEqual({ title: 'September 2026', line: '12 things · wall 1 of 2' });
+    expect(wallCaption(walls, 0, null, NOW)).toEqual({ title: 'September 2026', line: '20 things · wall 1 of 2' });
     expect(wallCaption(walls, 1, null, NOW)).toEqual({ title: 'November 2026', line: '1 thing · wall 2 of 2' });
   });
 
