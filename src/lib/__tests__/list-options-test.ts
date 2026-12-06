@@ -1,25 +1,44 @@
-import { ALL_ON, formShows, isToDo, kindOf, NAME_ONLY, optionsLine, optionsOf, sameOptions, withKind } from '../list-options';
+import { ALL_ON, CHECKLIST, formShows, isChecklist, isToDo, KIND_NAMES, kindOf, NAME_ONLY, optionsLine, optionsOf, sameOptions, withKind, type ListOptions } from '../list-options';
+
+/** A list's choices, said in full: not a checklist unless `checks` says so. */
+const options = (dates: boolean, links: boolean, notes: boolean, checks = false): ListOptions => ({ dates, checks, links, notes });
 
 describe('optionsOf', () => {
-  it('turns everything on for a list that says nothing', () => {
+  it('turns dates, links and notes on for a list that says nothing, and leaves it not a checklist', () => {
     expect(optionsOf({})).toEqual(ALL_ON);
     expect(optionsOf(null)).toEqual(ALL_ON);
     expect(optionsOf(undefined)).toEqual(ALL_ON);
-    expect(optionsOf({ dates: null, links: null, notes: null })).toEqual(ALL_ON);
+    expect(optionsOf({ dates: null, checks: null, links: null, notes: null })).toEqual(ALL_ON);
+    expect(ALL_ON.checks).toBe(false);
   });
 
   it('keeps what a list has turned off', () => {
-    expect(optionsOf({ dates: false, links: true, notes: false })).toEqual({ dates: false, links: true, notes: false });
-    expect(optionsOf({ links: false })).toEqual({ dates: true, links: false, notes: true });
+    expect(optionsOf({ dates: false, links: true, notes: false })).toEqual(options(false, true, false));
+    expect(optionsOf({ links: false })).toEqual(options(true, false, true));
+  });
+
+  it('is a checklist only when the list says so', () => {
+    expect(optionsOf({ dates: false, checks: true, links: false, notes: false })).toEqual(CHECKLIST);
+    expect(optionsOf({ dates: false, checks: false }).checks).toBe(false);
+    // A list from a database without update 033 says nothing about it.
+    expect(optionsOf({ dates: false }).checks).toBe(false);
+  });
+
+  it('is never a checklist while the list gives dates', () => {
+    // An older copy of the app can turn dates back on without knowing about the checklist.
+    expect(optionsOf({ dates: true, checks: true })).toEqual(ALL_ON);
+    expect(optionsOf({ checks: true }).checks).toBe(false);
   });
 });
 
 describe('sameOptions', () => {
-  it('compares all three', () => {
-    expect(sameOptions(ALL_ON, { dates: true, links: true, notes: true })).toBe(true);
+  it('compares all four', () => {
+    expect(sameOptions(ALL_ON, options(true, true, true))).toBe(true);
     expect(sameOptions(ALL_ON, { ...ALL_ON, dates: false })).toBe(false);
     expect(sameOptions(ALL_ON, { ...ALL_ON, links: false })).toBe(false);
     expect(sameOptions(ALL_ON, { ...ALL_ON, notes: false })).toBe(false);
+    expect(sameOptions(NAME_ONLY, CHECKLIST)).toBe(false);
+    expect(sameOptions(CHECKLIST, options(false, false, false, true))).toBe(true);
   });
 });
 
@@ -50,6 +69,10 @@ describe('formShows', () => {
     expect(formShows({ dates: false }, empty).countMeIn).toBe(false);
     expect(formShows({ dates: true, links: false, notes: false }, empty).countMeIn).toBe(true);
   });
+
+  it('treats a checklist like any other list without dates', () => {
+    expect(formShows({ dates: false, checks: true, links: false, notes: true }, empty)).toEqual({ link: false, note: true, tags: false, countMeIn: false });
+  });
 });
 
 describe('isToDo', () => {
@@ -64,46 +87,89 @@ describe('isToDo', () => {
     expect(isToDo({ dates: false, links: true, notes: true })).toBe(false);
   });
 
+  it('is false for an idea on a checklist, which is marked as done and never planned', () => {
+    expect(isToDo({ dates: false, checks: true }, null)).toBe(false);
+  });
+
   it('stays true for an idea that already has a date, even after its list stopped giving them', () => {
     expect(isToDo({ dates: false }, '2026-11-20T21:30:00Z')).toBe(true);
+    expect(isToDo({ dates: false, checks: true }, '2026-11-20T21:30:00Z')).toBe(true);
+  });
+});
+
+describe('isChecklist', () => {
+  it('is true only for a list without dates that says its ideas can be marked as done', () => {
+    expect(isChecklist({ dates: false, checks: true })).toBe(true);
+    expect(isChecklist({ dates: false, checks: false })).toBe(false);
+    expect(isChecklist({ dates: false })).toBe(false);
+    expect(isChecklist({ dates: true, checks: true })).toBe(false);
+    expect(isChecklist({})).toBe(false);
+    expect(isChecklist(null)).toBe(false);
   });
 });
 
 describe('kindOf', () => {
-  it('is things to do when the list gives dates, and just a list when it does not', () => {
+  it('is things to do when the list gives dates', () => {
     expect(kindOf(ALL_ON)).toBe('todo');
-    expect(kindOf({ dates: true, links: false, notes: false })).toBe('todo');
+    expect(kindOf(options(true, false, false))).toBe('todo');
+    // Dates win, should a list ever say both.
+    expect(kindOf(options(true, true, true, true))).toBe('todo');
+  });
+
+  it('is a checklist when it does not, and its ideas can be marked as done', () => {
+    expect(kindOf(CHECKLIST)).toBe('check');
+    expect(kindOf(options(false, true, true, true))).toBe('check');
+  });
+
+  it('is just a list otherwise', () => {
     expect(kindOf(NAME_ONLY)).toBe('keep');
-    expect(kindOf({ dates: false, links: true, notes: true })).toBe('keep');
+    expect(kindOf(options(false, true, true))).toBe('keep');
+  });
+
+  it('has a name for each kind', () => {
+    expect(KIND_NAMES).toEqual({ todo: 'Things to do', check: 'Checklist', keep: 'Just a list' });
   });
 });
 
 describe('withKind', () => {
-  it('sets all three for a list that is being made', () => {
+  it('sets everything for a list that is being made', () => {
     expect(withKind(ALL_ON, 'keep', true)).toEqual(NAME_ONLY);
     expect(withKind(NAME_ONLY, 'todo', true)).toEqual(ALL_ON);
+    expect(withKind(ALL_ON, 'check', true)).toEqual(CHECKLIST);
+    expect(withKind(CHECKLIST, 'keep', true)).toEqual(NAME_ONLY);
+    expect(withKind(CHECKLIST, 'todo', true)).toEqual(ALL_ON);
     // Whatever was switched by hand before goes back to what the kind usually wants.
-    expect(withKind({ dates: false, links: true, notes: false }, 'todo', true)).toEqual(ALL_ON);
+    expect(withKind(options(false, true, false), 'todo', true)).toEqual(ALL_ON);
+    expect(withKind(options(false, true, true), 'check', true)).toEqual(CHECKLIST);
   });
 
-  it('changes only the dates for a list that already exists', () => {
-    expect(withKind(ALL_ON, 'keep', false)).toEqual({ dates: false, links: true, notes: true });
-    expect(withKind({ dates: false, links: true, notes: false }, 'todo', false)).toEqual({ dates: true, links: true, notes: false });
+  it('changes only the kind for a list that already exists', () => {
+    expect(withKind(ALL_ON, 'keep', false)).toEqual(options(false, true, true));
+    expect(withKind(options(false, true, false), 'todo', false)).toEqual(options(true, true, false));
+    // Its link and note boxes stay as its people left them.
+    expect(withKind(ALL_ON, 'check', false)).toEqual(options(false, true, true, true));
+    expect(withKind(options(false, false, true), 'check', false)).toEqual(options(false, false, true, true));
+    expect(withKind(options(false, false, true, true), 'keep', false)).toEqual(options(false, false, true));
+    expect(withKind(options(false, false, true, true), 'todo', false)).toEqual(options(true, false, true));
   });
 
   it('changes nothing when the kind is the one it already is', () => {
-    const keptLink = { dates: false, links: true, notes: false };
+    const keptLink = options(false, true, false);
     expect(withKind(keptLink, 'keep', true)).toBe(keptLink);
     expect(withKind(keptLink, 'keep', false)).toBe(keptLink);
-    const noNote = { dates: true, links: true, notes: false };
+    const noNote = options(true, true, false);
     expect(withKind(noNote, 'todo', true)).toBe(noNote);
+    const withNote = options(false, false, true, true);
+    expect(withKind(withNote, 'check', true)).toBe(withNote);
   });
 });
 
 describe('optionsLine', () => {
   it('names what is on', () => {
     expect(optionsLine(ALL_ON)).toBe('Dates, links, notes');
-    expect(optionsLine({ dates: false, links: true, notes: false })).toBe('Links');
-    expect(optionsLine({ dates: false, links: false, notes: false })).toBe('Name only');
+    expect(optionsLine(options(false, true, false))).toBe('Links');
+    expect(optionsLine(NAME_ONLY)).toBe('Name only');
+    expect(optionsLine(CHECKLIST)).toBe('Ticks');
+    expect(optionsLine(options(false, false, true, true))).toBe('Ticks, notes');
   });
 });

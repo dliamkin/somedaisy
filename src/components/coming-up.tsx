@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 
-import { countdown, formatPlan, WEEKDAYS } from '@/lib/plans';
+import { finishable, planPill, shortSpan, WEEKDAYS } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
 import { ListIcon } from './list-tile';
@@ -71,18 +71,19 @@ export function DoneButtons({
   );
 }
 
-type Plan = { id: string; title: string; planned_for: string };
+type Plan = { id: string; title: string; planned_for: string; planned_until?: string | null };
 
 /**
  * What a plan is and when: the day in a box, its name and time, and how long there is to go.
- * Before the start time the pill counts down. From the start time on it reads "Now". `small` is
- * for a card in the row of plans, where the name keeps to one line.
+ * Before the start time the pill counts down. From the start time on it reads "Now", or for a
+ * plan that lasts several days, which day of them it is ("Day 3 of 7"). `small` is for a card in
+ * the row of plans, where the name keeps to one line.
  */
-function PlanSummary({ title, plannedFor, now, small }: { title: string; plannedFor: string; now: Date; small?: boolean }) {
+function PlanSummary({ title, plannedFor, plannedUntil, now, small }: { title: string; plannedFor: string; plannedUntil?: string | null; now: Date; small?: boolean }) {
   const { colors } = useTheme();
   const when = new Date(plannedFor);
-  const left = countdown(plannedFor, now);
-  const started = left === null;
+  const pill = planPill(plannedFor, plannedUntil, now);
+  const started = pill.live;
   const box = small ? 48 : 56;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 10 : 12 }}>
@@ -102,12 +103,12 @@ function PlanSummary({ title, plannedFor, now, small }: { title: string; planned
           {title}
         </T>
         <T size={small ? 12 : 13} color={colors.textMuted} lines={small ? 1 : undefined}>
-          {formatPlan(plannedFor, now)}
+          {shortSpan(plannedFor, plannedUntil, now)}
         </T>
       </View>
       <View style={{ paddingHorizontal: small ? 9 : 10, paddingVertical: small ? 5 : 6, borderRadius: 12, backgroundColor: started ? colors.mint : colors.selected }}>
         <T size={small ? 12 : 13} weight="extra" color={started ? colors.mintText : colors.text} lines={1}>
-          {started ? 'Now' : left}
+          {pill.words}
         </T>
       </View>
     </View>
@@ -127,10 +128,10 @@ type Finishing = {
  * What a plan is and when, as the button that opens the idea's own page. It is the one a keyboard
  * and a screen reader find. The card or sheet round it takes the same tap anywhere else on it.
  */
-function OpenSummary({ title, plannedFor, now, onOpen }: { title: string; plannedFor: string; now: Date; onOpen: () => void }) {
+function OpenSummary({ title, plannedFor, plannedUntil, now, onOpen }: { title: string; plannedFor: string; plannedUntil?: string | null; now: Date; onOpen: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${formatPlan(plannedFor, now)}. Open this idea`} onPress={onOpen} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-      <PlanSummary title={title} plannedFor={plannedFor} now={now} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${shortSpan(plannedFor, plannedUntil, now)}. Open this idea`} onPress={onOpen} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+      <PlanSummary title={title} plannedFor={plannedFor} plannedUntil={plannedUntil} now={now} />
     </Pressable>
   );
 }
@@ -145,17 +146,27 @@ function OpenSummary({ title, plannedFor, now, onOpen }: { title: string; planne
 export function ComingUpCard({
   title,
   plannedFor,
+  plannedUntil,
   now,
   onOpen,
   ...finishing
-}: { title: string; /** When the plan is for, as the database gives it. */ plannedFor: string; now: Date; /** Open the idea's own page. */ onOpen: () => void } & Finishing) {
+}: {
+  title: string;
+  /** When the plan is for, as the database gives it. */
+  plannedFor: string;
+  /** Its last day, when it lasts more than one. */
+  plannedUntil?: string | null;
+  now: Date;
+  /** Open the idea's own page. */
+  onOpen: () => void;
+} & Finishing) {
   return (
     // The whole card can be tapped. It is left out of what a keyboard and a screen reader step
     // through, since a button must not hold other buttons: for them the summary is the button.
     <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onOpen} style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null}>
       <FlowerCard>
-        <OpenSummary title={title} plannedFor={plannedFor} now={now} onOpen={onOpen} />
-        <DoneButtons started={countdown(plannedFor, now) === null} {...finishing} />
+        <OpenSummary title={title} plannedFor={plannedFor} plannedUntil={plannedUntil} now={now} onOpen={onOpen} />
+        <DoneButtons started={finishable(plannedFor, plannedUntil, now)} {...finishing} />
       </FlowerCard>
     </Pressable>
   );
@@ -243,7 +254,7 @@ export function ComingUpRow({ plans, now, onOpen }: { plans: Plan[]; now: Date; 
         <Pressable
           key={plan.id}
           accessibilityRole="button"
-          accessibilityLabel={`${plan.title}, ${formatPlan(plan.planned_for, now)}. Open this plan`}
+          accessibilityLabel={`${plan.title}, ${shortSpan(plan.planned_for, plan.planned_until, now)}. Open this plan`}
           onPress={() => onOpen(plan)}
           style={({ pressed }) => ({
             width: ROW_CARD,
@@ -253,7 +264,7 @@ export function ComingUpRow({ plans, now, onOpen }: { plans: Plan[]; now: Date; 
             boxShadow: `0 4px 10px ${colors.shadow}`,
             opacity: pressed ? 0.85 : 1,
           })}>
-          <PlanSummary small title={plan.title} plannedFor={plan.planned_for} now={now} />
+          <PlanSummary small title={plan.title} plannedFor={plan.planned_for} plannedUntil={plan.planned_until} now={now} />
         </Pressable>
       ))}
     </ScrollView>
@@ -268,8 +279,8 @@ export function PlanSheet({ plan, now, onClose, onOpen, ...finishing }: { plan: 
   return (
     <Sheet onClose={onClose}>
       <View style={{ gap: 12, paddingHorizontal: 4, paddingTop: 4 }}>
-        <OpenSummary title={plan.title} plannedFor={plan.planned_for} now={now} onOpen={onOpen} />
-        <DoneButtons started={countdown(plan.planned_for, now) === null} {...finishing} />
+        <OpenSummary title={plan.title} plannedFor={plan.planned_for} plannedUntil={plan.planned_until} now={now} onOpen={onOpen} />
+        <DoneButtons started={finishable(plan.planned_for, plan.planned_until, now)} {...finishing} />
       </View>
     </Sheet>
   );

@@ -6,7 +6,7 @@
 /** Where people write to about their information. This address has to reach a person. */
 export const CONTACT = 'hello@somedaisy.com';
 
-export const UPDATED = '2 December 2026';
+export const UPDATED = '3 December 2026';
 
 /** A paragraph is a string. A list of points is an array of strings. */
 export type Block = string | string[];
@@ -32,6 +32,8 @@ export const SECTIONS: Section[] = [
         'If a group\'s cover or an idea\'s picture is a photo found by search: the web address of that photo and the name of the person who took it. We keep those, not the photo.',
         'How your group has made its garden look: the colours of its house, how its lawn is kept, and which of the things it has earned are out.',
         'If someone in your group waters an idea to nudge you: who did, and when. We keep it so that you are not nudged about the same idea more than once a day.',
+        'If your group is finding a day for an idea: who asked, and the days and times each of you said you are free. The people in your group see them. They are removed when the idea gets a date, when it is marked as done, or when anyone in the group stops the asking.',
+        'If a plan in your group is a daily challenge: the check-in or the score each of you adds for each day, any words you add with it, the day you added it, the days we reminded you to add yours, and who was named the winner and by whom. The people in your group see them. Your entries are removed if you leave the group, and the whole scoreboard goes when the idea is deleted.',
         'If you report an idea, a comment or a person: your report, with what you said was wrong and anything you added in your own words. A report also keeps a copy of what was reported, as it stood at that moment: an idea\'s name, note, link and the address of its picture, a comment\'s words, or a person\'s name.',
         'If you turn on notifications: an address that lets us send notifications to your phone, whether it is an Android phone or an iPhone, your time zone, and which kinds of notification you want.',
         'A sign-in kept on your phone or in your browser, so you stay signed in.',
@@ -91,7 +93,7 @@ export const SECTIONS: Section[] = [
         'Delete your account, from your account in the app or at somedaisy.com/account. If you use SomeDaisy without an email, the same place lets you delete your data.',
         'Ask for a copy of your information, or ask us to correct it.',
       ],
-      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture you put on them, and so does the record of what the group has done. To take a picture away first, remove it from its idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included. The one thing that stays after a group or an account is deleted is a report someone sent: see "How long we keep it".',
+      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers, the days and times you said you are free and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture you put on them, and so does the record of what the group has done. To take a picture away first, remove it from its idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included. The one thing that stays after a group or an account is deleted is a report someone sent: see "How long we keep it".',
       `For a copy or a correction, or if you cannot get into your account to delete it, write to ${CONTACT} from the email address on your account. We aim to answer within 30 days.`,
       'Depending on where you live, the law may give you further rights over your information, including the right to complain to your data protection authority.',
     ],

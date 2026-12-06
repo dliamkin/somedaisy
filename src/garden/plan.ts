@@ -120,8 +120,8 @@ export function leafSize(vote: Vote | undefined): number {
 
 // ---------- Inside the house (design_handoff_garden_a_v2) ----------
 
-/** How many frames hang on one wall of the hallway. */
-export const WALL = 12;
+/** The most frames that hang on one wall of the hallway. */
+export const WALL = 20;
 
 /** A finished idea as the hallway is told it, for the frame it hangs in. Plain values only. */
 export type Memory = {
@@ -138,12 +138,14 @@ export type Memory = {
   picture: string | null;
 };
 
+/** One place on a wall: [x, y, width, height, round, frame colour, how thick the frame is]. A round one that is taller than wide is an oval. */
+export type FramePlace = readonly [number, number, number, number, 0 | 1, string, number];
+
 /**
- * The twelve places on a wall, as [x, y, width, height, round, frame colour, how thick the frame
- * is]. They fill in this order, from the middle outward, so a wall looks arranged however many
- * frames it has. A round one that is taller than wide is an oval.
+ * The twelve places on a wall that has twelve frames or fewer. They fill in this order, from the
+ * middle outward, so a wall looks arranged however many frames it has.
  */
-export const FRAMES: readonly (readonly [number, number, number, number, 0 | 1, string, number])[] = [
+export const FRAMES: readonly FramePlace[] = [
   [0, 2.1, 0.56, 0.7, 0, '#E8B923', 0.05],
   [0.58, 1.9, 0.42, 0.56, 0, '#8A4BE6', 0.032],
   [-0.57, 1.86, 0.4, 0.4, 0, '#FFFFFF', 0.042],
@@ -157,6 +159,45 @@ export const FRAMES: readonly (readonly [number, number, number, number, 0 | 1, 
   [-0.52, 0.87, 0.3, 0.3, 0, '#E8B923', 0.03],
   [0.53, 0.9, 0.3, 0.3, 1, '#2C2040', 0.03],
 ];
+
+/**
+ * The twenty places on a wall with more than twelve frames: four columns of five, the frames about
+ * a quarter smaller and hung closer, so that many still fit above the sideboard on a narrow phone.
+ * They fill the three middle rows first, then the top row, then the bottom one. These are the
+ * app's own, not part of the design handoffs, which stop at twelve.
+ */
+export const FRAMES_FULL: readonly FramePlace[] = [
+  // The middle row.
+  [-0.23, 1.79, 0.4, 0.32, 0, '#F7C9EA', 0.036],
+  [0.23, 1.88, 0.4, 0.54, 0, '#E8B923', 0.04],
+  [-0.69, 1.69, 0.32, 0.42, 1, '#1FA98A', 0.03],
+  [0.69, 1.75, 0.38, 0.5, 0, '#FFFFFF', 0.036],
+  // The row above it.
+  [0.23, 2.37, 0.4, 0.3, 0, '#FFFFFF', 0.034],
+  [-0.23, 2.28, 0.4, 0.52, 0, '#8A4BE6', 0.03],
+  [0.69, 2.21, 0.3, 0.3, 1, '#E8B923', 0.03],
+  [-0.69, 2.14, 0.36, 0.36, 0, '#2C2040', 0.028],
+  // The row below it.
+  [-0.23, 1.37, 0.38, 0.38, 0, '#FFFFFF', 0.038],
+  [0.23, 1.33, 0.32, 0.42, 1, '#8A4BE6', 0.03],
+  [-0.69, 1.27, 0.4, 0.3, 0, '#E8B923', 0.034],
+  [0.69, 1.29, 0.4, 0.3, 0, '#2C2040', 0.028],
+  // The top row.
+  [-0.23, 2.78, 0.34, 0.34, 1, '#E8B923', 0.03],
+  [0.23, 2.77, 0.36, 0.36, 0, '#1FA98A', 0.03],
+  [-0.69, 2.61, 0.36, 0.46, 0, '#FFD9C7', 0.04],
+  [0.69, 2.64, 0.36, 0.44, 0, '#8A4BE6', 0.03],
+  // The bottom row, over the sideboard.
+  [0.23, 0.89, 0.34, 0.34, 0, '#FFD9C7', 0.036],
+  [-0.23, 0.92, 0.34, 0.4, 0, '#2C2040', 0.028],
+  [0.69, 0.91, 0.34, 0.34, 0, '#1FA98A', 0.03],
+  [-0.69, 0.9, 0.32, 0.32, 0, '#F7C9EA', 0.034],
+];
+
+/** The places a wall with this many frames hangs them in: the roomy twelve while they fit, and the twenty once they do not. */
+export function framesFor(count: number): readonly FramePlace[] {
+  return count <= FRAMES.length ? FRAMES : FRAMES_FULL;
+}
 
 /** A wall with only a few frames hangs them a little larger, so it does not look bare. */
 export function frameScale(count: number): number {

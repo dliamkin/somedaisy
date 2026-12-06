@@ -59,3 +59,28 @@ export function byDay<T>(items: T[], when: (item: T) => string | null | undefine
   }
   return days;
 }
+
+/**
+ * Group things by every local day they cover: a plan that lasts from Friday to Sunday is under
+ * all three. `days` gives a thing's days, each at midnight. Things with none are left out.
+ */
+export function byDays<T>(items: T[], days: (item: T) => Date[]): Record<string, T[]> {
+  const found: Record<string, T[]> = {};
+  for (const item of items) {
+    for (const day of days(item)) (found[dayKey(day)] ??= []).push(item);
+  }
+  return found;
+}
+
+/** The seven days of the week a day falls in, Sunday first, each at midnight. */
+export function weekOf(day: Date): Date[] {
+  return Array.from({ length: 7 }, (_, i) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - day.getDay() + i));
+}
+
+/** A week in a few words: "14 to 20 June 2026", or "28 June to 4 July 2026" when it runs over the end of a month. */
+export function weekLabel(week: Date[]): string {
+  const first = week[0];
+  const last = week[week.length - 1];
+  const from = first.getMonth() === last.getMonth() ? String(first.getDate()) : `${first.getDate()} ${MONTH_NAMES[first.getMonth()]}`;
+  return `${from} to ${last.getDate()} ${MONTH_NAMES[last.getMonth()]} ${last.getFullYear()}`;
+}

@@ -10,6 +10,23 @@ const root = path.join(__dirname, '..');
 const dist = path.join(root, 'dist');
 const run = (cmd) => execSync(cmd, { cwd: root, stdio: 'inherit' });
 
+// Rename a folder, trying again for up to ten seconds if Windows says it is in use. Straight
+// after a build it sometimes is, for a moment: a virus scanner or the search index is still
+// reading the files that were just written, and Windows will not rename a folder while a file in
+// it is open. Any other failure, or one that lasts, is passed on as it is.
+function renameWhenFree(from, to) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code) || tries >= 40) throw error;
+      // Wait a quarter of a second.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
 fs.rmSync(dist, { recursive: true, force: true });
 run('npx expo export -p web --clear');
 
@@ -17,7 +34,7 @@ run('npx expo export -p web --clear');
 // with its libraries in dist/assets/node_modules. Rename that folder and update the references.
 const skipped = path.join(dist, 'assets', 'node_modules');
 if (fs.existsSync(skipped)) {
-  fs.renameSync(skipped, path.join(dist, 'assets', 'vendor'));
+  renameWhenFree(skipped, path.join(dist, 'assets', 'vendor'));
   const jsDir = path.join(dist, '_expo', 'static', 'js', 'web');
   for (const file of fs.readdirSync(jsDir)) {
     if (!file.endsWith('.js')) continue;

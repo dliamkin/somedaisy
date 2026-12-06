@@ -6,7 +6,9 @@ import {
   BED,
   BENCH_AT,
   FRAMES,
+  FRAMES_FULL,
   frameScale,
+  framesFor,
   freePlace,
   FRONT,
   GARAGE_SHRUBS,
@@ -177,29 +179,71 @@ describe("the garden's colours", () => {
 });
 
 describe('the hallway inside the house', () => {
-  it('has twelve places for frames on a wall', () => {
-    expect(FRAMES).toHaveLength(WALL);
-    expect(WALL).toBe(12);
+  it('has twelve roomy places for frames on a wall, and twenty closer ones for a fuller wall', () => {
+    expect(FRAMES).toHaveLength(12);
+    expect(FRAMES_FULL).toHaveLength(WALL);
+    expect(WALL).toBe(20);
+  });
+
+  it('hangs twelve or fewer in the roomy places, and more than that in the closer ones', () => {
+    expect([1, 3, 12].map(framesFor)).toEqual([FRAMES, FRAMES, FRAMES]);
+    expect([13, 20].map(framesFor)).toEqual([FRAMES_FULL, FRAMES_FULL]);
+    // A wall is never asked to hang more frames than it has places for.
+    for (let count = 1; count <= WALL; count++) expect(framesFor(count).length).toBeGreaterThanOrEqual(count);
   });
 
   it('keeps every frame on the wall, above the sideboard and clear of its neighbours\' middles', () => {
-    for (const [x, y, w, h] of FRAMES) {
-      expect(Math.abs(x) + w / 2).toBeLessThan(1.15);
-      expect(y - h / 2).toBeGreaterThan(0.66);
-      expect(y + h / 2).toBeLessThan(3.5);
+    for (const places of [FRAMES, FRAMES_FULL]) {
+      for (const [x, y, w, h] of places) {
+        expect(Math.abs(x) + w / 2).toBeLessThan(1.15);
+        expect(y - h / 2).toBeGreaterThan(0.66);
+        expect(y + h / 2).toBeLessThan(3.5);
+      }
+      const middles = places.map(([x, y]) => `${x},${y}`);
+      expect(new Set(middles).size).toBe(places.length);
     }
-    const middles = FRAMES.map(([x, y]) => `${x},${y}`);
-    expect(new Set(middles).size).toBe(12);
   });
 
-  it('has nine frames with corners and three round ones', () => {
+  it('hangs the twenty closer frames with a gap between every two, and no further out or higher than the roomy twelve', () => {
+    const edge = (places: typeof FRAMES) => ({ out: Math.max(...places.map(([x, , w]) => Math.abs(x) + w / 2)), top: Math.max(...places.map(([, y, , h]) => y + h / 2)), foot: Math.min(...places.map(([, y, , h]) => y - h / 2)) });
+    // A narrow phone shows the wall about 0.95 either side of its middle, and the buttons at the top of the screen start just above the roomy twelve.
+    expect(edge(FRAMES_FULL).out).toBeLessThan(0.9);
+    expect(edge(FRAMES_FULL).top).toBeLessThan(edge(FRAMES).top + 0.001);
+    expect(edge(FRAMES_FULL).foot).toBeGreaterThan(edge(FRAMES).foot - 0.001);
+    FRAMES_FULL.forEach(([x1, y1, w1, h1], a) => {
+      FRAMES_FULL.slice(a + 1).forEach(([x2, y2, w2, h2]) => {
+        const apart = Math.max(Math.abs(x1 - x2) - (w1 + w2) / 2, Math.abs(y1 - y2) - (h1 + h2) / 2);
+        expect(apart).toBeGreaterThanOrEqual(0.05);
+      });
+    });
+  });
+
+  it('fills the closer places a row at a time, the middle rows first, so thirteen frames do not leave a hole', () => {
+    const rows = [0, 4, 8, 12, 16].map((from) => FRAMES_FULL.slice(from, from + 4));
+    // Each row has one frame in each of the four columns.
+    for (const row of rows) expect(row.map(([x]) => x).sort((a, b) => a - b)).toEqual([-0.69, -0.23, 0.23, 0.69]);
+    const height = (row: typeof FRAMES) => row.reduce((sum, [, y]) => sum + y, 0) / row.length;
+    const [middle, above, below, top, foot] = rows.map(height);
+    expect(top).toBeGreaterThan(above);
+    expect(above).toBeGreaterThan(middle);
+    expect(middle).toBeGreaterThan(below);
+    expect(below).toBeGreaterThan(foot);
+  });
+
+  it('has nine frames with corners and three round ones among the twelve, and four round ones among the twenty', () => {
     expect(FRAMES.filter(([, , , , round]) => round === 1)).toHaveLength(3);
+    expect(FRAMES_FULL.filter(([, , , , round]) => round === 1)).toHaveLength(4);
+  });
+
+  it('paints the closer frames in the colours the roomy ones have', () => {
+    const colours = new Set(FRAMES.map(([, , , , , colour]) => colour));
+    for (const [, , , , , colour] of FRAMES_FULL) expect(colours.has(colour)).toBe(true);
   });
 
   it('hangs the frames of a nearly empty wall a little larger', () => {
     expect([1, 3].map(frameScale)).toEqual([1.22, 1.22]);
     expect([4, 6].map(frameScale)).toEqual([1.12, 1.12]);
-    expect([7, 12].map(frameScale)).toEqual([1, 1]);
+    expect([7, 12, 13, 20].map(frameScale)).toEqual([1, 1, 1, 1]);
   });
 });
 

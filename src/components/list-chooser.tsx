@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { listsByName, type List } from '@/lib/data';
-import { kindOf, optionsOf } from '@/lib/list-options';
+import { KIND_NAMES, kindOf, optionsOf } from '@/lib/list-options';
 import { lookFor } from '@/lib/looks';
 import { useTheme } from '@/lib/theme';
 
@@ -111,7 +111,7 @@ export function ListChooser({ all, lists, chosenId, onChoose }: { all: List[]; l
   }
 
   const chosen = lists.find((l) => l.id === chosenId) ?? null;
-  const kind = (l: List) => (kindOf(optionsOf(l)) === 'keep' ? 'Just a list' : 'Things to do');
+  const kind = (l: List) => KIND_NAMES[kindOf(optionsOf(l))];
 
   if (!open) {
     return (

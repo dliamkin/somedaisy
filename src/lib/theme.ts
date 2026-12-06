@@ -82,6 +82,10 @@ export const light = {
   dangerTint: '#FDE7E5',
   /** Green words for good news, on a card or the page. (On mint itself, use `mintText`.) */
   good: '#17523A',
+  /** The edge of an idea that is marked as done on a checklist, and the fill of the button that marks one. */
+  done: '#1D8056',
+  /** Words and the tick on that button. */
+  onDone: '#FFFFFF',
 };
 
 export type Colors = { [K in keyof typeof light]: string };
@@ -116,6 +120,9 @@ export const dark: Colors = {
   danger: '#FF9E94',
   dangerTint: '#4A1D22',
   good: '#8FE0BD',
+  // A dark green would sink into a dark card, so here it is a bright one, with dark words on it.
+  done: '#5CCB9B',
+  onDone: '#10241B',
 };
 
 /** The card shadow, as the style a view takes. Made from the theme's `shadow` colour. */

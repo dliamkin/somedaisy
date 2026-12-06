@@ -6,10 +6,10 @@
  * The kinds of box that are not plain words: an email address, an emailed code, or something
  * typed exactly as it is, without capitals or corrections (a web address, a colour code).
  */
-export type BoxKind = 'email' | 'code' | 'link';
+export type BoxKind = 'email' | 'code' | 'link' | 'number';
 
 /** The keyboards a box can ask for, by React Native's names for them. */
-export type Keyboard = 'default' | 'email-address' | 'number-pad' | 'url';
+export type Keyboard = 'default' | 'email-address' | 'number-pad' | 'url' | 'numeric' | 'numbers-and-punctuation';
 
 /**
  * The keyboard a box asks for on this kind of device (`os` is `Platform.OS`).
@@ -28,6 +28,8 @@ export function keyboardFor(kind: BoxKind | undefined, os: string): Keyboard {
   if (kind === 'email') return 'email-address';
   if (kind === 'code') return 'number-pad';
   if (kind === 'link') return os === 'android' ? 'default' : 'url';
+  // A score can have a point in it, or a minus before it. An iPhone's keyboard of numbers alone has neither.
+  if (kind === 'number') return os === 'ios' ? 'numbers-and-punctuation' : 'numeric';
   return 'default';
 }
 

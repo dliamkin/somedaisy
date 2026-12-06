@@ -5,8 +5,9 @@ import { View } from 'react-native';
 import { Daisy } from '@/components/daisy';
 import { FIND_FROM, ListRow, RowTile } from '@/components/list-chooser';
 import { Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
-import { fetchGroup, listsByName, openList, type GroupData } from '@/lib/data';
-import { kindOf, optionsOf } from '@/lib/list-options';
+import { fetchGroup, listsByName, openList, type GroupData, type List } from '@/lib/data';
+import { progressLine } from '@/lib/checklist';
+import { KIND_NAMES, kindOf, optionsOf } from '@/lib/list-options';
 import { useTheme } from '@/lib/theme';
 
 /**
@@ -41,8 +42,16 @@ export default function AllLists() {
   const wanted = find.trim().toLowerCase();
   const sorted = listsByName(lists);
   const shown = wanted ? sorted.filter((l) => l.name.toLowerCase().includes(wanted)) : sorted;
-  const count = (listId: string) => group?.ideas.filter((i) => i.list_id === listId).length ?? 0;
+  const ideasOn = (listId: string) => group?.ideas.filter((i) => i.list_id === listId) ?? [];
   const ideasLine = (n: number) => (n === 0 ? 'Nothing yet' : n === 1 ? '1 idea' : `${n} ideas`);
+  // Under a list's name: how much it holds, and its kind when it is not the usual one. A checklist
+  // says how much of it is done instead.
+  const aboutList = (l: List) => {
+    const kind = kindOf(optionsOf(l));
+    const held = ideasOn(l.id);
+    if (kind === 'todo') return ideasLine(held.length);
+    return `${(kind === 'check' ? progressLine(held) : null) ?? ideasLine(held.length)} · ${KIND_NAMES[kind]}`;
+  };
 
   return (
     <Screen footer={<Button label="New list" kind="soft" onPress={() => router.replace(`/group/${id}/new-list` as never)} />}>
@@ -69,7 +78,7 @@ export default function AllLists() {
             key={l.id}
             picture={<RowTile list={l} all={lists} />}
             name={l.name}
-            about={kindOf(optionsOf(l)) === 'keep' ? `${ideasLine(count(l.id))} · Just a list` : ideasLine(count(l.id))}
+            about={aboutList(l)}
             on={l.id === list}
             onPress={() => pick(l.id)}
           />

@@ -67,6 +67,11 @@ describe.each(MODES)('%s mode is readable', (_mode, c) => {
     for (const fill of [c.selected, c.voteOn, c.today]) expect(contrast(c.text, fill)).toBeGreaterThanOrEqual(7);
   });
 
+  it('the green of a done idea shows as an edge, and the words on its button can be read', () => {
+    expect(contrast(c.onDone, c.done)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of surfaces) expect(contrast(c.done, surface)).toBeGreaterThanOrEqual(3);
+  });
+
   it('words on a pastel are always dark enough', () => {
     for (const pastel of [c.sky, c.peach, c.mint, c.yellow, c.rose]) expect(contrast(c.onPastel, pastel)).toBeGreaterThanOrEqual(7);
     expect(contrast(c.mintText, c.mint)).toBeGreaterThanOrEqual(4.5);

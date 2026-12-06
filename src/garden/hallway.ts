@@ -1,7 +1,8 @@
 // Inside the house: a hallway where every finished idea hangs in a frame. Each wall holds up to
-// twelve. Walls stand side by side, the oldest to the left and the newest, where you walk in, to
-// the right. Only the wall in view and the one either side of it are ever built, so three hundred
-// frames cost the same to draw as three.
+// twenty: twelve hang roomily, and more than that hang smaller and closer (see plan.ts). Walls
+// stand side by side, the oldest to the left and the newest, where you walk in, to the right. Only
+// the wall in view and the one either side of it are ever built, so three hundred frames cost the
+// same to draw as three.
 //
 // The hallway is a set of its own, placed far below the garden. A warm glow over the whole screen
 // covers the cut as the camera goes through the door (see scene.ts).
@@ -18,7 +19,7 @@ import * as THREE from 'three';
 import { clamp, damp } from './ground';
 import type { Kit } from './kit';
 import { HALL, PAINT } from './palette';
-import { FRAMES, frameScale, nextLight, WALL, type Memory } from './plan';
+import { framesFor, frameScale, nextLight, WALL, type Memory } from './plan';
 import type { Effect } from './sound';
 
 /** The things in the hallway that answer a tap. */
@@ -515,16 +516,18 @@ export function buildHallway(kit: Kit, captionFont: string, onJumped: (dx: numbe
   const hang = (list: Memory[], parent: THREE.Object3D): Hung[] => {
     const count = list.length;
     const k = frameScale(count);
+    // Twelve or fewer hang in the roomy places, and more than that in the twenty closer ones.
+    const places = framesFor(count);
     // The few frames of a nearly empty wall are centred over the sideboard.
     let low = 9;
     let high = 0;
-    for (const [, y, , h] of FRAMES.slice(0, count)) {
+    for (const [, y, , h] of places.slice(0, count)) {
       low = Math.min(low, y - h / 2);
       high = Math.max(high, y + h / 2);
     }
     const middle = (low + high) / 2;
     return list.map((memory, i) => {
-      const [x, y, w, h, round, color, bar] = FRAMES[i];
+      const [x, y, w, h, round, color, bar] = places[i];
       const group = new THREE.Group();
       const shapes: THREE.BufferGeometry[] = [];
       const part = <G extends THREE.BufferGeometry>(shape: G, paint: THREE.Material, px: number, py: number, pz: number) => {
@@ -636,7 +639,7 @@ export function buildHallway(kit: Kit, captionFont: string, onJumped: (dx: numbe
     /** How much of the glow a far jump is asking for, from 0 to 1. */
     jumpGlow: () => jumpGlow,
 
-    /** Every wall, oldest first, each with up to twelve finished ideas, oldest first. Stands at the newest wall unless told which. */
+    /** Every wall, oldest first, each with up to twenty finished ideas, oldest first. Stands at the newest wall unless told which. */
     setMemories(list: Memory[][], stand?: number) {
       for (const b of bays.values()) takeDown(b);
       bays.clear();
@@ -718,7 +721,7 @@ export function buildHallway(kit: Kit, captionFont: string, onJumped: (dx: numbe
     letGo() {
       pan = 0;
     },
-    /** Choose a frame on the wall in view, by its place from 0 to 11. Null steps back from it. */
+    /** Choose a frame on the wall in view, by its place from 0 to 19. Null steps back from it. */
     select(slot: number | null) {
       chosen = slot;
     },
