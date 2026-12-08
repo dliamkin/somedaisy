@@ -3,6 +3,7 @@ import {
   classicKey,
   contrast,
   coverChange,
+  coverIn,
   coverOf,
   coverPath,
   FADE_COLOR,
@@ -360,5 +361,25 @@ describe('surpriseLook', () => {
     // 30 degrees every time: right in the middle of the range it has to stay out of.
     const made = surpriseLook(() => 30 / 360);
     expect(hueOf(made.background) > 17 && hueOf(made.background) < 43).toBe(false);
+  });
+});
+
+describe('coverIn', () => {
+  it("puts an uploaded photo in the group's own folder, which a cover chosen before the group was made could not name", () => {
+    const chosen: Cover = { kind: 'photo', background: '#CFE3FF', pattern: false, photo: { source: 'upload', path: '', version: 12, down: 0.2 } };
+    const kept = coverIn(GROUP, chosen);
+    expect(kept).toEqual({ kind: 'photo', background: '#CFE3FF', pattern: false, photo: { source: 'upload', path: coverPath(GROUP), version: 12, down: 0.2 } });
+    // And so it is read back from the group's row, where a photo anywhere else is refused.
+    expect(coverOf({ id: GROUP, cover: 'sky', cover_style: coverChange(kept).cover_style })).toEqual(kept);
+    expect(coverOf({ id: GROUP, cover: 'sky', cover_style: coverChange(chosen).cover_style }).kind).toBe('classic');
+  });
+
+  it('leaves every other cover as it is', () => {
+    const covers: Cover[] = [
+      { kind: 'classic', background: '#CFE3FF', pattern: true },
+      { kind: 'look', background: '#CDEFE0', shape1: '#CFE3FF', shape2: '#FFE08A', pattern: false },
+      { kind: 'photo', background: '#CFE3FF', pattern: true, photo: { source: 'search', url: 'https://images.unsplash.com/photo-1', credit: 'Photo by Ada on Unsplash', creditUrl: 'https://unsplash.com/@ada' } },
+    ];
+    for (const cover of covers) expect(coverIn(GROUP, cover)).toBe(cover);
   });
 });

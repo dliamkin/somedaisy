@@ -14,6 +14,20 @@ export function moreEachWay(offset: number, view: number, content: number): { be
   return { before: offset > AT_END, after: offset + view < content - AT_END };
 }
 
+/**
+ * When a row on the website is slid with a finger, and so has no scrollbar: a phone or a tablet.
+ * A browser is asked this as a media query. Any one of three things says so:
+ *
+ *   - the main way of pointing is a finger;
+ *   - nothing can hover, which a mouse always can;
+ *   - the screen is touched and the page is as narrow as a phone. Some phones with a pen say that
+ *     the pen is their main way of pointing, and that it hovers, so neither of the first two holds.
+ *
+ * A computer keeps its scrollbar, with a touch screen or not, unless its window is that narrow,
+ * and then the row's arrows and the mouse's wheel still move it.
+ */
+export const FINGER_QUERY = '(pointer: coarse), (hover: none), (any-pointer: coarse) and (max-width: 640px)';
+
 /** How much of the part in view an arrow moves the row by: most of it, so the last thing seen is still there after. */
 export const ARROW_STEP = 0.7;
 

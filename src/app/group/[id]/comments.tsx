@@ -10,7 +10,7 @@ import { AddReaction, afterHold, CLUSTER_HANGS, ReactionCluster, ReactionPeople,
 import { PhotoCredit } from '@/components/cover-credit';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet } from '@/components/sheet';
-import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
+import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { DOUBLE_TAP_EMOJI, fetchCommentReactions, isDoubleTap, nextReaction, setCommentReaction, summarize, tapOn, withReaction, type CommentReaction, type Tap } from '@/lib/comment-reactions';
 import { boardSummary, type CheckIn } from '@/lib/board';
 import { doneWords } from '@/lib/checklist';
@@ -52,6 +52,10 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
  * Tapping an idea's card on the group's page opens this. Tapping "Add a comment" on the card opens
  * it with the box at the bottom ready to type in.
  *
+ * "Edit", beside the idea's name, opens the form that changes the idea: its name, note, link,
+ * picture and list. Any member can, as from the "..." on the idea's card. Someone who deletes the
+ * idea on that form is taken on back to the group, since there is no idea left to come back to.
+ *
  * A comment can be reacted to with an emoji: tap the small face that hangs off its bottom left
  * corner or, with a finger, press and hold it. Tapping it twice with a finger leaves a heart. Its
  * reactions are gathered at its bottom right corner, and tapping them shows who reacted.
@@ -89,11 +93,20 @@ export default function IdeaComments() {
   const known = useRef<{ idea: string; ids: string[] } | null>(null);
   // The last tap on a comment, to tell when the next one makes it a double tap.
   const lastTap = useRef<Tap | null>(null);
+  // True from when "Edit" is tapped until this page is back in view.
+  const atEdit = useRef(false);
 
-  const load = useCallback(async () => {
+  // `fromEdit` is for the look taken on coming back from the form that changes the idea.
+  const load = useCallback(async (fromEdit = false) => {
     if (!id || !ideaId) return;
     try {
       const [group, comments, reactions] = await Promise.all([fetchGroup(id), fetchComments(ideaId), fetchCommentReactions(ideaId)]);
+      // Deleted on that form: on back to the group, not to a page that says the idea has gone.
+      if (fromEdit && group && !group.ideas.some((i) => i.id === ideaId)) {
+        if (router.canGoBack()) router.back();
+        else router.replace(`/group/${id}` as never);
+        return;
+      }
       const ids = comments.map((comment) => comment.id);
       const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
       known.current = { idea: ideaId, ids };
@@ -129,7 +142,9 @@ export default function IdeaComments() {
   // Reload when the screen comes into view, and every 20 seconds as a safety net.
   useFocusEffect(
     useCallback(() => {
-      void load();
+      const fromEdit = atEdit.current;
+      atEdit.current = false;
+      void load(fromEdit);
       const timer = setInterval(() => void load(), 20000);
       // And when the person comes back to the app or the browser tab, having missed what was sent meanwhile.
       const back = AppState.addEventListener('change', (state) => {
@@ -208,6 +223,10 @@ export default function IdeaComments() {
   };
 
   const back = () => (router.canGoBack() ? router.back() : router.replace(`/group/${id}` as never));
+  const openEdit = () => {
+    atEdit.current = true;
+    router.push(`/group/${id}/edit?idea=${ideaId}` as never);
+  };
 
   if (thread === undefined) return <Loading />;
   if (!thread.idea || !userId) {
@@ -274,9 +293,13 @@ export default function IdeaComments() {
         ) : null}
         <View style={{ padding: 14, gap: 6 }}>
           {credit ? <PhotoCredit photo={credit} size={11} lines={1} /> : null}
-          <T size={20} weight="black" style={{ lineHeight: 24, letterSpacing: -0.3 }}>
-            {idea.title}
-          </T>
+          {/* The way to change the idea is beside its name, which is the first thing it changes. */}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <T size={20} weight="black" style={{ flex: 1, minWidth: 0, lineHeight: 24, letterSpacing: -0.3, paddingTop: 4 }}>
+              {idea.title}
+            </T>
+            <Chip soft small before={<ActionIcon name="edit" size={16} color={colors.link} />} label="Edit" accessibilityLabel={`Edit ${idea.title}`} onPress={openEdit} />
+          </View>
           <T size={13} color={colors.textMuted}>
             {about}
           </T>

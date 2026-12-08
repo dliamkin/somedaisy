@@ -1,4 +1,4 @@
-import { COVER_SHAPE, COVER_WIDTH, fromPhotoKey, nextVersion, photoKey, uploadedPhoto, versioned } from '../cover-photos';
+import { COVER_SHAPE, COVER_WIDTH, fromPhotoKey, nextVersion, photoKey, photoToSend, uploadedPhoto, versioned } from '../cover-photos';
 import { coverPath, type Cover } from '../covers';
 import { keptSize } from '../picture-crop';
 
@@ -70,5 +70,26 @@ describe('versioned', () => {
   it('adds the version to an address, whether or not it already has a question mark', () => {
     expect(versioned('https://x.example/storage/v1/object/sign/group-covers/a/cover.jpg?token=abc', 9)).toBe('https://x.example/storage/v1/object/sign/group-covers/a/cover.jpg?token=abc&cacheNonce=9');
     expect(versioned('https://x.example/a.jpg', 9)).toBe('https://x.example/a.jpg?cacheNonce=9');
+  });
+});
+
+describe('photoToSend', () => {
+  const upload = (version: number): Cover => ({ kind: 'photo', background: '#CFE3FF', pattern: true, photo: { source: 'upload', path: coverPath(GROUP), version } });
+  const fresh = { picture: 'the photo', version: 12 };
+
+  it('is the photo chosen in the picker, while the cover is still that photo', () => {
+    expect(photoToSend(upload(12), fresh)).toBe('the photo');
+  });
+
+  it('is nothing when no photo was chosen', () => {
+    expect(photoToSend(upload(12), null)).toBeNull();
+  });
+
+  it('is nothing once the cover has moved on: to colours, a found photo, or another photo', () => {
+    expect(photoToSend({ kind: 'classic', background: '#CFE3FF', pattern: true }, fresh)).toBeNull();
+    expect(photoToSend({ kind: 'look', background: '#CDEFE0', shape1: '#CFE3FF', shape2: '#FFE08A', pattern: false }, fresh)).toBeNull();
+    expect(photoToSend({ kind: 'photo', background: '#CFE3FF', pattern: true, photo: { source: 'search', url: 'https://images.unsplash.com/photo-1', credit: 'Photo by Ada on Unsplash', creditUrl: 'https://unsplash.com/@ada' } }, fresh)).toBeNull();
+    // The photo the group already had, which is in storage and has a version of its own.
+    expect(photoToSend(upload(7), fresh)).toBeNull();
   });
 });

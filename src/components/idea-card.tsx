@@ -20,7 +20,7 @@ import { DoneButtons } from './coming-up';
 import { PhotoCredit } from './cover-credit';
 import { CheckIcon } from './daisy';
 import { Emoji } from './emoji';
-import { ListIcon, ListTile } from './list-tile';
+import { ListBadge, ListIcon, ListTile } from './list-tile';
 import { Avatar, Button, Card, Chip, T } from './ui';
 
 // The card's corners.
@@ -32,8 +32,9 @@ const SIDE = 14;
  * One idea on a group's page.
  *
  * An idea with a picture (its own, or the one from the page it links to) gets a picture card: the
- * picture across the top with the name over it. An idea without one, or whose picture will not
- * load, gets a compact card: its list's icon, then the name. Both end the same way: the votes and
+ * picture across the top with the name over it, and its list's badge at the top left, in the
+ * list's own colour. An idea without one, or whose picture will not load, gets a compact card:
+ * its list's icon, then the name. Both end the same way: the votes and
  * "Plan it", then a row that opens the comments and shows the latest one.
  *
  * Tapping anywhere on a card that is not a button of its own opens the idea's page, with its
@@ -230,8 +231,8 @@ export function IdeaCard({
                 {about}
               </T>
             </View>
-            <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, right: 56, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {listName ? <Tag label={listName} background={colors.white} ink={colors.ink} /> : null}
+            <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, right: 56, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              {listName ? <ListBadge name={listName} icon={look.icon} color={look.color} /> : null}
               {done ? <Tag label="Done" background={colors.mint} ink={colors.mintText} tick /> : null}
               {planned ? <Tag label={planned} background={colors.button} ink={colors.onButton} /> : null}
               {agreed ? <Tag label={agreed} background={colors.mint} ink={colors.mintText} /> : null}
@@ -456,7 +457,7 @@ export function IdeaCard({
   );
 }
 
-/** A small label over a picture, or under a name: the list, the date, that everyone is in, or with a `tick` that it is done. */
+/** A small label over a picture, or under a name: the date, that everyone is in, or with a `tick` that it is done. The list has a badge of its own (`ListBadge`). */
 function Tag({ label, background, ink, tick }: { label: string; background: string; ink: string; tick?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: background, maxWidth: '100%' }}>

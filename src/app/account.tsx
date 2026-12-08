@@ -25,7 +25,7 @@ import { googleAvailable, signInWithGoogle } from '@/lib/google';
 import { forgetDevice } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
-import { useTour } from '@/lib/tour';
+import { REDO_TOUR, useTour } from '@/lib/tour';
 
 // "keep" adds an email to the guest on this device. "signin" switches this device to an account that already exists.
 type Mode = 'keep' | 'signin';
@@ -86,7 +86,7 @@ function SignedIn({ email }: { email: string }) {
       <Button label="Notification settings" kind="outline" small onPress={() => router.push('/notifications' as never)} />
       <AppearanceRow />
       {/* The practice round a newcomer is given once, for anyone who would like to go through it again. */}
-      <Button label="How SomeDaisy works" kind="outline" small onPress={showTour} />
+      <Button label={REDO_TOUR} kind="outline" small onPress={showTour} />
       <ErrorNote message={error} />
       {confirming ? (
         <Card style={{ padding: 18 }}>
@@ -258,7 +258,7 @@ function Guest({ guest }: { guest: Profile | null }) {
       ) : null}
       {hasProfile ? <Button label="Change name or colour" kind="ghost" small onPress={() => router.push('/profile' as never)} disabled={busy} /> : null}
       {/* A guest's settings are on this page too, so the way back to the practice round is as well. */}
-      {hasProfile ? <Button label="How SomeDaisy works" kind="ghost" small onPress={showTour} disabled={busy} /> : null}
+      {hasProfile ? <Button label={REDO_TOUR} kind="ghost" small onPress={showTour} disabled={busy} /> : null}
       {hasProfile ? <DeleteAccount guest disabled={busy || googleBusy} /> : null}
       {/* Someone with no name yet can start here, by continuing with Google, without passing the welcome screen. */}
       <LegalLinks agree={!hasProfile} />

@@ -46,7 +46,7 @@ import {
   type Hours,
 } from '@/lib/free-days';
 import { gather, listenToGroup } from '@/lib/live';
-import { dayLabel, formatPlan } from '@/lib/plans';
+import { dayLabel, formatPlan, formatSpan } from '@/lib/plans';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
@@ -410,7 +410,7 @@ export default function FindADay() {
           </T>
           {idea.planned_for ? (
             <T size={14} color={colors.textMuted}>
-              Currently planned for {formatPlan(idea.planned_for, now)}
+              Currently planned for {formatSpan(idea.planned_for, idea.planned_until, now)}
             </T>
           ) : null}
         </Card>

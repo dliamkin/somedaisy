@@ -587,6 +587,9 @@ export function Field({
           setFocused(false);
           typing(box.current, false);
         }}
+        // A box of several lines grows downwards as it is typed in, towards the keyboard, so the
+        // page is asked to bring it back into view each time it does.
+        onContentSizeChange={multiline ? () => (focused ? typing(box.current, true) : undefined) : undefined}
         keyboardType={keyboardFor(kind, Platform.OS)}
         autoCapitalize={kind ? 'none' : undefined}
         autoCorrect={kind ? false : undefined}

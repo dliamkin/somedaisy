@@ -433,8 +433,17 @@ Choosing one: "Change cover" in the group's settings opens the cover picker
 and daisy, and changes with every tap. Under it are the four classic colours, the eight looks with
 "Surprise me" beside them, three colours of the group's own (each picked from a grid of 24,
 `OWN_COLORS`), and a switch for the flower pattern (`src/components/cover-colors.tsx`). Nothing
-changes for anyone else until "Save cover" is tapped, and any member can change it. The form that
-makes a group shows the same preview and choices, without the three colours of its own.
+changes for anyone else until "Save cover" is tapped, and any member can change it.
+
+The form that makes a group (`src/app/new-group.tsx`) has the same preview and the same picker,
+colours and photo both, since the two pages share one (`src/components/cover-picker.tsx`). Only
+the three colours of a group's own are left for the settings, to keep the form short. A group
+does not exist until "Create group" is tapped, so a cover chosen on the form is saved in three
+steps: the group is made with a classic colour, as it always was; a photo of the person's own is
+then sent to the new group's folder (`coverIn` in `src/lib/covers.ts` points the cover at it);
+and the cover is saved onto the group. If the second or third step fails the group is still
+made, in its classic colour, and the invite page that follows says the cover could not be saved
+and where to choose it again.
 
 How it is kept: every group still has the word for its classic colour in `cover`, as before.
 Everything newer is in `cover_style`, which is empty until a group picks something the word
@@ -662,6 +671,19 @@ about it are deliberate:
   bottom ride above it, and the box is scrolled into view when it is not
   (`steadyWebPage` in `src/lib/web-page.ts`). A box that can already be seen is not moved.
 
+  Safari on an iPhone does not take that setting (checked 6 December 2026: no version of it
+  has), and iPhones only have the website. Its keyboard lay over the bottom of the page, so a box
+  pinned there, such as the one for a comment, the buttons pinned there, and a sheet with a box on
+  it were typed in out of sight. So where a keyboard covers part of a page the browser left as
+  tall, the app is made as tall as the part that can be seen, and is kept in that part when the
+  browser moves the page under the keyboard (`roomAboveKeyboard`, and `fit` in
+  `steadyWebPage`). Where the browser made the page shorter itself, this does nothing. It was
+  checked in Chrome with a made-up keyboard, which cannot show what Safari itself does: try the
+  comment box on a real iPhone before trusting it, and after any change to it.
+
+  In the app, a box of several lines that grows as it is typed in is brought back into view each
+  time it grows.
+
 ### Guests
 
 Nobody is signed in just for opening the app or the website. A person becomes a guest when
@@ -730,8 +752,9 @@ someone whose device asks for less motion the garden stands still and nothing fl
 the foot says the done idea is framed in the house. The house stays shut in the round, and a tap
 on its door says what is inside.
 
-**Skip** at the top leaves from any step, as does the Escape key. **How SomeDaisy works** on the
-account screen opens the round again at any time. For someone whose device asks for less motion,
+**Skip** at the top leaves from any step, as does the Escape key. **Redo the tutorial** opens
+the round again at any time. It is on the account screen and at the foot of a group's settings
+(`REDO_TOUR` in `src/lib/tour.ts`), and ends back on the page it was opened from. For someone whose device asks for less motion,
 the ring keeps still.
 
 A **back arrow** at the top left goes to the step before, for someone who wants another look at
@@ -807,6 +830,11 @@ marked as done, has "Delete" as well, beside "Change date". A plan is an idea wi
 app asks which is meant: "Take it off the calendar" removes the date and leaves the idea on its
 list, and "Delete the idea" removes the idea for everyone, as "Remove" on the page that edits an
 idea does (`src/components/remove-plan.tsx`). Neither needs anything new in the database.
+
+A plan under "Coming up" at the top of the group's page has the same "Delete", after "Change
+date", and it asks the same question. It is on the plan's own card when there is one plan, and on
+the sheet a plan opens on when there are several. It steps aside while "Did it early" or "We did
+it!" is asking to be sure.
 
 For something the group did:
 
@@ -927,6 +955,17 @@ goes back to that day, a tap before the first day is taken as a new first day, a
 week" and "2 weeks" set the last day in one tap. The calendar fills in the days between the two.
 A plan of several days cannot be saved until its last day is there. The time it starts is in a
 row under the calendar, which opens the clock in place.
+
+A plan of several days can also start "Anytime" on its first day, which suits a week of
+something that has no hour to begin at. "Anytime" and "At 7 PM" sit side by side under "Starts on
+the first day", and the one with a time opens the clock. Anytime is kept as the very start of
+the first day (12 AM), so the database needs nothing new, and on a plan of several days 12 AM and
+"Anytime" are the same thing (`startsAnytime` in `src/lib/plans.ts`). Its dates are then said
+without a time: "Fri 4 Dec to Thu 10 Dec". Three things follow from keeping it that way. The
+reminder goes out in the two hours before midnight, the evening before, and says 12 AM. "Coming
+up" counts down to midnight and says "Day 1 of 7" from then. And someone in another time zone
+sees the moment the first day began for whoever made the plan, as a time. A plan of one day
+always has a time.
 
 There is one rule about when: a plan's last day, or its only day, is today or later. So a plan
 can be for today at a time that has already gone (the page says it will show as happening now),
@@ -1056,6 +1095,24 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
   the group's name and members under them. The clock and battery are drawn dark over a pale cover
   and light over a dark one. The cover scrolls away with the page. Once it has gone, a small bar
   with the way back, the name and the same buttons stays at the top.
+- **Who is in the group.** The members' circles on the cover, and the count beside them, are one
+  button. It opens a small card under the circles (`src/components/people-card.tsx`) with
+  everyone's circle and name, "you" and "owner" marked, and "+ Add people" after the names, which
+  leads to the invite link.
+  - A tap or a click opens the card and it stays. A tap anywhere else, the phone's back button or
+    the Escape key shuts it, and that tap does nothing else.
+  - On a computer, a mouse resting on the circles for half a second opens it too (`HOVER_MS`).
+    It stays while the mouse is on the circles or the card, and shuts a quarter of a second after
+    the mouse has left both, which is long enough to cross the gap between them. Sliding the
+    page shuts it. A click while it is open makes it stay. A finger never counts as a mouse
+    resting.
+  - The card is never taller than the room under the circles. Past that the names scroll inside
+    it, and "+ Add people" stays in view under them.
+  - The cover cuts off whatever hangs outside it, so the card is not drawn inside the cover. It
+    is drawn over the whole page and placed by measuring where the circles are. `placeCard` in
+    `src/lib/people-card.ts` is the rule for where it goes, and has tests.
+  - It was checked on the website in headless Chrome, with a finger and with a mouse. It was
+    not checked in the Android app.
 - **A panel** in the page's colour that rides up over the bottom of the cover and holds the rest.
 - **The top of the panel** follows the handoff in `design_handoff_group_header_1d/`. It took the
   place of a narrower rank bar with three round buttons beside it (garden, Calendar, "Things we
@@ -1094,20 +1151,25 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
 - **Coming up** (`src/components/coming-up.tsx`), with the Calendar pill at the right of its
   heading. One plan is a card with its buttons on it. More than one go in a row that slides
   sideways, and tapping one opens it on a sheet that slides up (`src/components/sheet.tsx`), which
-  is where "Change date", "Did it early" and "We did it!" are then. With no plans the heading
+  is where "Change date", "Delete", "Did it early" and "We did it!" are then. With no plans the heading
   reads "Nothing coming up" and the Calendar pill stays, since the calendar also shows what the
   group has done. That case is not in the handoff: without it there would be no way to the
   calendar.
 - **The row of lists** (see below).
 - **The ideas** (`src/components/idea-card.tsx`). An idea with a picture gets a picture card: the
   picture across the top, the name in white over its darkened foot, and small labels for its list,
-  its date and "Everyone's in". The picture is always twice as wide as it is tall. An idea with no
+  its date and "Everyone's in". The list's label is the one meant to be seen first: its icon and
+  name on the list's own colour, with a white edge so it stands off any picture, a little bigger
+  than the others (`ListBadge` in `src/components/list-tile.tsx`). It is the same colour and
+  icon as the square on a card without a picture. The picture is always twice as wide as it is tall. An idea with no
   picture, or one that will not load, gets a compact card with its list's icon. Both end the same
   way: the votes with "Plan it" at the right, then a row that shows the newest comment.
   Tapping a card anywhere that is not a button of its own opens the idea's page
   (`src/app/group/[id]/comments.tsx`): its picture, name, note, link and date, then its comments,
   with the box to add one at the bottom. A picture that came with a link opens the link instead.
-  Sharing and editing are behind the "..." button, which opens a sheet.
+  Sharing and editing are behind the "..." button, which opens a sheet. The idea's page has
+  "Edit" beside the idea's name as well, which opens the same form. Saving there comes back to
+  the idea's page, and deleting the idea there goes on back to the group.
 - **The bottom bar**: "Pick for us" and "Add an idea" on the band of flowers.
 
 ### Finding, making and changing lists
@@ -1126,10 +1188,16 @@ a small arrow points that way. At an end of the row that side has neither, so th
 with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`.
 
 How the row is moved depends on what it is moved with. With a finger (the phone app, and the
-website on a device with no mouse) there is no scrollbar and the arrows only point. With a mouse
+website on a phone or a tablet) there is no scrollbar and the arrows only point. With a mouse
 an arrow can be clicked to move the row along, the wheel slides the row, since a wheel only turns
-up and down, and a slim scrollbar under the tabs can be dragged. The website hides that bar with
-a CSS rule only where the device has no fine pointer.
+up and down, and a slim scrollbar under the tabs can be dragged. The scrollbar is for a computer
+only. The website decides with one media query, `FINGER_QUERY` in `src/lib/sideways.ts`, used
+both by the CSS rule that hides the bar and by the row itself: a finger is the main way of
+pointing, or nothing can hover, or the screen can be touched and the page is no wider than 640
+dots. The third is for phones with a pen, which say the pen is a mouse. It also takes the bar
+off a computer whose window is that narrow and whose screen can be touched, where the arrows and
+the wheel still move the row. Checked in headless Chrome only: it stands in for a phone and a
+tablet, and has not been tried on a real phone that shows the bar.
 
 A list's own menu is on its tab, so it takes no room on the page. The tab of the list on show
 has three small dots and opens the menu when tapped again. Holding a finger on any list's tab
@@ -1620,7 +1688,7 @@ private browser window or on another device.
 | --- | --- |
 | `src/app/` | Screens. Each file is a page (Expo Router). |
 | `src/app/index.tsx` | Welcome (what the app is for, and name entry) and Home (your groups) |
-| `src/app/new-group.tsx` | Create a group |
+| `src/app/new-group.tsx` | Create a group: its name, its cover (colours or a photo) and the lists it starts with |
 | `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, choose light or dark mode, and open the practice round again |
 | `src/app/privacy.tsx` | The privacy policy, at `/privacy`. Its words are in `src/lib/privacy.ts` |
 | `src/app/terms.tsx` | The terms of service, at `/terms`. Their words are in `src/lib/terms.ts` |
@@ -1641,7 +1709,7 @@ private browser window or on another device.
 | `src/app/group/[id]/garden.tsx` | The garden: a group's ideas as flowers round a little house |
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
-| `src/app/group/[id]/settings.tsx` | Rename the group, tidy its lists, remove people, replace the invite link, leave |
+| `src/app/group/[id]/settings.tsx` | Rename the group, tidy its lists, remove people, replace the invite link, open the practice round again, leave |
 | `src/app/group/[id]/edit-list.tsx` | Change a list: its name, its kind, its icon and colour, or remove it |
 | `src/components/` | Shared interface pieces (buttons, cards, logo) |
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
@@ -1659,6 +1727,7 @@ private browser window or on another device.
 | `src/lib/board.ts`, `src/app/group/[id]/board.tsx` | The daily board of a plan that lasts several days: a tick or a score from each person for each day, late entries, how it stands, and naming the winner |
 | `src/lib/checklist.ts` | Checklists: which ideas are marked as done, the order that puts them last, and the words on a done idea |
 | `src/lib/search.ts` | Finding an idea in a group by typing part of it |
+| `src/lib/people-card.ts`, `src/components/people-card.tsx` | Who is in a group, on a small card opened from the circles on its cover: where the card goes and how long a mouse rests before it opens, and the card itself |
 | `src/garden/` | The garden's 3D scene, drawn with three.js. Web code, shown through `src/components/garden-view.tsx` |
 | `src/lib/garden.ts` | What each idea looks like as a flower, the words on its sheet, and who a watering nudges |
 | `src/lib/garden-look.ts` | A garden's paint and lawn, what a group has earned for its yard, how far its house has grown, and the season |

@@ -4,6 +4,8 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 import { blendFor, type IconName } from '@/lib/looks';
 import { useTheme } from '@/lib/theme';
 
+import { T } from './ui';
+
 // The icons are drawn here, in the app, as thin rounded lines on a 24 by 24 grid. There are no
 // image files. Each is a handful of line paths; `dot` makes a small circle as a path.
 const dot = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
@@ -208,6 +210,38 @@ export function ListTile({
           <ListIcon name={icon} size={size * (flowers ? 0.48 : 0.56)} color={blend.ink} />
         </View>
       </View>
+    </View>
+  );
+}
+
+/**
+ * A list's name as a badge over an idea's picture: the list's own icon and name on the list's own
+ * colour, the same colour as the square its ideas without a picture have. A white edge keeps it
+ * apart from whatever the picture is, light or dark. It is a little bigger and heavier than the
+ * other badges beside it, since which list an idea is on is the first thing they say.
+ */
+export function ListBadge({ name, icon, color }: { name: string; icon: IconName; color: string }) {
+  const { colors } = useTheme();
+  const blend = blendFor(color);
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        height: 30,
+        paddingLeft: 8,
+        paddingRight: 11,
+        borderRadius: 15,
+        borderWidth: 2,
+        borderColor: colors.white,
+        backgroundColor: blend.from,
+        maxWidth: '100%',
+      }}>
+      <ListIcon name={icon} size={16} color={blend.ink} />
+      <T size={14} weight="black" color={blend.ink} lines={1} style={{ flexShrink: 1 }}>
+        {name}
+      </T>
     </View>
   );
 }

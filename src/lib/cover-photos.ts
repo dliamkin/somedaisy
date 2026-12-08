@@ -63,6 +63,15 @@ export function uploadedPhoto(cover: Cover): { path: string; version: number } |
 }
 
 /**
+ * The photo to send before a cover is saved: the one chosen in the picker, while the cover is
+ * still that photo. Null once the person has moved on to colours, a found photo or another photo,
+ * since a photo nothing shows is never sent.
+ */
+export function photoToSend<P>(cover: Cover, fresh: { picture: P; version: number } | null): P | null {
+  return fresh && uploadedPhoto(cover)?.version === fresh.version ? fresh.picture : null;
+}
+
+/**
  * What a photo is kept under on the device. It changes when the photo does, and not when its
  * address does, so a photo is fetched once however many times a new address is asked for.
  */

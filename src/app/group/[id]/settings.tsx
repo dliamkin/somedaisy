@@ -24,10 +24,12 @@ import { useSession } from '@/lib/session';
 import { useCoverPhotos } from '@/lib/cover-addresses';
 import { uploadedPhoto } from '@/lib/cover-photos';
 import { coverOf, NAME_MAX } from '@/lib/covers';
+import { nameInList } from '@/lib/people-card';
 import { removeCover } from '@/lib/picture-files';
 import { levelFor, TITLES } from '@/lib/points';
 import { canReport } from '@/lib/reports';
 import { useTheme } from '@/lib/theme';
+import { REDO_TOUR, useTour } from '@/lib/tour';
 
 // The one thing waiting for a "yes, really" at a time.
 type Confirm = { kind: 'leave' } | { kind: 'link' } | { kind: 'member'; member: Member } | null;
@@ -37,6 +39,7 @@ export default function GroupSettings() {
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useSession();
+  const { open: showTour } = useTour();
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -241,13 +244,11 @@ export default function GroupSettings() {
         <T size={16} weight="extra">
           In this group
         </T>
-        {group.members.map((m) => {
-          const tags = [m.user_id === userId ? 'you' : null, m.user_id === group.owner ? 'owner' : null].filter(Boolean).join(', ');
-          return (
+        {group.members.map((m) => (
             <View key={m.user_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               <Avatar name={m.name} color={m.color} photo={m.photo} size={40} />
               <T weight="extra" lines={1} style={{ flex: 1 }}>
-                {tags ? `${m.name} (${tags})` : m.name}
+                {nameInList(m, userId, group.owner)}
               </T>
               {/* Anyone can report anyone else in the group. Only the owner can remove them. */}
               {canReport(m.user_id, userId) ? <IconAction icon="flag" label={`Report ${m.name}`} tip="end" onPress={() => setReporting(m)} /> : null}
@@ -255,8 +256,7 @@ export default function GroupSettings() {
                 <Button label="Remove" kind="ghost" small onPress={() => setConfirm({ kind: 'member', member: m })} disabled={busy} style={{ paddingHorizontal: 8 }} />
               ) : null}
             </View>
-          );
-        })}
+        ))}
         {confirm?.kind === 'member' ? (
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 }}>
             <T size={16} weight="extra">
@@ -310,6 +310,9 @@ export default function GroupSettings() {
           )}
         </Card>
       ) : null}
+
+      {/* The practice round a newcomer is given once, for anyone who skipped it or has forgotten a step. It is on the account screen too. */}
+      <Button label={REDO_TOUR} kind="outline" small onPress={showTour} disabled={busy} />
 
       {confirm?.kind === 'leave' ? (
         <Card style={{ padding: 18, gap: 10 }}>
