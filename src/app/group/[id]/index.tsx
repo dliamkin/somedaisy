@@ -4,12 +4,13 @@ import { AppState, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
 import { AvatarStack } from '@/components/avatar-stack';
-import { ComingUp, ComingUpCard, ComingUpRow, PlanSheet } from '@/components/coming-up';
+import { ComingUp, ComingUpRow } from '@/components/coming-up';
 import { DidItCard } from '@/components/did-it-card';
 import { CoverPage, SeamPill } from '@/components/cover-page';
 import { Daisy } from '@/components/daisy';
 import { Dialog } from '@/components/dialog';
 import { IdeaCard } from '@/components/idea-card';
+import { IDEAS_REACH, IdeasHeading } from '@/components/ideas-heading';
 import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/together';
 import { SlideIn } from '@/components/celebrate';
 import { ListStrip } from '@/components/list-strip';
@@ -18,7 +19,7 @@ import { PeopleButton, PeopleCard, usePeopleCard } from '@/components/people-car
 import { RemovePlanDialog } from '@/components/remove-plan';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
-import { Button, Card, ErrorNote, Loading, Screen, SearchBox, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
+import { Button, Card, ErrorNote, Loading, Screen, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
 import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
 import { boardSummary } from '@/lib/board';
 import { doneLast, progressLine, withCheck } from '@/lib/checklist';
@@ -50,13 +51,13 @@ export default function GroupScreen() {
   const [undoing, setUndoing] = useState(false);
   const [slideFrom, setSlideFrom] = useState<1 | -1>(1);
   const [celebrate, setCelebrate] = useState<Idea | null>(null);
-  // Which "mark as done" is asking to be sure: a plan's id for its card at the top, or "card:" and
-  // the id for the idea's own card, so only the one that was tapped changes.
+  // Which "mark as done" is asking to be sure: a plan's id for its card under "Coming up", or
+  // "card:" and the id for the same idea's card among what a search found, so only the one that
+  // was tapped changes.
   const [confirmDone, setConfirmDone] = useState<string | null>(null);
-  // The plan opened from the row of plans, and the idea whose "..." was tapped: each shows on a sheet.
-  const [planOpen, setPlanOpen] = useState<string | null>(null);
-  // The plan at the top of the page whose "Delete" was tapped, while the app asks which is meant: its date, or the idea itself.
+  // The plan whose "Delete" was tapped, in its menu, while the app asks which is meant: its date, or the idea itself.
   const [removingPlan, setRemovingPlan] = useState<string | null>(null);
+  // The idea whose "..." was tapped: its menu shows on a sheet.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // The idea being reported to the people who run SomeDaisy, from its menu.
   const [reportFor, setReportFor] = useState<string | null>(null);
@@ -381,11 +382,16 @@ export default function GroupScreen() {
   // What is marked as done on a checklist goes under everything still to do. A checklist on its own
   // also turns round, so whatever has waited longest is at its top. "Newest" stays newest first.
   const ticks = Boolean(activeList && isChecklist(activeList));
-  const inList = doneLast(activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst, ticks);
+  const onList = doneLast(activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst, ticks);
+  // An idea with a date is shown once, under "Coming up" at the top, whichever list is picked. It is
+  // not also among the ideas under it. Its list's tab still counts it.
+  const undated = onList.filter((i) => !i.planned_for);
+  const dated = onList.length - undated.length;
   // Search looks where the person is looking: in the list that is picked, or in every list on
   // "Newest". In a list, it also counts what the other lists hold, so nothing seems to be missing.
+  // It finds an idea with a date as well, since by then "Coming up" may be off the top of the screen.
   const searching = findWords(find).length > 0;
-  const ideas = searching ? findIdeas(find, inList, group.lists) : inList;
+  const ideas = searching ? findIdeas(find, onList, group.lists) : undated;
   const elsewhere = searching && activeList ? findIdeas(find, newestFirst, group.lists).length - ideas.length : 0;
   // A long list shows its first few. "Show more" brings the next few.
   const shown = ideas.slice(0, most);
@@ -399,17 +405,56 @@ export default function GroupScreen() {
   const counts: Record<string, number> = {};
   for (const idea of group.ideas) counts[idea.list_id] = (counts[idea.list_id] ?? 0) + 1;
   const go = (page: string) => router.push(`/group/${group.id}/${page}` as never);
-  // The plan opened from the row, and the idea whose "..." was tapped. Each goes when its idea does.
-  const planShown = plans.find((plan) => plan.id === planOpen) ?? null;
+  // The plan being deleted, and the idea whose "..." was tapped. Each goes when its idea does.
   const planGoing = plans.find((plan) => plan.id === removingPlan) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
   const reportIdea = group.ideas.find((idea) => idea.id === reportFor) ?? null;
   // The same for a list: its menu, and the question before it is removed, go when the list does.
   const menuList = group.lists.find((l) => l.id === listMenu) ?? null;
   const removingList = group.lists.find((l) => l.id === removing) ?? null;
-  const closePlan = () => {
-    setPlanOpen(null);
-    setConfirmDone(null);
+
+  // What an idea's card is given, wherever it is drawn: among the ideas, or for an idea with a date as
+  // a plan under "Coming up" (`comingUp`), where the same card has the date and the buttons a plan
+  // needs. What the card saves (a vote, a tick, "done") is given beside this, where the card is drawn.
+  const cardProps = (idea: Idea, comingUp: boolean) => {
+    const place = group.lists.findIndex((l) => l.id === idea.list_id);
+    const ideaList = place === -1 ? null : group.lists[place];
+    const latest = group.latestComments[idea.id] ?? [];
+    const board = boardSummary(idea, group.checkIns, memberIds, userId, now);
+    const winner = idea.winner ? (idea.winner === userId ? 'you' : (group.members.find((m) => m.user_id === idea.winner)?.name ?? null)) : null;
+    const asking = comingUp ? idea.id : `card:${idea.id}`;
+    return {
+      idea,
+      comingUp,
+      listName: ideaList?.name ?? null,
+      look: lookFor(ideaList, Math.max(0, place)),
+      members: group.members,
+      reactions: group.reactions.filter((r) => r.idea_id === idea.id),
+      userId,
+      now,
+      // Something to go and do is answered with "I'm in" and can be planned. Something that is only
+      // kept on a list, such as a name for a band, gets a thumbs up or down.
+      toDo: isToDo(ideaList, idea.planned_for),
+      canDate: canDate(idea),
+      checkable: isChecklist(ideaList),
+      allIn: everyoneIn(idea.id, group.members, group.reactions),
+      comments: group.commentCounts[idea.id] ?? 0,
+      latest: latest[latest.length - 1] ?? null,
+      pickerOpen: pickerFor === idea.id,
+      confirming: confirmDone === asking,
+      ask: askSummary(group.asks, group.freeDays, idea.id, group.members, userId),
+      onWhen: () => openWhen(idea),
+      board: board ? { ...board, winner } : null,
+      onBoard: () => openBoard(idea, Boolean(board?.todo)),
+      onPickEmoji: () => setPickerFor(pickerFor === idea.id ? null : idea.id),
+      onPlan: () => openPlan(idea),
+      onComments: () => openComments(idea),
+      onAddComment: () => writeComment(idea),
+      onMore: () => setMenuFor(idea.id),
+      onOpenLink: () => idea.link && openLink(idea.link),
+      onAskDone: () => setConfirmDone(asking),
+      onNotYet: () => setConfirmDone(null),
+    };
   };
 
   return (
@@ -467,34 +512,18 @@ export default function GroupScreen() {
         <RankStrip points={group.points} onPress={() => go('done')} />
         <ErrorNote message={error} />
 
-        {/* Every plan that is coming up, under a heading with the way to the calendar. One plan is a card
-            with its buttons on it, and tapping the rest of it opens the idea's own page. More than one go
-            in a row that slides sideways: tapping one brings up its buttons, and from there its page.
-            With none, only the heading is here. */}
+        {/* Every plan that is coming up, under a heading with the way to the calendar. A plan is its idea's
+            own card, marked as a plan, and it is here and not among the ideas further down. More than one
+            go in a row that slides sideways, soonest first. With none, only the heading is here. */}
         <ComingUp count={plans.length} onCalendar={() => go('calendar')}>
           {plans.length === 0 ? null : plans.length === 1 ? (
-            <ComingUpCard
-              title={plans[0].title}
-              plannedFor={plans[0].planned_for}
-              plannedUntil={plans[0].planned_until}
-              now={now}
-              confirming={confirmDone === plans[0].id}
-              onAskDone={() => setConfirmDone(plans[0].id)}
-              onDone={() => void finish(plans[0])}
-              onNotYet={() => setConfirmDone(null)}
-              onChangeDate={() => openPlan(plans[0])}
-              onDelete={() => setRemovingPlan(plans[0].id)}
-              onOpen={() => openComments(plans[0])}
-            />
+            <IdeaCard {...cardProps(plans[0], true)} onCheck={(done) => void tick(plans[0], done)} onReact={(emoji) => void react(plans[0], emoji)} onDone={() => void finish(plans[0])} />
           ) : (
-            <ComingUpRow
-              plans={plans}
-              now={now}
-              onOpen={(plan) => {
-                setConfirmDone(null);
-                setPlanOpen(plan.id);
-              }}
-            />
+            <ComingUpRow>
+              {plans.map((plan) => (
+                <IdeaCard key={plan.id} {...cardProps(plan, true)} onCheck={(done) => void tick(plan, done)} onReact={(emoji) => void react(plan, emoji)} onDone={() => void finish(plan)} />
+              ))}
+            </ComingUpRow>
           )}
         </ComingUp>
 
@@ -511,16 +540,24 @@ export default function GroupScreen() {
           />
         ) : null}
 
-        <ListStrip
-          lists={group.lists}
-          counts={counts}
-          total={group.ideas.length}
-          activeId={activeList?.id ?? null}
-          onPick={pickList}
-          onAll={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
-          onNew={openNewList}
-          onMenu={setListMenu}
-        />
+        {/* The ideas start the way the plans do: a heading at the left, its shortcuts at the right. Here
+            those are search, once there are enough ideas to lose one among them, and the page of every
+            list. Under it, the tabs that pick a list. The numbers place the heading's words 24 under
+            what is above them, the tabs 14 under the words and the first idea 16 under the tabs, given
+            the page's own 18 between things and how far the heading's tap targets reach past its words. */}
+        {group.lists.length > 0 ? (
+          <View style={{ marginTop: 24 - IDEAS_REACH - 18, gap: 14 - IDEAS_REACH, marginBottom: 16 - 18 }}>
+            <IdeasHeading
+              find={find}
+              onFind={group.ideas.length >= SEARCH_FROM || find ? search : undefined}
+              searchLabel={activeList ? `Search ${activeList.name}` : 'Search ideas'}
+              maxLength={FIND_MAX}
+              listsLabel={group.lists.length === 1 ? 'All lists, and new list' : `All ${group.lists.length} lists, and new list`}
+              onLists={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
+            />
+            <ListStrip lists={group.lists} counts={counts} total={group.ideas.length} activeId={activeList?.id ?? null} onPick={pickList} onNew={openNewList} onMenu={setListMenu} />
+          </View>
+        ) : null}
 
         {group.lists.length === 0 ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', padding: 18 }}>
@@ -534,17 +571,6 @@ export default function GroupScreen() {
             </View>
             <Button label="Add a list" small onPress={openNewList} />
           </Card>
-        ) : null}
-
-        {/* Once there are enough ideas to lose one among them. It stays while there is something typed in it. */}
-        {group.ideas.length >= SEARCH_FROM || find ? (
-          <SearchBox
-            label={activeList ? `Search ${activeList.name}` : 'Search ideas'}
-            placeholder={activeList ? `Search ${activeList.name}` : 'Search ideas'}
-            value={find}
-            onChangeText={search}
-            maxLength={FIND_MAX}
-          />
         ) : null}
 
         {/* The ideas slide in afresh each time a different list is picked, from the side that list's tab is on. */}
@@ -572,7 +598,19 @@ export default function GroupScreen() {
             </View>
           ) : null}
 
-          {!searching && group.lists.length > 0 && ideas.length === 0 ? (
+          {/* Every idea here has a date, so they are all at the top of the page and none is under this. */}
+          {!searching && ideas.length === 0 && dated > 0 ? (
+            <View style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
+              <T size={20} weight="black" center>
+                {activeList ? `Everything in ${activeList.name} has a date` : 'Every idea has a date'}
+              </T>
+              <T weight="medium" color={colors.textMuted} center>
+                {dated === 1 ? 'It is under "Coming up", at the top of the page.' : 'They are under "Coming up", at the top of the page.'}
+              </T>
+            </View>
+          ) : null}
+
+          {!searching && group.lists.length > 0 && ideas.length === 0 && dated === 0 ? (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 32 }}>
               <Daisy size={64} petal={colors.today} />
               <T size={22} weight="black" center>
@@ -584,50 +622,9 @@ export default function GroupScreen() {
             </View>
           ) : null}
 
-          {shown.map((idea) => {
-            const place = group.lists.findIndex((l) => l.id === idea.list_id);
-            const ideaList = place === -1 ? null : group.lists[place];
-            const latest = group.latestComments[idea.id] ?? [];
-            const board = boardSummary(idea, group.checkIns, memberIds, userId, now);
-            const winner = idea.winner ? (idea.winner === userId ? 'you' : (group.members.find((m) => m.user_id === idea.winner)?.name ?? null)) : null;
-            return (
-              <IdeaCard
-                key={idea.id}
-                idea={idea}
-                listName={ideaList?.name ?? null}
-                look={lookFor(ideaList, Math.max(0, place))}
-                members={group.members}
-                reactions={group.reactions.filter((r) => r.idea_id === idea.id)}
-                userId={userId}
-                now={now}
-                // Something to go and do is answered with "I'm in" and can be planned. Something that is only
-                // kept on a list, such as a name for a band, gets a thumbs up or down.
-                toDo={isToDo(ideaList, idea.planned_for)}
-                canDate={canDate(idea)}
-                checkable={isChecklist(ideaList)}
-                onCheck={(done) => void tick(idea, done)}
-                allIn={everyoneIn(idea.id, group.members, group.reactions)}
-                comments={group.commentCounts[idea.id] ?? 0}
-                latest={latest[latest.length - 1] ?? null}
-                pickerOpen={pickerFor === idea.id}
-                confirming={confirmDone === `card:${idea.id}`}
-                ask={askSummary(group.asks, group.freeDays, idea.id, group.members, userId)}
-                onWhen={() => openWhen(idea)}
-                board={board ? { ...board, winner } : null}
-                onBoard={() => openBoard(idea, Boolean(board?.todo))}
-                onReact={(emoji) => void react(idea, emoji)}
-                onPickEmoji={() => setPickerFor(pickerFor === idea.id ? null : idea.id)}
-                onPlan={() => openPlan(idea)}
-                onComments={() => openComments(idea)}
-                onAddComment={() => writeComment(idea)}
-                onMore={() => setMenuFor(idea.id)}
-                onOpenLink={() => idea.link && openLink(idea.link)}
-                onAskDone={() => setConfirmDone(`card:${idea.id}`)}
-                onDone={() => void finish(idea)}
-                onNotYet={() => setConfirmDone(null)}
-              />
-            );
-          })}
+          {shown.map((idea) => (
+            <IdeaCard key={idea.id} {...cardProps(idea, false)} onCheck={(done) => void tick(idea, done)} onReact={(emoji) => void react(idea, emoji)} onDone={() => void finish(idea)} />
+          ))}
           <ShowMore shown={shown.length} total={ideas.length} onMore={() => setMost(most + SHOW_AT_ONCE)} />
           {/* What the search also found on other lists, which "Newest" shows together. */}
           {elsewhere > 0 ? (
@@ -644,34 +641,7 @@ export default function GroupScreen() {
       {/* Who is in the group, on a small card under the circles on the cover, and the way to add more. */}
       <PeopleCard people={people} members={group.members} me={userId} owner={group.owner} onAdd={() => go('invite')} />
 
-      {/* A plan opened from the row of plans, with the buttons that change its date or finish it. */}
-      {planShown && !didIt ? (
-        <PlanSheet
-          plan={planShown}
-          now={now}
-          onClose={closePlan}
-          confirming={confirmDone === planShown.id}
-          onAskDone={() => setConfirmDone(planShown.id)}
-          // The sheet is put away once the plan is done, so undoing "done" does not bring it back up.
-          onDone={() => void finish(planShown).then(() => setPlanOpen(null))}
-          onNotYet={() => setConfirmDone(null)}
-          onChangeDate={() => {
-            closePlan();
-            openPlan(planShown);
-          }}
-          // The sheet makes way for the question, which is asked over the page.
-          onDelete={() => {
-            closePlan();
-            setRemovingPlan(planShown.id);
-          }}
-          onOpen={() => {
-            closePlan();
-            openComments(planShown);
-          }}
-        />
-      ) : null}
-
-      {/* "Delete" on a plan at the top of the page: take it off the calendar, or delete the idea itself. */}
+      {/* "Delete" in a plan's menu: take it off the calendar, or delete the idea itself. */}
       {planGoing ? (
         <RemovePlanDialog
           groupId={group.id}
@@ -718,6 +688,17 @@ export default function GroupScreen() {
                 openEdit(menuIdea);
               }}
             />
+            {/* An idea with a date: take it off the calendar, or delete the idea itself. The question says which. */}
+            {menuIdea.planned_for ? (
+              <SheetRow
+                icon={<ActionIcon name="trash" color={colors.danger} />}
+                label="Delete"
+                onPress={() => {
+                  setMenuFor(null);
+                  setRemovingPlan(menuIdea.id);
+                }}
+              />
+            ) : null}
             {/* Not on an idea of your own, which you can change or remove yourself. */}
             {canReport(menuIdea.added_by, userId) ? (
               <SheetRow

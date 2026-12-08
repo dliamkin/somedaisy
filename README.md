@@ -831,10 +831,8 @@ app asks which is meant: "Take it off the calendar" removes the date and leaves 
 list, and "Delete the idea" removes the idea for everyone, as "Remove" on the page that edits an
 idea does (`src/components/remove-plan.tsx`). Neither needs anything new in the database.
 
-A plan under "Coming up" at the top of the group's page has the same "Delete", after "Change
-date", and it asks the same question. It is on the plan's own card when there is one plan, and on
-the sheet a plan opens on when there are several. It steps aside while "Did it early" or "We did
-it!" is asking to be sure.
+A plan under "Coming up" at the top of the group's page has the same "Delete", and it asks the
+same question. It is in the menu behind the "..." button on the plan's card, under "Edit".
 
 For something the group did:
 
@@ -1148,13 +1146,29 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
       on another. The garden says when it has been drawn (`onReady` in
       `src/components/garden-view.tsx`).
     - Its taps are still counted, for a surprise that may come later; nothing reads the count.
-- **Coming up** (`src/components/coming-up.tsx`), with the Calendar pill at the right of its
-  heading. One plan is a card with its buttons on it. More than one go in a row that slides
-  sideways, and tapping one opens it on a sheet that slides up (`src/components/sheet.tsx`), which
-  is where "Change date", "Delete", "Did it early" and "We did it!" are then. With no plans the heading
-  reads "Nothing coming up" and the Calendar pill stays, since the calendar also shows what the
-  group has done. That case is not in the handoff: without it there would be no way to the
-  calendar.
+- **Coming up** (`src/components/coming-up.tsx`), with a "Calendar" link at the right of its
+  heading. An idea with a date is shown once, here, and not among the ideas further down. It is
+  the idea's own card (`IdeaCard` with `comingUp`), marked as a plan in three ways: an outline in
+  the button colour round the whole card, the faint flowers behind everything below the picture,
+  and the date. The day is in a box at the foot of the picture with the name beside it, "Did it
+  early" (or "We did it!") is where "Plan it" was, and a line under the votes says when the plan
+  is and how long there is to go, with "Change date" at its right. Where that line runs out of
+  room, how long there is to go is left out. A plan without a picture has its list's colour and
+  icon where the picture would be, the same shape (`ListBanner` in
+  `src/components/list-tile.tsx`), so every plan's card is built the same way. More than one plan
+  go in a row that slides sideways, soonest first, each a whole card a little narrower than the
+  page so the next one shows at the edge. The cards in the row are all as tall as the tallest: the
+  room left over goes above the votes, so the votes, the date and the comments line up along the
+  foot of every card. With no plans the heading reads "Nothing coming up" and the Calendar link
+  stays, since the calendar also shows what the group has done.
+
+  A plan still counts on its list's tab, and "Coming up" shows every plan whichever tab is
+  picked. A list whose ideas all have dates says so under its tab. Search finds a plan as well,
+  on a card among what it found, since by then "Coming up" may be off the top of the screen.
+- **The "Ideas" heading** (`src/components/ideas-heading.tsx`): "Ideas" at the left, and at the
+  right two small round buttons, search and the page of every list. The search button turns the
+  whole row into the search box, with the keyboard up and "Cancel" at its right. "Cancel" empties
+  the box and brings the heading back, and so does leaving the box with nothing typed in it.
 - **The row of lists** (see below).
 - **The ideas** (`src/components/idea-card.tsx`). An idea with a picture gets a picture card: the
   picture across the top, the name in white over its darkened foot, and small labels for its list,
@@ -1176,8 +1190,8 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
 
 The group's page shows its lists as one row of tabs that slides sideways
 (`src/components/list-strip.tsx`), so the row stays one line tall however many lists there are.
-Each tab says how many ideas its list holds. A round button at the start of the row stays put
-while the tabs slide, and opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
+Each tab says how many ideas its list holds, and the row starts at the page's left edge. A round
+button on the "Ideas" heading over the row opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
 the other in order of name, each with its icon and how many ideas it holds, and from eight lists
 up a box to type part of a name in. Tapping a list there shuts the page and shows that list, and
 the row of tabs moves to bring its tab into view.
@@ -1187,17 +1201,14 @@ are more tabs out of view, at the left, the right or both, the tabs fade into th
 a small arrow points that way. At an end of the row that side has neither, so the row starts
 with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`.
 
-How the row is moved depends on what it is moved with. With a finger (the phone app, and the
-website on a phone or a tablet) there is no scrollbar and the arrows only point. With a mouse
-an arrow can be clicked to move the row along, the wheel slides the row, since a wheel only turns
-up and down, and a slim scrollbar under the tabs can be dragged. The scrollbar is for a computer
-only. The website decides with one media query, `FINGER_QUERY` in `src/lib/sideways.ts`, used
-both by the CSS rule that hides the bar and by the row itself: a finger is the main way of
-pointing, or nothing can hover, or the screen can be touched and the page is no wider than 640
-dots. The third is for phones with a pen, which say the pen is a mouse. It also takes the bar
-off a computer whose window is that narrow and whose screen can be touched, where the arrows and
-the wheel still move the row. Checked in headless Chrome only: it stands in for a phone and a
-tablet, and has not been tried on a real phone that shows the bar.
+How the row is moved depends on what it is moved with. There is no scrollbar under it for
+either. With a finger (the phone app, and the website on a phone or a tablet) the arrows only
+point. With a mouse an arrow can be clicked to move the row along, and the wheel slides the row,
+since a wheel only turns up and down. The website decides which with one media query,
+`FINGER_QUERY` in `src/lib/sideways.ts`: a finger is the main way of pointing, or nothing can
+hover, or the screen can be touched and the page is no wider than 640 dots. The third is for
+phones with a pen, which say the pen is a mouse. The row of plans under "Coming up" goes by the
+same query, and does keep a scrollbar for a mouse, which has no arrows there.
 
 A list's own menu is on its tab, so it takes no room on the page. The tab of the list on show
 has three small dots and opens the menu when tapped again. Holding a finger on any list's tab
@@ -1339,7 +1350,8 @@ Three things keep a group with hundreds of ideas working.
   same way, in an order no two rows share.
 - **"Show more".** The group's page and "Things we did" draw 25 cards, then a "Show more" button
   that adds 25. Everything is already loaded, so the button asks the database for nothing.
-- **Search.** Once a group has six ideas its page has a search box. It looks through names,
+- **Search.** Once a group has six ideas the "Ideas" heading on its page has a search button,
+  which opens the search box in the heading's place. It looks through names,
   notes, links, tags and list names as each letter is typed (`src/lib/search.ts`), in the list
   that is picked, or in every list on "Newest". It asks the database for nothing either. Ideas
   that are done are not searched.

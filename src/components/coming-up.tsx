@@ -1,30 +1,61 @@
-import type { ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Children, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { finishable, planPill, shortSpan, WEEKDAYS } from '@/lib/plans';
+import { WEEKDAYS } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
-import { DeleteDoneLink } from './delete-done';
+import { ForwardIcon } from './daisy';
+import { useFinger } from './list-strip';
 import { ListIcon } from './list-tile';
 import { MorphChip } from './morph-chip';
-import { Sheet } from './sheet';
-import { FlowerCard, GUTTER, T } from './ui';
+import { GUTTER, T } from './ui';
 
 /**
- * The buttons that finish a plan. Before the start time the way to finish is a quiet "Did it
- * early", so nobody taps it by accident before the plan happens. From the start time on it is a
- * filled "We did it!". Both lead to the same confirmation, which the buttons turn into in place,
- * so the one to tap next is under the same finger. The note goes underneath.
+ * The button that finishes a plan. Before the start time it is a quiet "Did it early", so nobody
+ * taps it by accident before the plan happens. From the start time on it is a filled "We did it!".
+ * Both lead to the same confirmation, which the button turns into in place, so the one to tap
+ * next is under the same finger.
+ */
+export function FinishChip({
+  started,
+  confirming,
+  onAskDone,
+  onDone,
+}: {
+  /** Whether the plan's start time has come. */
+  started: boolean;
+  /** True once "We did it!" or "Did it early" has been tapped, while the app asks to be sure. */
+  confirming: boolean;
+  onAskDone: () => void;
+  onDone: () => void;
+}) {
+  return (
+    <MorphChip
+      tone={started ? 'primary' : 'outline'}
+      label={confirming ? 'Yes, mark as done' : started ? 'We did it!' : 'Did it early'}
+      selected={confirming}
+      onPress={confirming ? onDone : onAskDone}
+    />
+  );
+}
+
+/** What marking a plan as done does, said under the buttons while the app asks to be sure. */
+export function DoneNote() {
+  const { colors } = useTheme();
+  return (
+    <T size={13} color={colors.textMuted}>
+      It moves from the list to &quot;Things we did&quot; for everyone.
+    </T>
+  );
+}
+
+/**
+ * The buttons that finish a plan, on an idea's card in a list (see `FinishChip`). The way out of
+ * the confirmation is "Not yet", at the left. The note goes underneath.
  *
- * With `onChangeDate` the way out of the confirmation doubles as "Change date" the rest of the
- * time. Without it there is one button, at the right, until the confirmation is asked for.
- *
- * With `onDelete` a quiet "Delete" follows "Change date", for a plan on its own card at the top
- * of the group's page. It only asks (see `RemovePlanDialog`), and steps aside for the confirmation.
- *
- * `lead` is something to sit at the left of that one button, on the same row: an idea's card
- * puts the plan's date there. The confirmation takes its place while it is being asked. Where the
- * two will not fit side by side, on a narrow phone, the button goes under it, still at the right.
+ * `lead` is something to sit at the left of the button until then, on the same row: the card
+ * puts the plan's date there. Where the two will not fit side by side, on a narrow phone, the
+ * button goes under it, still at the right.
  */
 export function DoneButtons({
   started,
@@ -32,9 +63,6 @@ export function DoneButtons({
   onAskDone,
   onDone,
   onNotYet,
-  onChangeDate,
-  onDelete,
-  title,
   lead,
 }: {
   /** Whether the plan's start time has come. */
@@ -44,178 +72,77 @@ export function DoneButtons({
   onAskDone: () => void;
   onDone: () => void;
   onNotYet: () => void;
-  onChangeDate?: () => void;
-  onDelete?: () => void;
-  /** What the plan is called, for "Delete" to say to a screen reader. */
-  title?: string;
   lead?: ReactNode;
 }) {
-  const { colors } = useTheme();
   return (
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-        {onChangeDate ? (
-          <MorphChip tone="quiet" label={confirming ? 'Not yet' : 'Change date'} onPress={confirming ? onNotYet : onChangeDate} />
-        ) : confirming ? (
-          <MorphChip tone="quiet" label="Not yet" onPress={onNotYet} />
-        ) : (
-          (lead ?? null)
-        )}
-        {onDelete && !confirming ? <DeleteDoneLink title={title ?? 'this plan'} onPress={onDelete} /> : null}
+        {confirming ? <MorphChip tone="quiet" label="Not yet" onPress={onNotYet} /> : (lead ?? null)}
         {/* Pushed to the right by the room left over, whether it is beside what is at the left or under it. */}
         <View style={{ marginLeft: 'auto' }}>
-          <MorphChip
-            tone={started ? 'primary' : 'outline'}
-            label={confirming ? 'Yes, mark as done' : started ? 'We did it!' : 'Did it early'}
-            selected={confirming}
-            onPress={confirming ? onDone : onAskDone}
-          />
+          <FinishChip started={started} confirming={confirming} onAskDone={onAskDone} onDone={onDone} />
         </View>
       </View>
-      {confirming ? (
-        <T size={13} color={colors.textMuted}>
-          It moves from the list to &quot;Things we did&quot; for everyone.
-        </T>
-      ) : null}
+      {confirming ? <DoneNote /> : null}
     </>
   );
 }
 
-type Plan = { id: string; title: string; planned_for: string; planned_until?: string | null };
-
 /**
- * What a plan is and when: the day in a box, its name and time, and how long there is to go.
- * Before the start time the pill counts down. From the start time on it reads "Now", or for a
- * plan that lasts several days, which day of them it is ("Day 3 of 7"). `small` is for a card in
- * the row of plans, where the name keeps to one line.
+ * The day a plan is for, in a box: the day of the week over the date. It sits over a picture, so
+ * it has a shadow to lift it off whatever the picture is.
  */
-function PlanSummary({ title, plannedFor, plannedUntil, now, small }: { title: string; plannedFor: string; plannedUntil?: string | null; now: Date; small?: boolean }) {
+export function DateTile({ when }: { when: Date }) {
   const { colors } = useTheme();
-  const when = new Date(plannedFor);
-  const pill = planPill(plannedFor, plannedUntil, now);
-  const started = pill.live;
-  const box = small ? 48 : 56;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 10 : 12 }}>
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ width: box, height: box, borderRadius: small ? 16 : 18, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' }}>
-        <T size={small ? 11 : 12} weight="extra" color={colors.accentText} style={{ lineHeight: small ? 13 : 14 }}>
-          {WEEKDAYS[when.getDay()].toUpperCase()}
-        </T>
-        <T size={small ? 19 : 22} weight="black" style={{ lineHeight: small ? 22 : 25 }}>
-          {when.getDate()}
-        </T>
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={small ? 15 : 17} weight="extra" lines={small ? 1 : undefined}>
-          {title}
-        </T>
-        <T size={small ? 12 : 13} color={colors.textMuted} lines={small ? 1 : undefined}>
-          {shortSpan(plannedFor, plannedUntil, now)}
-        </T>
-      </View>
-      <View style={{ paddingHorizontal: small ? 9 : 10, paddingVertical: small ? 5 : 6, borderRadius: 12, backgroundColor: started ? colors.mint : colors.selected }}>
-        <T size={small ? 12 : 13} weight="extra" color={started ? colors.mintText : colors.text} lines={1}>
-          {pill.words}
-        </T>
-      </View>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: 52, height: 56, borderRadius: 14, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center', gap: 1, boxShadow: `0 4px 10px ${colors.shadowStrong}` }}>
+      <T size={12} weight="extra" color={colors.accentText} style={{ lineHeight: 13, letterSpacing: 0.5 }}>
+        {WEEKDAYS[when.getDay()].toUpperCase()}
+      </T>
+      <T size={22} weight="black" style={{ lineHeight: 24 }}>
+        {when.getDate()}
+      </T>
     </View>
   );
 }
 
-type Finishing = {
-  /** True once "We did it!" or "Did it early" has been tapped, while the app asks to be sure. */
-  confirming: boolean;
-  onAskDone: () => void;
-  onDone: () => void;
-  onNotYet: () => void;
-  onChangeDate: () => void;
-  /** Ask whether to take the plan off the calendar or delete the idea. */
-  onDelete: () => void;
-};
+// The heading's words are this tall, and the Calendar link beside them is a tap target of the
+// second height. The row is made as tall as the tap target, and the block takes the difference
+// back from the space around the row, so the row sits as if it were only as tall as its words.
+// (A tap target that only hung out past its row would not be felt there on Android.)
+const WORDS = 20;
+const TAP = 44;
+const REACH = (TAP - WORDS) / 2;
+// The space between the heading and the plans under it, and how much closer the heading sits to
+// what is above it than the page's own space between things would put it.
+const UNDER_HEADING = 16;
+const CLOSER = 4;
 
 /**
- * What a plan is and when, as the button that opens the idea's own page. It is the one a keyboard
- * and a screen reader find. The card or sheet round it takes the same tap anywhere else on it.
- */
-function OpenSummary({ title, plannedFor, plannedUntil, now, onOpen }: { title: string; plannedFor: string; plannedUntil?: string | null; now: Date; onOpen: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${shortSpan(plannedFor, plannedUntil, now)}. Open this idea`} onPress={onOpen} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-      <PlanSummary title={title} plannedFor={plannedFor} plannedUntil={plannedUntil} now={now} />
-    </Pressable>
-  );
-}
-
-/**
- * A plan that is coming up, as a card of its own with its buttons on it (see `DoneButtons`): change
- * its date, delete it, or mark it as done. This
- * is how a group's one plan is shown. With more than one they go in a row (`ComingUpRow`).
- *
- * Tapping the card anywhere but on its buttons opens the idea's own page, as tapping an idea's
- * card further down the page does.
- */
-export function ComingUpCard({
-  title,
-  plannedFor,
-  plannedUntil,
-  now,
-  onOpen,
-  ...finishing
-}: {
-  title: string;
-  /** When the plan is for, as the database gives it. */
-  plannedFor: string;
-  /** Its last day, when it lasts more than one. */
-  plannedUntil?: string | null;
-  now: Date;
-  /** Open the idea's own page. */
-  onOpen: () => void;
-} & Finishing) {
-  return (
-    // The whole card can be tapped. It is left out of what a keyboard and a screen reader step
-    // through, since a button must not hold other buttons: for them the summary is the button.
-    <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onOpen} style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null}>
-      <FlowerCard>
-        <OpenSummary title={title} plannedFor={plannedFor} plannedUntil={plannedUntil} now={now} onOpen={onOpen} />
-        <DoneButtons started={finishable(plannedFor, plannedUntil, now)} title={title} {...finishing} />
-      </FlowerCard>
-    </Pressable>
-  );
-}
-
-// The Calendar pill is as tall as the heading's row has always been, and a finger gets this much
-// more above and below it. The row is made that much taller to hold the whole tap target, and the
-// block takes the same amount back from the space around the row, so nothing else moves. (A tap
-// target that only hung out past its row would not be felt there on Android.)
-const PILL = 32;
-const PILL_REACH = 6;
-// The space between the heading's row and the plans under it, as it looks.
-const UNDER_HEADING = 10;
-
-/**
- * The plans that are coming up, under their heading. `children` are the plans: one card, or the
- * row of them. With none there is only the heading, which then says so and keeps the way to the
- * calendar, since the calendar also shows what the group has done.
+ * The plans that are coming up, under their heading. `children` are the plans: one idea's card,
+ * or the row of them (`ComingUpRow`). With none there is only the heading, which then says so and
+ * keeps the way to the calendar, since the calendar also shows what the group has done.
  */
 export function ComingUp({ count, onCalendar, children }: { count: number; onCalendar: () => void; children?: ReactNode }) {
   return (
-    <View style={{ marginTop: -PILL_REACH, marginBottom: children ? 0 : -PILL_REACH, gap: UNDER_HEADING - PILL_REACH }}>
+    <View style={{ marginTop: -REACH - CLOSER, marginBottom: children ? 0 : -REACH, gap: UNDER_HEADING - REACH }}>
       <ComingUpHeading count={count} onCalendar={onCalendar} />
       {children}
     </View>
   );
 }
 
-/** The words over the plans: "Coming up", how many there are, and the Calendar pill at the right. */
+/** The words over the plans: "Coming up", how many there are, and the way to the calendar at the right. */
 function ComingUpHeading({ count, onCalendar }: { count: number; onCalendar: () => void }) {
-  const { colors, shadow } = useTheme();
+  const { colors } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: PILL + PILL_REACH * 2 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: TAP }}>
       {count > 0 ? (
         <>
-          <T size={15} weight="black">
+          <T size={15} weight="black" lines={1}>
             Coming up
           </T>
           <View accessibilityLabel={count === 1 ? '1 plan' : `${count} plans`} style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: colors.today }}>
@@ -225,7 +152,7 @@ function ComingUpHeading({ count, onCalendar }: { count: number; onCalendar: () 
           </View>
         </>
       ) : (
-        <T size={15} weight="black" color={colors.textMuted}>
+        <T size={15} weight="black" color={colors.textMuted} lines={1}>
           Nothing coming up
         </T>
       )}
@@ -234,67 +161,60 @@ function ComingUpHeading({ count, onCalendar }: { count: number; onCalendar: () 
         accessibilityRole="button"
         accessibilityLabel={count > 0 ? 'Calendar. See all plans' : 'Calendar'}
         onPress={onCalendar}
-        style={({ pressed }) => ({ height: PILL + PILL_REACH * 2, justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
-        <View style={[{ height: PILL, borderRadius: PILL / 2, paddingLeft: 10, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card }, shadow]}>
-          <ListIcon name="calendar" size={17} color={colors.link} />
-          <T size={13} weight="extra">
-            Calendar
-          </T>
-        </View>
+        style={({ pressed }) => ({ height: TAP, flexDirection: 'row', alignItems: 'center', gap: 5, opacity: pressed ? 0.7 : 1 })}>
+        <ListIcon name="calendar" size={17} color={colors.link} />
+        <T size={13} weight="extra" color={colors.link}>
+          Calendar
+        </T>
+        <ForwardIcon size={12} color={colors.link} />
       </Pressable>
     </View>
   );
 }
 
-// A card in the row is narrower than the screen, so the next one shows at the edge and says there are more.
-const ROW_CARD = 286;
+// How much of the next card shows at the edge of the screen, which says there are more, and the
+// space between two cards.
+const PEEK = 24;
+const BETWEEN = 12;
+// The room the row keeps above and below its cards, so the outline round a card and the shadow
+// under it are not cut off at the row's edge.
+const ABOVE = 4;
+const BELOW = 14;
+// The widest the page gets (see `CoverPage`), for the first moment, before the row has been measured.
+const PAGE = 480;
 
 /**
- * Every plan that is coming up, soonest first, in one row that slides sideways. Tapping a plan
- * opens it (`PlanSheet`), which is where its buttons are. The row reaches both edges of the
- * screen, so a card slides off the edge and not off an invisible line.
+ * Every plan that is coming up, soonest first, in one row that slides sideways. `children` are
+ * the plans' cards, each given the same width: a little less than the page, so the next one shows
+ * at the edge. They are all as tall as the tallest of them. The row reaches both edges of the screen, so a card slides off the edge and not
+ * off an invisible line, and it stops with a card at the page's own left edge.
  */
-export function ComingUpRow({ plans, now, onOpen }: { plans: Plan[]; now: Date; onOpen: (plan: Plan) => void }) {
-  const { colors } = useTheme();
+export function ComingUpRow({ children }: { children: ReactNode }) {
+  const screen = useWindowDimensions();
+  const finger = useFinger();
+  // How wide the row is, edge of the screen to edge of the screen.
+  const [wide, setWide] = useState(0);
+  const across = wide > 0 ? wide : Math.min(screen.width, PAGE);
+  const card = Math.max(240, across - GUTTER - BETWEEN - PEEK);
   return (
     <ScrollView
       horizontal
       // A mouse has no other way to slide the row. A finger does not need the bar.
-      showsHorizontalScrollIndicator={Platform.OS === 'web'}
-      style={{ marginHorizontal: -GUTTER, flexGrow: 0 }}
-      contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 8, gap: 10 }}>
-      {plans.map((plan) => (
-        <Pressable
-          key={plan.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${plan.title}, ${shortSpan(plan.planned_for, plan.planned_until, now)}. Open this plan`}
-          onPress={() => onOpen(plan)}
-          style={({ pressed }) => ({
-            width: ROW_CARD,
-            padding: 10,
-            borderRadius: 22,
-            backgroundColor: colors.card,
-            boxShadow: `0 4px 10px ${colors.shadow}`,
-            opacity: pressed ? 0.85 : 1,
-          })}>
-          <PlanSummary small title={plan.title} plannedFor={plan.planned_for} plannedUntil={plan.planned_until} now={now} />
-        </Pressable>
+      showsHorizontalScrollIndicator={!finger}
+      snapToInterval={card + BETWEEN}
+      snapToAlignment="start"
+      decelerationRate="fast"
+      onLayout={(event) => {
+        const { width } = event.nativeEvent.layout;
+        if (Math.abs(width - wide) > 0.5) setWide(width);
+      }}
+      // The room kept under the cards is taken back, so what follows sits where it would under a
+      // single card. Not with a mouse: the bar it drags is in that room.
+      style={{ marginHorizontal: -GUTTER, marginTop: -ABOVE, marginBottom: finger ? -BELOW : 0, flexGrow: 0 }}
+      contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: ABOVE, paddingBottom: BELOW, gap: BETWEEN, alignItems: 'stretch' }}>
+      {Children.map(children, (plan) => (
+        <View style={{ width: card }}>{plan}</View>
       ))}
     </ScrollView>
-  );
-}
-
-/**
- * One plan, opened from the row: the same card, on a sheet that slides up, with its buttons.
- * Tapping what the plan is opens the idea's own page.
- */
-export function PlanSheet({ plan, now, onClose, onOpen, ...finishing }: { plan: Plan; now: Date; onClose: () => void; /** Open the idea's own page. */ onOpen: () => void } & Finishing) {
-  return (
-    <Sheet onClose={onClose}>
-      <View style={{ gap: 12, paddingHorizontal: 4, paddingTop: 4 }}>
-        <OpenSummary title={plan.title} plannedFor={plan.planned_for} plannedUntil={plan.planned_until} now={now} onOpen={onOpen} />
-        <DoneButtons started={finishable(plan.planned_for, plan.planned_until, now)} title={plan.title} {...finishing} />
-      </View>
-    </Sheet>
   );
 }

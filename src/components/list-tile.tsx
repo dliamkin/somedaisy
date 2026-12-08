@@ -116,6 +116,8 @@ const DRAWINGS: Record<Exclude<IconName, 'daisy'>, string[]> = {
 };
 
 const PETALS = [0, 45, 90, 135, 180, 225, 270, 315];
+// How big the list's icon is on the colour that stands in for a picture (`ListBanner`).
+const BANNER_ICON = 104;
 
 /** One of the list icons, drawn as lines in the colour given. */
 export function ListIcon({ name, size = 28, color }: { name: IconName; size?: number; color?: string }) {
@@ -209,6 +211,39 @@ export function ListTile({
         <View style={{ zIndex: 1 }}>
           <ListIcon name={icon} size={size * (flowers ? 0.48 : 0.56)} color={blend.ink} />
         </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A list's colour across the top of a card, where a picture would be, for an idea that has none:
+ * the same blend and highlight as the list's square (`ListTile`), with the list's icon large at
+ * the right. It fills the box it is placed in. Decorative, so it is not read out.
+ */
+export function ListBanner({ icon, color }: { icon: IconName; color: string }) {
+  const { colors } = useTheme();
+  const blend = blendFor(color);
+  const id = `banner-${color.slice(1)}`;
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'flex-end', justifyContent: 'center', paddingRight: 22, backgroundColor: blend.from }}>
+      <Svg width="100%" height="100%" viewBox="0 0 96 48" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0 }}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={blend.from} />
+            <Stop offset="1" stopColor={blend.to} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={96} height={48} fill={`url(#${id})`} />
+        <Ellipse cx={28} cy={7} rx={50} ry={15} fill={colors.white} opacity={0.16} />
+      </Svg>
+      {/* Lifted above the colour, which is placed absolutely and would otherwise cover it on the web. */}
+      <View style={{ zIndex: 1, opacity: 0.55 }}>
+        <ListIcon name={icon} size={BANNER_ICON} color={blend.ink} />
       </View>
     </View>
   );

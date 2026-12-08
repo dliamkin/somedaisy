@@ -8,7 +8,7 @@ import { useTheme } from '@/lib/theme';
 import { ActionIcon } from './action-icons';
 import { afterHold } from './comment-reactions';
 import { ForwardIcon } from './daisy';
-import { Chip, CircleButton } from './ui';
+import { Chip } from './ui';
 
 const NEWEST = 'newest';
 // How much of the next tab stays in view when the row moves to show one.
@@ -18,8 +18,6 @@ const EDGE = 40;
 const ROW = 44;
 // How long a finger is held on a list's tab before its menu comes up, in milliseconds.
 const HOLD_MS = 450;
-// The name the row goes by on the website, for the rules that draw its scrollbar.
-const WEB_NAME = 'data-list-row';
 // Fading can run off the main thread on phones. The web has no such thing.
 const NATIVE = Platform.OS !== 'web';
 
@@ -35,10 +33,10 @@ function bringIntoView(scroller: Scroller | null, tab: Span | undefined, view: S
 
 /**
  * Whether the row is being used with a finger: always on a phone app, and on the website on a
- * phone or a tablet (`FINGER_QUERY`). A finger slides the row and needs no scrollbar. A mouse
- * needs one to drag.
+ * phone or a tablet (`FINGER_QUERY`). A finger slides the row. A mouse clicks the arrows at
+ * its edges, or turns its wheel.
  */
-function useFinger(): boolean {
+export function useFinger(): boolean {
   const [finger, setFinger] = useState(() => Platform.OS !== 'web');
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -52,17 +50,17 @@ function useFinger(): boolean {
 }
 
 /**
- * The row of list tabs on a group's page: a button for the page of every list, then "Newest" and
- * each list with how many ideas it holds, then a dashed tab that makes a new list. The button
- * stays put and the tabs slide sideways beside it, so the row never takes more height however
- * many lists there are.
+ * The row of list tabs on a group's page: "Newest" and each list with how many ideas it holds,
+ * then a dashed tab that makes a new list. The tabs start at the page's left edge and slide
+ * sideways, so the row never takes more height however many lists there are. (The button for the
+ * page of every list is on the "Ideas" heading over the row: see `IdeasHeading`.)
  *
  * A row that slides has to say so, or a tab cut off at its edge only looks broken. So wherever
  * there are more tabs out of view, at the left, the right or both, the tabs fade into the page
  * there and a small arrow points that way. At an end of the row that side has neither. This is
  * the usual way a row of tabs says it slides. With a finger the arrows only point. With a mouse
- * they can be clicked to move the row along, the wheel slides it, and a slim scrollbar under it
- * can be dragged. The row also moves by itself to show the list that is picked.
+ * they can be clicked to move the row along, and the wheel slides it. There is no scrollbar
+ * under the row. The row also moves by itself to show the list that is picked.
  *
  * A list's own menu (edit it, remove it) is on its tab, so it takes no room of its own: the tab of
  * the list on show has three small dots and opens the menu when tapped again, and holding a
@@ -74,7 +72,6 @@ export function ListStrip({
   total,
   activeId,
   onPick,
-  onAll,
   onNew,
   onMenu,
 }: {
@@ -86,7 +83,6 @@ export function ListStrip({
   /** The list on show. Null is "Newest". */
   activeId: string | null;
   onPick: (listId: string | null) => void;
-  onAll: () => void;
   /** Make a new list. */
   onNew: () => void;
   /** Open the menu of things to do with a list. */
@@ -114,13 +110,12 @@ export function ListStrip({
     bringIntoView(scroller.current, tabs.current.get(active), view.current);
   }, [active]);
 
-  // On the website: the mouse wheel slides the row, and the row is given a name so its scrollbar can be drawn.
+  // On the website the mouse wheel slides the row.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const held = scroller.current as unknown as { getScrollableNode?: () => unknown } | null;
     const node = (held?.getScrollableNode?.() ?? held) as HTMLElement | null;
     if (!node || typeof node.addEventListener !== 'function') return;
-    node.setAttribute(WEB_NAME, '');
     // A mouse wheel turns up and down, which a sideways row ignores, leaving the tabs past the
     // edge out of reach. Over this row the wheel slides it instead. At either end the wheel goes
     // back to moving the page.
@@ -140,93 +135,69 @@ export function ListStrip({
     return () => node.removeEventListener('wheel', onWheel);
   }, []);
 
-  // The scrollbar's look, on the website: slim and rounded, in the page's own line colours. It is
-  // for a computer only: on a phone or a tablet it is hidden. The colours change with the mode.
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const id = 'list-row-scrollbar';
-    const style = document.getElementById(id) ?? document.head.appendChild(Object.assign(document.createElement('style'), { id }));
-    const row = `[${WEB_NAME}]`;
-    style.textContent = [
-      `${row}{padding-bottom:8px}`,
-      `${row}::-webkit-scrollbar{height:8px}`,
-      `${row}::-webkit-scrollbar-track{background:${colors.line};border-radius:4px}`,
-      `${row}::-webkit-scrollbar-thumb{background:${colors.outline};border-radius:4px}`,
-      `@supports not selector(::-webkit-scrollbar){${row}{scrollbar-width:thin;scrollbar-color:${colors.outline} ${colors.line}}}`,
-      `@media ${FINGER_QUERY}{${row}{padding-bottom:0;scrollbar-width:none}${row}::-webkit-scrollbar{display:none}}`,
-    ].join('');
-  }, [colors.line, colors.outline]);
-
   if (lists.length === 0) return null;
 
   const all = [{ key: NEWEST, label: 'Newest', id: null as string | null, count: undefined as number | undefined }, ...lists.map((l) => ({ key: l.id, label: l.name, id: l.id as string | null, count: counts[l.id] ?? 0 }))];
 
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-      <CircleButton edged label={lists.length === 1 ? 'All lists, and new list' : `All ${lists.length} lists, and new list`} onPress={onAll}>
-        <ActionIcon name="lists" color={colors.text} />
-      </CircleButton>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <ScrollView
-          ref={scroller}
-          horizontal
-          // Only on the website, and there only on a computer: the rules above hide it on a phone
-          // as well, for the moment before the browser has been asked.
-          showsHorizontalScrollIndicator={Platform.OS === 'web' && !finger}
-          scrollEventThrottle={32}
-          onScroll={(event) => {
-            view.current.x = event.nativeEvent.contentOffset.x;
-            look();
-          }}
-          onLayout={(event) => {
-            view.current.width = event.nativeEvent.layout.width;
-            look();
-          }}
-          onContentSizeChange={(width) => {
-            whole.current = width;
-            look();
-          }}
-          contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
-          {all.map((tab) => {
-            const on = tab.key === active;
-            const listId = tab.id;
-            const ideas = tab.count === 1 ? '1 idea' : `${tab.count} ideas`;
-            return (
-              <View
-                key={tab.key}
-                onLayout={(event) => {
-                  const { x, width } = event.nativeEvent.layout;
-                  tabs.current.set(tab.key, { x, width });
-                  // A list that was only just made gets its tab after it was picked.
-                  if (on) bringIntoView(scroller.current, { x, width }, view.current);
-                }}>
-                <Chip
-                  label={tab.label}
-                  count={tab.count}
-                  dark
-                  selected={on}
-                  // Three dots on the tab of the list on show: tapping it again opens the list's menu.
-                  after={on && listId ? <ActionIcon name="more" size={18} color={colors.onTabOn} /> : undefined}
-                  accessibilityLabel={listId === null ? `${tab.label}, all ${total} ideas` : on ? `${tab.label}, ${ideas}. Open this list's menu: edit, remove` : `${tab.label}, ${ideas}`}
-                  onPress={() => (on && listId ? onMenu(listId) : onPick(listId))}
-                  holdFor={HOLD_MS}
-                  onLongPress={
-                    listId
-                      ? () => {
-                          afterHold();
-                          onMenu(listId);
-                        }
-                      : undefined
-                  }
-                />
-              </View>
-            );
-          })}
-          <Chip label="+ Add a list" dashed accessibilityLabel="Add a list" onPress={onNew} />
-        </ScrollView>
-        <Edge side="left" on={more.before} onPress={finger ? undefined : () => along(-1)} />
-        <Edge side="right" on={more.after} onPress={finger ? undefined : () => along(1)} />
-      </View>
+    <View>
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(event) => {
+          view.current.x = event.nativeEvent.contentOffset.x;
+          look();
+        }}
+        onLayout={(event) => {
+          view.current.width = event.nativeEvent.layout.width;
+          look();
+        }}
+        onContentSizeChange={(width) => {
+          whole.current = width;
+          look();
+        }}
+        contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+        {all.map((tab) => {
+          const on = tab.key === active;
+          const listId = tab.id;
+          const ideas = tab.count === 1 ? '1 idea' : `${tab.count} ideas`;
+          return (
+            <View
+              key={tab.key}
+              onLayout={(event) => {
+                const { x, width } = event.nativeEvent.layout;
+                tabs.current.set(tab.key, { x, width });
+                // A list that was only just made gets its tab after it was picked.
+                if (on) bringIntoView(scroller.current, { x, width }, view.current);
+              }}>
+              <Chip
+                label={tab.label}
+                count={tab.count}
+                dark
+                selected={on}
+                // Three dots on the tab of the list on show: tapping it again opens the list's menu.
+                after={on && listId ? <ActionIcon name="more" size={18} color={colors.onTabOn} /> : undefined}
+                accessibilityLabel={listId === null ? `${tab.label}, all ${total} ideas` : on ? `${tab.label}, ${ideas}. Open this list's menu: edit, remove` : `${tab.label}, ${ideas}`}
+                onPress={() => (on && listId ? onMenu(listId) : onPick(listId))}
+                holdFor={HOLD_MS}
+                onLongPress={
+                  listId
+                    ? () => {
+                        afterHold();
+                        onMenu(listId);
+                      }
+                    : undefined
+                }
+              />
+            </View>
+          );
+        })}
+        <Chip label="+ Add a list" dashed accessibilityLabel="Add a list" onPress={onNew} />
+      </ScrollView>
+      <Edge side="left" on={more.before} onPress={finger ? undefined : () => along(-1)} />
+      <Edge side="right" on={more.after} onPress={finger ? undefined : () => along(1)} />
     </View>
   );
 }
