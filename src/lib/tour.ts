@@ -367,6 +367,9 @@ export type TourState = {
 /** What is kept about the practice round, for every screen. Set by the provider in tour-state.tsx. */
 export const TourContext = createContext<TourState>({ mark: null, ready: true, asked: false, open: () => {}, newcomer: () => {}, close: () => {} });
 
+/** What the button says that opens the round again, on the account screen and in a group's settings. */
+export const REDO_TOUR = 'Redo the tutorial';
+
 /** What is remembered about the practice round, and the ways to open and close it. */
 export function useTour(): TourState {
   return useContext(TourContext);

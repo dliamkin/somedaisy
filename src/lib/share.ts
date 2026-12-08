@@ -2,7 +2,7 @@
 // This file only decides what the card says. Drawing it is `src/components/share-card.tsx`,
 // and turning it into a picture and handing it to the phone is `src/lib/share-picture.ts`.
 
-import { dayLabel, formatPlan, isPast } from './plans';
+import { dayLabel, formatStart, isPast } from './plans';
 import { somedayLabel } from './someday';
 
 export type ShareWords = {
@@ -14,7 +14,7 @@ export type ShareWords = {
   line: string | null;
 };
 
-type Shareable = { planned_for: string | null; created_at: string; done_at?: string | null };
+type Shareable = { planned_for: string | null; planned_until?: string | null; created_at: string; done_at?: string | null };
 
 /**
  * What a card says about an idea. Done wins over planned. A plan whose date has gone by without
@@ -26,7 +26,7 @@ export function shareWords(idea: Shareable, now: Date): ShareWords {
     return { kind: 'done', kicker: 'WE DID IT!', line: when === 'Today' || when === 'Yesterday' ? `Done ${when.toLowerCase()}` : `Done ${when}` };
   }
   if (idea.planned_for && !isPast(idea.planned_for, now)) {
-    return { kind: 'plan', kicker: "WE'RE FINALLY DOING THIS", line: formatPlan(idea.planned_for, now) };
+    return { kind: 'plan', kicker: "WE'RE FINALLY DOING THIS", line: formatStart(idea.planned_for, idea.planned_until, now) };
   }
   // An idea added today has not waited yet. It still gets a line, so the card is never bare.
   return { kind: 'someday', kicker: "WHO'S IN?", line: somedayLabel(idea.created_at, now) ?? 'On our someday list' };

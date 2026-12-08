@@ -26,6 +26,7 @@ import {
   slotFor,
   slotMinutes,
   spanLength,
+  startsAnytime,
   thisSaturday,
   TIME_SLOTS,
   untilFor,
@@ -53,7 +54,7 @@ const SPANS: { key: 'one' | 'several'; label: string }[] = [
  * week-long challenge) is two taps on the same calendar, the first day and then the last, with
  * the two shown in boxes over it and a line that says which one the next tap sets. Tapping a box
  * goes back to that day. The time it starts is in a row under the calendar, which opens the
- * clock in place.
+ * clock in place. A plan of several days can also start "Anytime" on its first day.
  *
  * A plan of several days can have started already, so its first day can be one that has gone,
  * as long as its last day is today or later. It can also be a daily challenge: a switch under
@@ -91,6 +92,9 @@ export default function PlanIdea() {
   // The time of day, as minutes after midnight. Starts at 7 PM. And whether the clock is open.
   const [minutes, setMinutes] = useState(19 * 60);
   const [clockOpen, setClockOpen] = useState(false);
+  // Whether a plan of several days starts at no time in particular on its first day. The time
+  // above is kept all the while, for going back to a time, or to a plan of one day.
+  const [anytime, setAnytime] = useState(false);
   // Whether it is a daily challenge, how that is scored, and the most tries when it goes by tries.
   const [challenge, setChallenge] = useState(false);
   const [daily, setDaily] = useState<Daily>('tick');
@@ -131,7 +135,10 @@ export default function PlanIdea() {
             setStep('last');
           }
           setSeveral(lasts > 1);
-          setMinutes(minutesOf(current));
+          // One that starts at any time has no time of its own to start from.
+          const whole = startsAnytime(found.planned_for, found.planned_until);
+          setAnytime(whole);
+          if (!whole) setMinutes(minutesOf(current));
           const kind = dailyOf(found.daily);
           setChallenge(kind !== null);
           if (kind) setDaily(kind);
@@ -185,7 +192,9 @@ export default function PlanIdea() {
     );
   }
 
-  const when = day === null ? null : atTime(day, minutes);
+  // Any time on the first day is kept as the start of that day (see `startsAnytime`).
+  const whole = several && anytime;
+  const when = day === null ? null : atTime(day, whole ? 0 : minutes);
   const part = slotFor(minutes);
   // The last day, once a plan of several days has one.
   const until = when && several ? untilFor(when, length) : null;
@@ -367,14 +376,47 @@ export default function PlanIdea() {
           A dot marks a day the group already has a plan.{several ? ' The first day can be one that has gone, for something already under way.' : ''}
         </T>
 
-        {/* The time it starts, which opens the clock right here. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10, borderTopWidth: 2, borderColor: colors.background }}>
-          <T size={15} weight="extra" style={{ flex: 1 }}>
-            {several ? 'Starts on the first day at' : 'Starts at'}
-          </T>
-          <Chip outlined label={minutesLabel(minutes)} selected={clockOpen} accessibilityLabel={`Starts at ${minutesLabel(minutes)}. ${clockOpen ? 'Close the clock' : 'Change the time'}`} onPress={() => setClockOpen(!clockOpen)} />
-        </View>
-        {clockOpen ? (
+        {several ? (
+          // A plan of several days need not start at a time: a week of something starts when the day does.
+          // The two ways are side by side, and the one with a time opens the clock right here.
+          <View style={{ gap: 8, paddingTop: 10, borderTopWidth: 2, borderColor: colors.background }}>
+            <T size={15} weight="extra">
+              Starts on the first day
+            </T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Chip
+                outlined
+                label="Anytime"
+                selected={anytime}
+                accessibilityLabel={anytime ? 'Starts at any time on the first day' : 'Start at any time on the first day'}
+                onPress={() => {
+                  setAnytime(true);
+                  setClockOpen(false);
+                }}
+              />
+              <Chip
+                outlined
+                label={`At ${minutesLabel(minutes)}`}
+                selected={!anytime}
+                accessibilityLabel={anytime ? `Start at a time: ${minutesLabel(minutes)}` : `Starts at ${minutesLabel(minutes)}. ${clockOpen ? 'Close the clock' : 'Change the time'}`}
+                onPress={() => {
+                  // The first tap goes back to a time and shows the clock. After that it opens and shuts it.
+                  setClockOpen(anytime ? true : !clockOpen);
+                  setAnytime(false);
+                }}
+              />
+            </View>
+          </View>
+        ) : (
+          // The time it starts, which opens the clock right here.
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10, borderTopWidth: 2, borderColor: colors.background }}>
+            <T size={15} weight="extra" style={{ flex: 1 }}>
+              Starts at
+            </T>
+            <Chip outlined label={minutesLabel(minutes)} selected={clockOpen} accessibilityLabel={`Starts at ${minutesLabel(minutes)}. ${clockOpen ? 'Close the clock' : 'Change the time'}`} onPress={() => setClockOpen(!clockOpen)} />
+          </View>
+        )}
+        {clockOpen && !whole ? (
           <View style={{ gap: 10 }}>
             {/* The hour and the minute are each chosen with one tap. */}
             <TimePicker bare minutes={minutes} onChange={setMinutes} />

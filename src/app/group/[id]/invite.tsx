@@ -21,7 +21,8 @@ const CAN_SHARE = Platform.OS !== 'web' || typeof (globalThis as { navigator?: {
  */
 export default function Invite() {
   const { colors } = useTheme();
-  const { id, new: fresh } = useLocalSearchParams<{ id: string; new?: string }>();
+  // `cover` is "no" when the group was just made and the cover chosen for it could not be saved.
+  const { id, new: fresh, cover } = useLocalSearchParams<{ id: string; new?: string; cover?: string }>();
   const isNew = fresh === '1';
   const { userId } = useSession();
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
@@ -95,6 +96,7 @@ export default function Invite() {
     <Screen footer={footer}>
       <TopBar title={group?.name ?? 'Invite'} subtitle={isNew ? 'Step 2 of 2' : 'Invite people'} backTo={`/group/${id}`} />
       <ErrorNote message={error} />
+      {isNew && cover === 'no' ? <ErrorNote message="Your group is made, but the cover you chose could not be saved, so it has a plain colour for now. You can choose it again in the group's settings." /> : null}
       {group ? (
         <>
           {isNew || alone ? (

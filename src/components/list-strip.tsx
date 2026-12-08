@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { arrowTo, moreEachWay } from '@/lib/sideways';
+import { arrowTo, FINGER_QUERY, moreEachWay } from '@/lib/sideways';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
@@ -34,14 +34,15 @@ function bringIntoView(scroller: Scroller | null, tab: Span | undefined, view: S
 }
 
 /**
- * Whether the row is being used with a finger: always on a phone app, and on the website when the
- * device has no mouse. A finger slides the row and needs no scrollbar. A mouse needs one to drag.
+ * Whether the row is being used with a finger: always on a phone app, and on the website on a
+ * phone or a tablet (`FINGER_QUERY`). A finger slides the row and needs no scrollbar. A mouse
+ * needs one to drag.
  */
 function useFinger(): boolean {
   const [finger, setFinger] = useState(() => Platform.OS !== 'web');
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia('(hover: none) and (pointer: coarse)');
+    const query = window.matchMedia(FINGER_QUERY);
     const tell = () => setFinger(query.matches);
     tell();
     query.addEventListener?.('change', tell);
@@ -140,7 +141,7 @@ export function ListStrip({
   }, []);
 
   // The scrollbar's look, on the website: slim and rounded, in the page's own line colours. It is
-  // hidden only where there is no mouse to drag it with. The colours change with the mode.
+  // for a computer only: on a phone or a tablet it is hidden. The colours change with the mode.
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const id = 'list-row-scrollbar';
@@ -152,7 +153,7 @@ export function ListStrip({
       `${row}::-webkit-scrollbar-track{background:${colors.line};border-radius:4px}`,
       `${row}::-webkit-scrollbar-thumb{background:${colors.outline};border-radius:4px}`,
       `@supports not selector(::-webkit-scrollbar){${row}{scrollbar-width:thin;scrollbar-color:${colors.outline} ${colors.line}}}`,
-      `@media (hover:none) and (pointer:coarse){${row}{padding-bottom:0;scrollbar-width:none}${row}::-webkit-scrollbar{display:none}}`,
+      `@media ${FINGER_QUERY}{${row}{padding-bottom:0;scrollbar-width:none}${row}::-webkit-scrollbar{display:none}}`,
     ].join('');
   }, [colors.line, colors.outline]);
 
@@ -169,8 +170,9 @@ export function ListStrip({
         <ScrollView
           ref={scroller}
           horizontal
-          // On the website the bar is drawn by the rules above, which hide it where there is no mouse.
-          showsHorizontalScrollIndicator={Platform.OS === 'web'}
+          // Only on the website, and there only on a computer: the rules above hide it on a phone
+          // as well, for the moment before the browser has been asked.
+          showsHorizontalScrollIndicator={Platform.OS === 'web' && !finger}
           scrollEventThrottle={32}
           onScroll={(event) => {
             view.current.x = event.nativeEvent.contentOffset.x;

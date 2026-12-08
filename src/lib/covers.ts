@@ -255,6 +255,15 @@ export function coverPath(groupId: string): string {
 }
 
 /**
+ * The same cover, with its uploaded photo (if it has one) kept in this group's folder. A cover
+ * chosen while a group is being made has nowhere to point until the group exists.
+ */
+export function coverIn(groupId: string, cover: Cover): Cover {
+  if (cover.kind !== 'photo' || cover.photo.source !== 'upload') return cover;
+  return { ...cover, photo: { ...cover.photo, path: coverPath(groupId) } };
+}
+
+/**
  * A group's cover, from its row. `cover` is the word for one of the four classic colours, which
  * every group has. `cover_style` is everything newer, and is empty until a group chooses
  * something a classic colour with the pattern on cannot say. Anything that cannot be read falls

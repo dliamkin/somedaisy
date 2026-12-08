@@ -93,7 +93,8 @@ function Choices({
   const { colors } = useTheme();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ gap: 6 }}>
-      <T size={13} weight="extra" color={colors.textMuted}>
+      {/* Big and dark enough to be read as the name of what is under it, not as a note. */}
+      <T size={16} weight="black">
         {title}
       </T>
       {rowsOf(values).map((row) => (

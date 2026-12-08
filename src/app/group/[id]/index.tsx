@@ -14,6 +14,8 @@ import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/togethe
 import { SlideIn } from '@/components/celebrate';
 import { ListStrip } from '@/components/list-strip';
 import { ListIcon } from '@/components/list-tile';
+import { PeopleButton, PeopleCard, usePeopleCard } from '@/components/people-card';
+import { RemovePlanDialog } from '@/components/remove-plan';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SearchBox, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
@@ -53,9 +55,13 @@ export default function GroupScreen() {
   const [confirmDone, setConfirmDone] = useState<string | null>(null);
   // The plan opened from the row of plans, and the idea whose "..." was tapped: each shows on a sheet.
   const [planOpen, setPlanOpen] = useState<string | null>(null);
+  // The plan at the top of the page whose "Delete" was tapped, while the app asks which is meant: its date, or the idea itself.
+  const [removingPlan, setRemovingPlan] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // The idea being reported to the people who run SomeDaisy, from its menu.
   const [reportFor, setReportFor] = useState<string | null>(null);
+  // The list of who is in the group, opened from the circles on the cover.
+  const { people, page, circles } = usePeopleCard();
   // The list whose menu is open, the list being asked about before it is removed, and why it could not be.
   const [listMenu, setListMenu] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -395,6 +401,7 @@ export default function GroupScreen() {
   const go = (page: string) => router.push(`/group/${group.id}/${page}` as never);
   // The plan opened from the row, and the idea whose "..." was tapped. Each goes when its idea does.
   const planShown = plans.find((plan) => plan.id === planOpen) ?? null;
+  const planGoing = plans.find((plan) => plan.id === removingPlan) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
   const reportIdea = group.ideas.find((idea) => idea.id === reportFor) ?? null;
   // The same for a list: its menu, and the question before it is removed, go when the list does.
@@ -406,7 +413,7 @@ export default function GroupScreen() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View ref={page} style={{ flex: 1 }}>
       <CoverPage
         cover={cover}
         name={group.name}
@@ -418,12 +425,13 @@ export default function GroupScreen() {
           { label: 'Group settings', icon: (color) => <ListIcon name="sliders" size={22} color={color} />, onPress: () => go('settings') },
         ]}
         under={(ink, shade) => (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          // The circles and the count are one button: it opens the list of who is in the group.
+          <PeopleButton people={people} at={circles} count={group.members.length}>
             <AvatarStack members={group.members} size={30} most={4} ring={colors.white} ink={ink} />
             <T size={14} weight="extra" color={ink} style={shade}>
               {group.members.length === 1 ? "It's just you" : `${group.members.length} people`}
             </T>
-          </View>
+          </PeopleButton>
         )}
         // The same ideas as a garden, on the line where the panel meets the cover. Only once there is something that could grow in it.
         seam={group.ideas.length > 0 ? <SeamPill label="Garden" says="Garden view" icon="tulip" onPress={() => go('garden')} /> : undefined}
@@ -475,6 +483,7 @@ export default function GroupScreen() {
               onDone={() => void finish(plans[0])}
               onNotYet={() => setConfirmDone(null)}
               onChangeDate={() => openPlan(plans[0])}
+              onDelete={() => setRemovingPlan(plans[0].id)}
               onOpen={() => openComments(plans[0])}
             />
           ) : (
@@ -632,6 +641,9 @@ export default function GroupScreen() {
         </SlideIn>
       </CoverPage>
 
+      {/* Who is in the group, on a small card under the circles on the cover, and the way to add more. */}
+      <PeopleCard people={people} members={group.members} me={userId} owner={group.owner} onAdd={() => go('invite')} />
+
       {/* A plan opened from the row of plans, with the buttons that change its date or finish it. */}
       {planShown && !didIt ? (
         <PlanSheet
@@ -647,9 +659,31 @@ export default function GroupScreen() {
             closePlan();
             openPlan(planShown);
           }}
+          // The sheet makes way for the question, which is asked over the page.
+          onDelete={() => {
+            closePlan();
+            setRemovingPlan(planShown.id);
+          }}
           onOpen={() => {
             closePlan();
             openComments(planShown);
+          }}
+        />
+      ) : null}
+
+      {/* "Delete" on a plan at the top of the page: take it off the calendar, or delete the idea itself. */}
+      {planGoing ? (
+        <RemovePlanDialog
+          groupId={group.id}
+          plan={planGoing}
+          onClose={() => setRemovingPlan(null)}
+          onGone={async () => {
+            // The page is read afresh first, so the plan is gone from behind the question as it shuts.
+            await load();
+            setRemovingPlan(null);
+            // The others are told now, so the mark the question left for this page's next visit is taken back.
+            takeChanged(group.id);
+            notifyRef.current();
           }}
         />
       ) : null}

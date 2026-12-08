@@ -226,10 +226,31 @@ function endLabel(last: Date, now: Date): string {
   return Math.abs(daysFromToday(last, now)) <= 1 ? label.toLowerCase() : label;
 }
 
-/** A plan's dates in full: "Sat 21 Nov, 7 PM", or "Fri 4 Dec, 7 PM to Thu 10 Dec" when it lasts more than a day. */
+/**
+ * Whether a plan starts at no time in particular: on its first day, whenever people get to it.
+ * Only a plan that lasts several days can. It is kept as the very start of its first day
+ * (12 AM), so the database needs nothing new for it, and on a plan of several days 12 AM and
+ * "anytime" are the same thing. A plan of one moment always has its time, 12 AM included.
+ *
+ * It goes by this device's own clock, like everything here. Someone in another time zone sees
+ * the moment the first day began for whoever made the plan, as a time.
+ */
+export function startsAnytime(start: string, until: string | null | undefined): boolean {
+  return lastDayOf(start, until) !== null && minutesOf(new Date(start)) === 0;
+}
+
+/** When a plan starts: "Sat 21 Nov, 7 PM", or only "Sat 21 Nov" for one that starts at any time that day. */
+export function formatStart(start: string, until: string | null | undefined, now: Date): string {
+  return startsAnytime(start, until) ? dayLabel(new Date(start), now) : formatPlan(start, now);
+}
+
+/**
+ * A plan's dates in full: "Sat 21 Nov, 7 PM", or "Fri 4 Dec, 7 PM to Thu 10 Dec" when it lasts
+ * more than a day. One that starts at any time leaves the time out: "Fri 4 Dec to Thu 10 Dec".
+ */
 export function formatSpan(start: string, until: string | null | undefined, now: Date): string {
   const last = lastDayOf(start, until);
-  return last ? `${formatPlan(start, now)} to ${endLabel(last, now)}` : formatPlan(start, now);
+  return last ? `${formatStart(start, until, now)} to ${endLabel(last, now)}` : formatPlan(start, now);
 }
 
 /** The same, shorter, for a card: a plan that lasts more than a day leaves its time out. "Fri 4 Dec to Thu 10 Dec". */
@@ -290,7 +311,8 @@ export function nextPlanLine(title: string, iso: string, now: Date, until?: stri
   const day = dayLabel(d, now);
   // "Today", "Tomorrow" and "Yesterday" come mid-sentence here, so they lose their capital.
   const near = Math.abs(daysFromToday(d, now)) <= 1;
-  return `${title}, ${near ? day.toLowerCase() : day} ${timeLabel(d)}`;
+  // One that starts at any time on its first day has no time to say.
+  return `${title}, ${near ? day.toLowerCase() : day}${startsAnytime(iso, until) ? '' : ` ${timeLabel(d)}`}`;
 }
 
 /** The ideas that have a date, soonest first. */

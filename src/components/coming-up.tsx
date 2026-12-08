@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { finishable, planPill, shortSpan, WEEKDAYS } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
+import { DeleteDoneLink } from './delete-done';
 import { ListIcon } from './list-tile';
 import { MorphChip } from './morph-chip';
 import { Sheet } from './sheet';
@@ -18,6 +19,9 @@ import { FlowerCard, GUTTER, T } from './ui';
  * With `onChangeDate` the way out of the confirmation doubles as "Change date" the rest of the
  * time. Without it there is one button, at the right, until the confirmation is asked for.
  *
+ * With `onDelete` a quiet "Delete" follows "Change date", for a plan on its own card at the top
+ * of the group's page. It only asks (see `RemovePlanDialog`), and steps aside for the confirmation.
+ *
  * `lead` is something to sit at the left of that one button, on the same row: an idea's card
  * puts the plan's date there. The confirmation takes its place while it is being asked. Where the
  * two will not fit side by side, on a narrow phone, the button goes under it, still at the right.
@@ -29,6 +33,8 @@ export function DoneButtons({
   onDone,
   onNotYet,
   onChangeDate,
+  onDelete,
+  title,
   lead,
 }: {
   /** Whether the plan's start time has come. */
@@ -39,6 +45,9 @@ export function DoneButtons({
   onDone: () => void;
   onNotYet: () => void;
   onChangeDate?: () => void;
+  onDelete?: () => void;
+  /** What the plan is called, for "Delete" to say to a screen reader. */
+  title?: string;
   lead?: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -52,6 +61,7 @@ export function DoneButtons({
         ) : (
           (lead ?? null)
         )}
+        {onDelete && !confirming ? <DeleteDoneLink title={title ?? 'this plan'} onPress={onDelete} /> : null}
         {/* Pushed to the right by the room left over, whether it is beside what is at the left or under it. */}
         <View style={{ marginLeft: 'auto' }}>
           <MorphChip
@@ -122,6 +132,8 @@ type Finishing = {
   onDone: () => void;
   onNotYet: () => void;
   onChangeDate: () => void;
+  /** Ask whether to take the plan off the calendar or delete the idea. */
+  onDelete: () => void;
 };
 
 /**
@@ -137,7 +149,8 @@ function OpenSummary({ title, plannedFor, plannedUntil, now, onOpen }: { title: 
 }
 
 /**
- * A plan that is coming up, as a card of its own with its buttons on it (see `DoneButtons`). This
+ * A plan that is coming up, as a card of its own with its buttons on it (see `DoneButtons`): change
+ * its date, delete it, or mark it as done. This
  * is how a group's one plan is shown. With more than one they go in a row (`ComingUpRow`).
  *
  * Tapping the card anywhere but on its buttons opens the idea's own page, as tapping an idea's
@@ -166,7 +179,7 @@ export function ComingUpCard({
     <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onOpen} style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null}>
       <FlowerCard>
         <OpenSummary title={title} plannedFor={plannedFor} plannedUntil={plannedUntil} now={now} onOpen={onOpen} />
-        <DoneButtons started={finishable(plannedFor, plannedUntil, now)} {...finishing} />
+        <DoneButtons started={finishable(plannedFor, plannedUntil, now)} title={title} {...finishing} />
       </FlowerCard>
     </Pressable>
   );
@@ -280,7 +293,7 @@ export function PlanSheet({ plan, now, onClose, onOpen, ...finishing }: { plan: 
     <Sheet onClose={onClose}>
       <View style={{ gap: 12, paddingHorizontal: 4, paddingTop: 4 }}>
         <OpenSummary title={plan.title} plannedFor={plan.planned_for} plannedUntil={plan.planned_until} now={now} onOpen={onOpen} />
-        <DoneButtons started={finishable(plan.planned_for, plan.planned_until, now)} {...finishing} />
+        <DoneButtons started={finishable(plan.planned_for, plan.planned_until, now)} title={plan.title} {...finishing} />
       </View>
     </Sheet>
   );

@@ -13,6 +13,8 @@ import {
   furthestStart,
   finishable,
   formatSpan,
+  formatStart,
+  startsAnytime,
   isOver,
   lastDayOf,
   MAX_PLAN_DAYS,
@@ -432,5 +434,54 @@ describe('thisSaturday', () => {
 
   it('is today on a Saturday', () => {
     expect(thisSaturday(new Date(2026, 10, 21, 23, 59))).toEqual(new Date(2026, 10, 21));
+  });
+});
+
+describe('a plan that starts anytime on its first day', () => {
+  const now = new Date(2026, 10, 18, 16, 41);
+  // Fri 4 Dec to Thu 10 Dec 2026, kept as the very start of the first day.
+  const start = new Date(2026, 11, 4, 0, 0).toISOString();
+  const until = untilFor(new Date(start), 7)!.toISOString();
+  const atSeven = new Date(2026, 11, 4, 19, 0).toISOString();
+  const untilSeven = untilFor(new Date(atSeven), 7)!.toISOString();
+
+  it('is a plan of several days that starts as its first day does', () => {
+    expect(startsAnytime(start, until)).toBe(true);
+    expect(startsAnytime(atSeven, untilSeven)).toBe(false);
+    // A minute past is a time like any other.
+    expect(startsAnytime(new Date(2026, 11, 4, 0, 5).toISOString(), until)).toBe(false);
+  });
+
+  it('is never a plan of one moment, which keeps its time even at 12 AM', () => {
+    expect(startsAnytime(start, null)).toBe(false);
+    expect(startsAnytime(start, undefined)).toBe(false);
+    expect(startsAnytime(start, start)).toBe(false);
+    expect(formatSpan(start, null, now)).toBe('Fri 4 Dec, 12 AM');
+    expect(formatStart(start, null, now)).toBe('Fri 4 Dec, 12 AM');
+  });
+
+  it('keeps the same days as one with a time', () => {
+    expect(untilFor(new Date(start), 7)).toEqual(new Date(2026, 11, 10, 0, 0));
+    expect(spanLength(start, until)).toBe(7);
+    expect(planDays(start, until)).toEqual(planDays(atSeven, untilSeven));
+    expect(lastDayOf(start, until)).toEqual(new Date(2026, 11, 10));
+  });
+
+  it('leaves the time out wherever its dates are said', () => {
+    expect(formatStart(start, until, now)).toBe('Fri 4 Dec');
+    expect(formatStart(atSeven, untilSeven, now)).toBe('Fri 4 Dec, 7 PM');
+    expect(formatSpan(start, until, now)).toBe('Fri 4 Dec to Thu 10 Dec');
+    expect(formatSpan(start, until, new Date(2026, 11, 3, 12, 0))).toBe('Tomorrow to Thu 10 Dec');
+    expect(shortSpan(start, until, now)).toBe('Fri 4 Dec to Thu 10 Dec');
+    expect(nextPlanLine('Krillion battle', start, now, until)).toBe('Krillion battle, Fri 4 Dec');
+    expect(nextPlanLine('Krillion battle', start, new Date(2026, 11, 3, 12, 0), until)).toBe('Krillion battle, tomorrow');
+    expect(nextPlanLine('Krillion battle', atSeven, now, untilSeven)).toBe('Krillion battle, Fri 4 Dec 7 PM');
+  });
+
+  it('counts down to the start of its first day, and is on day 1 from then', () => {
+    expect(planPill(start, until, new Date(2026, 11, 3, 21, 0))).toEqual({ words: 'in 3 h', live: false });
+    expect(planPill(start, until, new Date(2026, 11, 4, 0, 0))).toEqual({ words: 'Day 1 of 7', live: true });
+    expect(planPill(start, until, new Date(2026, 11, 10, 23, 0))).toEqual({ words: 'Day 7 of 7', live: true });
+    expect(nextPlanLine('Krillion battle', start, new Date(2026, 11, 6, 9, 0), until)).toBe('Krillion battle, day 3 of 7');
   });
 });

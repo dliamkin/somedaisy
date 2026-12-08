@@ -1,4 +1,4 @@
-import { outOfSight, withKeyboardRoom } from '../web-page';
+import { outOfSight, roomAboveKeyboard, withKeyboardRoom } from '../web-page';
 
 describe('outOfSight', () => {
   // What can be seen runs from 100 down to 500: the page's own part of the screen, above the keyboard.
@@ -34,5 +34,35 @@ describe('withKeyboardRoom', () => {
     const asked = 'width=device-width, interactive-widget=resizes-visual';
     expect(withKeyboardRoom(asked)).toBe(asked);
     expect(withKeyboardRoom(withKeyboardRoom('width=device-width'))).toBe('width=device-width, interactive-widget=resizes-content');
+  });
+});
+
+describe('roomAboveKeyboard', () => {
+  it('is the part that can be seen when a keyboard lies over a page the browser left as tall', () => {
+    // Safari on an iPhone: the page is still 664 tall and 328 of it can be seen.
+    expect(roomAboveKeyboard(664, 328)).toBe(328);
+    expect(roomAboveKeyboard(720, 419.6)).toBe(419);
+  });
+
+  it('is nothing where the browser made the page shorter itself', () => {
+    // Chrome on Android, asked with interactive-widget=resizes-content.
+    expect(roomAboveKeyboard(420, 420)).toBeNull();
+    expect(roomAboveKeyboard(420, 419.5)).toBeNull();
+  });
+
+  it('is nothing for a browser bar coming or going, which is far smaller than a keyboard', () => {
+    expect(roomAboveKeyboard(720, 664)).toBeNull();
+    expect(roomAboveKeyboard(720, 601)).toBeNull();
+    expect(roomAboveKeyboard(720, 600)).toBe(600);
+  });
+
+  it('is nothing while the page is pinched in, when less is seen with no keyboard there', () => {
+    expect(roomAboveKeyboard(720, 360, 2)).toBeNull();
+    expect(roomAboveKeyboard(720, 400, 1.004)).toBe(400);
+  });
+
+  it('is nothing for a size that makes no sense', () => {
+    expect(roomAboveKeyboard(720, 0)).toBeNull();
+    expect(roomAboveKeyboard(720, NaN)).toBeNull();
   });
 });

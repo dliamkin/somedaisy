@@ -13,7 +13,8 @@ import { Platform } from 'react-native';
  *    Once nothing is being typed in, the page is put back at the top.
  * 3. Cover the box being typed in with the keyboard. The page is told to get shorter when the
  *    keyboard comes up, so the buttons pinned to the bottom ride above it, and the box is
- *    scrolled into view whenever it is not (see `steadyWebPage`).
+ *    scrolled into view whenever it is not (see `steadyWebPage`). A browser that does not
+ *    make the page shorter (Safari on an iPhone) has the app made shorter for it.
  */
 /**
  * Website only. Colours the page behind the app, and tells the browser which mode it is in so
@@ -62,6 +63,22 @@ export function withKeyboardRoom(viewport: string): string {
   return /interactive-widget/i.test(viewport) ? viewport : `${viewport}, interactive-widget=resizes-content`;
 }
 
+// A keyboard is taller than this. A browser's own bars change the page by less as they come and go.
+const KEYBOARD_AT_LEAST = 120;
+
+/**
+ * How tall the app has to be made when a keyboard lies over the bottom of the page and the
+ * browser has not made the page shorter for it, or null when there is nothing to make up for.
+ * `page` is the height the browser gives the page, `seen` is how much of that can be seen, and
+ * `zoom` is how far the page is pinched in (1 is not at all).
+ */
+export function roomAboveKeyboard(page: number, seen: number, zoom = 1): number | null {
+  // Pinched in, less of the page is seen with no keyboard there at all.
+  if (Math.abs(zoom - 1) > 0.01) return null;
+  if (!(seen > 0) || page - seen < KEYBOARD_AT_LEAST) return null;
+  return Math.floor(seen);
+}
+
 export function steadyWebPage(): void {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
 
@@ -80,6 +97,35 @@ export function steadyWebPage(): void {
   // it makes the page shorter instead, as a phone app's page gets shorter.
   const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (viewport) viewport.content = withKeyboardRoom(viewport.content);
+
+  // Safari on an iPhone does not do as asked (in December 2026 it has never taken that setting),
+  // and nor does an older browser on Android. There the keyboard covers the bottom of the page:
+  // the buttons pinned there, a box pinned there such as the one for a comment, and a panel that
+  // slides up from there. So the app is made only as tall as what can be seen, and is kept where
+  // it can be seen when the browser moves the page under the keyboard. Where the browser has
+  // made the page shorter itself, nothing is covered and this does nothing.
+  const app = document.documentElement;
+  let fitted = false;
+  const fit = () => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const room = roomAboveKeyboard(window.innerHeight, view.height, view.scale);
+    if (room === null) {
+      if (!fitted) return;
+      fitted = false;
+      app.style.height = '';
+      app.style.transform = '';
+      settle();
+      return;
+    }
+    fitted = true;
+    app.style.height = `${room}px`;
+    // How far down the page the part that can be seen begins, however the browser counts it.
+    const down = Math.round(view.pageTop);
+    app.style.transform = down ? `translateY(${down}px)` : '';
+  };
+  window.visualViewport?.addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('scroll', fit);
 
   // Bring the box being typed in back into view when it is not: under the keyboard, or pushed
   // off by something that appeared above it. A box that can be seen is left where it is.

@@ -10,6 +10,14 @@ describe('shareWords', () => {
     expect(shareWords({ ...base, planned_for: iso(2026, 10, 18) }, now).line).toBe('Tomorrow, 7 PM');
   });
 
+  it('leaves the time out for a plan of several days that starts anytime', () => {
+    const week = { ...base, planned_for: iso(2026, 10, 21, 0), planned_until: iso(2026, 10, 27, 0) };
+    expect(shareWords(week, now).line).toBe('Sat 21 Nov');
+    expect(shareWords({ ...week, planned_for: iso(2026, 10, 21), planned_until: iso(2026, 10, 27) }, now).line).toBe('Sat 21 Nov, 7 PM');
+    // A plan of one moment at 12 AM still says so.
+    expect(shareWords({ ...base, planned_for: iso(2026, 10, 21, 0) }, now).line).toBe('Sat 21 Nov, 12 AM');
+  });
+
   it('says a done idea is done, and when', () => {
     expect(shareWords({ ...base, done_at: iso(2026, 10, 14) }, now)).toEqual({ kind: 'done', kicker: 'WE DID IT!', line: 'Done Sat 14 Nov' });
     expect(shareWords({ ...base, done_at: iso(2026, 10, 17, 8) }, now).line).toBe('Done today');

@@ -10,7 +10,7 @@ import { BED, MAX_LEAVES, type Flower, type Stage, type Vote } from '../garden/p
 import type { GroupData, Idea, Member, Reaction } from './data';
 import { isToDo } from './list-options';
 import { lookFor } from './looks';
-import { formatPlan } from './plans';
+import { formatStart } from './plans';
 import { levelFor } from './points';
 import { daysWaiting, somedayLabel } from './someday';
 
@@ -118,9 +118,9 @@ function nameList(names: string[], most = 3): string {
  * The line under an idea's name on its sheet: who added it, who it is waiting on, that everyone
  * is in, or when it is planned for. Until it has a date, how long it has waited comes after.
  */
-export function sheetLine(idea: Pick<Idea, 'id' | 'added_by' | 'planned_for' | 'created_at'>, members: Member[], reactions: Reaction[], userId: string, now: Date): string {
+export function sheetLine(idea: Pick<Idea, 'id' | 'added_by' | 'planned_for' | 'planned_until' | 'created_at'>, members: Member[], reactions: Reaction[], userId: string, now: Date): string {
   const stage = stageOf(idea, members, reactions);
-  if (stage === 4 && idea.planned_for) return formatPlan(idea.planned_for, now);
+  if (stage === 4 && idea.planned_for) return formatStart(idea.planned_for, idea.planned_until, now);
   const nameOf = (id: string | null) => (id === userId ? 'you' : (members.find((m) => m.user_id === id)?.name ?? 'someone'));
   let line: string;
   if (stage === 1) {
