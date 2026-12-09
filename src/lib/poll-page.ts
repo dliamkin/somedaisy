@@ -6,7 +6,8 @@
 import type { GroupData, Idea, Member } from './data';
 import { siteName } from './links';
 import { placeOf, shortArea } from './places';
-import { eachOf, hasVoted, leaders, marksAmong, marksFrom, namesLine, NO_MARKS, optionsOf, picksOf, scoreWords, standing, votedCount, waitingOn, winnerOf, type Each, type Marks, type Poll, type Standing } from './polls';
+import { dayLabel } from './plans';
+import { closedPolls, eachOf, firstsWords, hasVoted, leaders, marksAmong, marksFrom, namesLine, NO_MARKS, OPTIONS_MAX, optionsOf, picksOf, scoreWords, standing, UNDO_MINUTES, votedCount, waitingOn, winnerOf, type Each, type Marks, type Poll, type Standing } from './polls';
 
 /**
  * One line about an option, under its name: where it is, or the site its link is on, or its
@@ -34,6 +35,10 @@ export type PollView = {
   options: Idea[];
   /** The options that were made for the poll, by idea id. The rest were borrowed from a list. */
   made: ReadonlySet<string>;
+  /** The options the poll holds now: all of them while it is open, and afterwards the ones made for it that did not win and are on no list. */
+  held: ReadonlySet<string>;
+  /** The options the group has since done. Only a closed poll has any. */
+  finished: ReadonlySet<string>;
   /** Whether the person looking has voted. */
   voted: boolean;
   /** Whether they can see what people chose: once they have voted, and once the poll is closed. */
@@ -65,8 +70,11 @@ export function viewPoll(group: Group, pollId: string, userId: string | null | u
   const each = eachOf(poll);
   const known = new Map<string, Idea>();
   for (const idea of done) known.set(idea.id, idea);
-  for (const idea of group.ideas) known.set(idea.id, idea);
-  for (const idea of group.held) known.set(idea.id, idea);
+  const onLists = new Set<string>();
+  for (const idea of [...group.ideas, ...group.held]) {
+    known.set(idea.id, idea);
+    onLists.add(idea.id);
+  }
   const rows = optionsOf(polls.options, pollId);
   const options = rows.flatMap((row) => {
     const idea = known.get(row.idea_id);
@@ -82,6 +90,8 @@ export function viewPoll(group: Group, pollId: string, userId: string | null | u
     closed,
     options,
     made: new Set(rows.filter((row) => row.made).map((row) => row.idea_id)),
+    held: new Set(options.filter((idea) => idea.poll_id === pollId).map((idea) => idea.id)),
+    finished: new Set(options.filter((idea) => !onLists.has(idea.id)).map((idea) => idea.id)),
     voted,
     seesPicks: voted || closed,
     votedCount: votedCount(group.members, polls.votes, pollId),
@@ -210,4 +220,188 @@ export function notVotedLine(names: readonly string[]): string | null {
   if (names.length === 1) return `${names[0]} hasn't voted yet.`;
   if (names.length === 2) return `${names[0]} and ${names[1]} haven't voted yet.`;
   return `${names.length} people haven't voted yet.`;
+}
+
+/** What the database says when the top is a tie and no winner was named. */
+const TIE_SAID = /it is a tie/i;
+
+/**
+ * Why a poll did not close, in words for the person. Someone who has not voted cannot see how the
+ * poll stands, so the database may tell them the top is a tie, and they cannot say which wins
+ * until they can see the options that tied.
+ */
+export function closeRefusal(said: string | null | undefined, seesPicks: boolean): string {
+  const words = (said ?? '').trim();
+  if (TIE_SAID.test(words) && !seesPicks) return 'It is a tie, so someone has to choose which one wins. Vote first, and you can choose.';
+  return words || 'Could not close the poll. Try again.';
+}
+
+// ---------- The closed poll ----------
+
+/** "Closed by stef · 5 of 5 voted", under the question of a closed poll. */
+export function closedLine(closer: string | null, voted: number, of: number): string {
+  return `${closer ? `Closed by ${closer}` : 'Closed'} · ${voted} of ${of} voted`;
+}
+
+/** A closed poll in its parts: what won, and the rest. */
+export type ClosedParts = {
+  /** The idea that won. Null when the poll closed with no winner, and when the idea has since been deleted. */
+  winner: Idea | null;
+  /** The winner's name, which the poll keeps even after the idea is deleted. Null when nothing won. */
+  winnerTitle: string | null;
+  /** How the winner stood. Null when there is none to show. */
+  won: Standing | null;
+  /** Every other option, in order. */
+  others: Standing[];
+};
+
+export function closedParts(view: Pick<PollView, 'poll' | 'options' | 'standing'>): ClosedParts {
+  const { poll } = view;
+  const winner = poll.winner_idea ? (view.options.find((idea) => idea.id === poll.winner_idea) ?? null) : null;
+  return {
+    winner,
+    winnerTitle: winner?.title ?? poll.winner_title ?? null,
+    won: winner ? (view.standing.find((row) => row.ideaId === winner.id) ?? null) : null,
+    others: view.standing.filter((row) => row.ideaId !== winner?.id),
+  };
+}
+
+/** Under the winner's name: "8 points · 3 first choices", or "3 votes" when everyone picked one. */
+export function wonLine(row: Pick<Standing, 'score' | 'firsts'>, each: Each): string {
+  return each === 2 ? `${scoreWords(row.score, each)} · ${firstsWords(row.firsts)}` : scoreWords(row.score, each);
+}
+
+/**
+ * Where the winner is now: "Now on your Barcelona list". Once the group has done it, it says so.
+ * Null when its list cannot be named.
+ */
+export function nowOnLine(listName: string | null | undefined, finished: boolean): string | null {
+  if (finished) return 'You have done this one';
+  const name = listName?.trim();
+  return name ? `Now on your ${name} list` : null;
+}
+
+/** How many of the rest a closed poll shows before "See all". */
+export const OTHERS_SHOWN = 3;
+
+/** What the rest are headed with: "The other 24". With no winner they are all there is: "The options". */
+export function othersHeading(count: number, hasWinner: boolean): string {
+  if (!hasWinner) return count === 1 ? 'The option' : 'The options';
+  return count === 1 ? 'The other one' : `The other ${count}`;
+}
+
+/**
+ * What is said under the rest of a closed poll. `held` is how many of them the poll still holds,
+ * which are the ones made for it. `away` is how many are not with the poll: ideas that went
+ * back to their lists, and any put on a list since. Null when there are none of either.
+ */
+export function othersNote(held: number, away: number): string | null {
+  if (held <= 0 && away <= 0) return null;
+  if (away <= 0) return held === 1 ? 'It stays here with the poll, off your lists. Open it to put it on a list.' : 'They stay here with the poll, off your lists. Open one to put it on a list.';
+  if (held <= 0) return away === 1 ? 'It is back on its list.' : 'They are back on their lists.';
+  return 'The ones made for this poll stay here, off your lists. Open one to put it on a list. The rest are on your lists.';
+}
+
+/**
+ * How many whole minutes are left to undo closing a poll, rounded up, so the last minute says 1.
+ * Zero once the time has passed. The database has the final say, on its own clock.
+ */
+export function undoMinutesLeft(closedAt: string | null | undefined, now: Date): number {
+  if (!closedAt) return 0;
+  const left = UNDO_MINUTES * 60000 - (now.getTime() - new Date(closedAt).getTime());
+  return left <= 0 ? 0 : Math.min(UNDO_MINUTES, Math.ceil(left / 60000));
+}
+
+/** Said beside "Undo": how long is left, and what undoing does. */
+export function undoLine(minutes: number): string {
+  return `${minutes === 1 ? 'For 1 more minute' : `For ${minutes} more minutes`}. Everything goes back as it was, votes included.`;
+}
+
+// ---------- The poll's menu ----------
+
+/** What the "..." of a poll offers. An open poll can be changed and closed. Any poll can be deleted. */
+export type PollMenu = { rename: boolean; add: boolean; close: boolean; remove: boolean; report: boolean };
+
+export function pollMenu(view: Pick<PollView, 'poll' | 'closed' | 'options'>, userId: string | null | undefined): PollMenu {
+  const open = !view.closed;
+  return {
+    rename: open,
+    add: open && view.options.length < OPTIONS_MAX,
+    close: open,
+    remove: true,
+    // Not for whoever started it, which the database refuses too. A poll whose starter has left can be reported by anyone.
+    report: Boolean(userId) && view.poll.started_by !== userId,
+  };
+}
+
+/** The options made for a poll that it still holds: the ones that go with the poll, or to its list, when it is deleted. */
+export function madeHeld(view: Pick<PollView, 'options' | 'made' | 'held'>): Idea[] {
+  return view.options.filter((idea) => view.made.has(idea.id) && view.held.has(idea.id));
+}
+
+/**
+ * What "Delete poll" asks, which depends on what the poll holds:
+ *   - `made`: it holds options made for it, so there are two things deleting could mean. They can
+ *     go on the poll's list as ordinary ideas, or go for good.
+ *   - `plain`: it holds none, so there is one. `says` is what becomes of the rest.
+ */
+export type DeleteAsk = { kind: 'made'; options: Idea[]; listName: string | null } | { kind: 'plain'; says: string };
+
+export function deleteAsk(view: Pick<PollView, 'poll' | 'closed' | 'options' | 'made' | 'held'>, listName: string | null | undefined): DeleteAsk {
+  const options = madeHeld(view);
+  if (options.length > 0) return { kind: 'made', options, listName: listName?.trim() || null };
+  if (!view.closed) return { kind: 'plain', says: view.options.length === 1 ? 'Its idea goes back to its list. Everyone\'s votes go with the poll.' : 'Its ideas go back to their lists. Everyone\'s votes go with the poll.' };
+  return { kind: 'plain', says: view.poll.winner_idea ? 'The winner stays on its list and keeps its Group pick label. The votes go with the poll.' : 'The ideas that were in it stay on their lists.' };
+}
+
+/** The first choice when a poll holds options made for it: "Put the 3 options on the Barcelona list, then delete the poll". */
+export function keepOptionsLabel(count: number, listName: string | null): string {
+  const what = count === 1 ? 'the option' : `the ${count} options`;
+  return `Put ${what} on ${listName ? `the ${listName} list` : 'the list'}, then delete the poll`;
+}
+
+/** The second: "Delete the poll and its 3 options". */
+export function dropOptionsLabel(count: number): string {
+  return count === 1 ? 'Delete the poll and its option' : `Delete the poll and its ${count} options`;
+}
+
+/** "2 people picked it.", for an option about to leave an open poll. Null when nobody did. */
+export function pickedByLine(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1 ? '1 person picked it.' : `${count} people picked it.`;
+}
+
+/**
+ * What to say once an option has left an open poll. `made` is whether it was made for the poll,
+ * and so deleted, or borrowed, and so back on its list. `pickers` is how many had picked it.
+ */
+export function removedLine(title: string, made: boolean, pickers: number): string {
+  const gone = made ? `${title} was deleted.` : `${title} is back on its list.`;
+  if (pickers <= 0) return gone;
+  return `${gone} ${pickers === 1 ? '1 person had picked it.' : `${pickers} people had picked it.`}`;
+}
+
+// ---------- Past polls ----------
+
+/** One closed poll as the Past polls page lists it. */
+export type PastPoll = {
+  id: string;
+  question: string;
+  /** "Garden flat won", or "No winner" for a poll closed before anyone voted. */
+  won: string;
+  /** "Closed today", "Closed yesterday", "Closed Sat 21 Nov". */
+  when: string;
+};
+
+/** A group's closed polls, the one closed last first. */
+export function pastPolls(polls: readonly Poll[], now: Date): PastPoll[] {
+  return closedPolls(polls).map((poll) => {
+    const day = dayLabel(new Date(poll.closed_at), now);
+    return {
+      id: poll.id,
+      question: poll.question,
+      won: poll.winner_title ? `${poll.winner_title} won` : 'No winner',
+      when: `Closed ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day}`,
+    };
+  });
 }

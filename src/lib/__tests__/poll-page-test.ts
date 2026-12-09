@@ -1,5 +1,38 @@
 import type { GroupData, Idea, Member } from '../data';
-import { askedLine, barPart, closeAsk, foldLabel, foldUnpicked, FOLD_FROM, isAhead, notVotedLine, nudgedLine, openPollViews, optionAbout, scoreParts, viewPoll, waitingLine, winsLine } from '../poll-page';
+import {
+  askedLine,
+  barPart,
+  closeAsk,
+  closedLine,
+  closedParts,
+  closeRefusal,
+  deleteAsk,
+  dropOptionsLabel,
+  foldLabel,
+  foldUnpicked,
+  FOLD_FROM,
+  isAhead,
+  keepOptionsLabel,
+  madeHeld,
+  notVotedLine,
+  nowOnLine,
+  nudgedLine,
+  openPollViews,
+  optionAbout,
+  othersHeading,
+  othersNote,
+  pastPolls,
+  pickedByLine,
+  pollMenu,
+  removedLine,
+  scoreParts,
+  undoLine,
+  undoMinutesLeft,
+  viewPoll,
+  waitingLine,
+  winsLine,
+  wonLine,
+} from '../poll-page';
 import { standing, type GroupPolls, type Poll, type PollOption, type PollPick } from '../polls';
 
 const member = (user_id: string, name: string): Member => ({ user_id, name, color: 'pink', photo: null });
@@ -216,5 +249,213 @@ describe('what closing a poll asks', () => {
     expect(notVotedLine(['Mom'])).toBe("Mom hasn't voted yet.");
     expect(notVotedLine(['Mom', 'Dad'])).toBe("Mom and Dad haven't voted yet.");
     expect(notVotedLine(['Mom', 'Dad', 'Ana'])).toBe("3 people haven't voted yet.");
+  });
+});
+
+describe('why a poll did not close', () => {
+  it('tells someone who cannot see the standings to vote before choosing between tied options', () => {
+    expect(closeRefusal('It is a tie. Choose which one wins.', false)).toBe('It is a tie, so someone has to choose which one wins. Vote first, and you can choose.');
+    // Someone who can see them is shown the tied options instead, so the sentence is passed on as it is.
+    expect(closeRefusal('It is a tie. Choose which one wins.', true)).toBe('It is a tie. Choose which one wins.');
+  });
+
+  it('passes on whatever else the database said, and has words when it said nothing', () => {
+    expect(closeRefusal('That poll is already closed', true)).toBe('That poll is already closed');
+    expect(closeRefusal('', true)).toBe('Could not close the poll. Try again.');
+    expect(closeRefusal(null, false)).toBe('Could not close the poll. Try again.');
+  });
+});
+
+describe('a closed poll', () => {
+  // Flat won. Loft was made for the poll and is still with it. Tapas was borrowed and is back on its list.
+  const closed = poll('p1', { closed_at: '2026-12-09T12:00:00Z', closed_by: 'bo', winner_idea: 'flat', winner_title: 'flat' });
+  const polls: GroupPolls = {
+    polls: [closed],
+    options: [option('p1', 'loft', 1), option('p1', 'flat', 2), option('p1', 'tapas', 3, false)],
+    votes: [
+      { poll_id: 'p1', user_id: 'ann' },
+      { poll_id: 'p1', user_id: 'bo' },
+    ],
+    picks: [pick('p1', 'ann', 'flat', 1), pick('p1', 'ann', 'loft', 2), pick('p1', 'bo', 'flat', 1), pick('p1', 'bo', 'tapas', 2)],
+  };
+  const group = groupOf(polls, [idea('loft', { poll_id: 'p1' })], [idea('flat', { group_pick_at: '2026-12-09T12:00:00Z' }), idea('tapas', { list_id: 'l2' })]);
+
+  it('says who closed it and how many voted', () => {
+    expect(closedLine('stef', 5, 5)).toBe('Closed by stef · 5 of 5 voted');
+    expect(closedLine(null, 2, 3)).toBe('Closed · 2 of 3 voted');
+  });
+
+  it('knows which options it still holds', () => {
+    const view = viewPoll(group, 'p1', 'cy');
+    expect([...(view?.held ?? [])]).toEqual(['loft']);
+    expect([...(view?.finished ?? [])]).toEqual([]);
+    expect(madeHeld(view!).map((o) => o.id)).toEqual(['loft']);
+  });
+
+  it('splits into the winner and the rest, in order', () => {
+    const parts = closedParts(viewPoll(group, 'p1', 'cy')!);
+    expect(parts.winner?.id).toBe('flat');
+    expect(parts.winnerTitle).toBe('flat');
+    expect(parts.won).toMatchObject({ score: 4, firsts: 2, place: 1 });
+    expect(parts.others.map((row) => [row.ideaId, row.place])).toEqual([
+      ['loft', 2],
+      ['tapas', 2],
+    ]);
+  });
+
+  it('keeps the winner as the one chosen, when the top was a tie', () => {
+    const tied: GroupPolls = { ...polls, polls: [{ ...closed, winner_idea: 'loft', winner_title: 'loft' }], picks: [pick('p1', 'ann', 'flat', 1), pick('p1', 'bo', 'loft', 1)] };
+    const parts = closedParts(viewPoll(groupOf(tied, [], [idea('loft'), idea('flat'), idea('tapas')]), 'p1', 'ann')!);
+    expect(parts.winner?.id).toBe('loft');
+    expect(parts.others.map((row) => row.ideaId)).toEqual(['flat', 'tapas']);
+  });
+
+  it('still names a winner whose idea has since been deleted', () => {
+    const gone: GroupPolls = { ...polls, polls: [{ ...closed, winner_idea: null, winner_title: 'Garden flat' }], options: polls.options.filter((o) => o.idea_id !== 'flat'), picks: polls.picks.filter((p) => p.idea_id !== 'flat') };
+    const parts = closedParts(viewPoll(groupOf(gone, [idea('loft', { poll_id: 'p1' })], [idea('tapas')]), 'p1', 'ann')!);
+    expect(parts).toMatchObject({ winner: null, winnerTitle: 'Garden flat', won: null });
+    expect(parts.others.map((row) => row.ideaId)).toEqual(['loft', 'tapas']);
+  });
+
+  it('has no winner when nobody voted', () => {
+    const none: GroupPolls = { ...polls, polls: [{ ...closed, winner_idea: null, winner_title: null }], votes: [], picks: [] };
+    const parts = closedParts(viewPoll(groupOf(none, [idea('loft', { poll_id: 'p1' }), idea('flat', { poll_id: 'p1' })], [idea('tapas')]), 'p1', 'ann')!);
+    expect(parts).toMatchObject({ winner: null, winnerTitle: null, won: null });
+    expect(parts.others).toHaveLength(3);
+  });
+
+  it('marks an option the group has since done', () => {
+    const view = viewPoll(groupOf(polls, [idea('loft', { poll_id: 'p1' })], [idea('tapas')]), 'p1', 'ann', [idea('flat')]);
+    expect([...(view?.finished ?? [])]).toEqual(['flat']);
+  });
+
+  it('says how the winner did, and where it is now', () => {
+    expect(wonLine({ score: 8, firsts: 3 }, 2)).toBe('8 points · 3 first choices');
+    expect(wonLine({ score: 2, firsts: 1 }, 2)).toBe('2 points · 1 first choice');
+    expect(wonLine({ score: 3, firsts: 3 }, 1)).toBe('3 votes');
+    expect(nowOnLine('Barcelona', false)).toBe('Now on your Barcelona list');
+    expect(nowOnLine(' ', false)).toBeNull();
+    expect(nowOnLine(null, false)).toBeNull();
+    expect(nowOnLine('Barcelona', true)).toBe('You have done this one');
+  });
+
+  it('heads the rest, and says what became of them', () => {
+    expect(othersHeading(24, true)).toBe('The other 24');
+    expect(othersHeading(1, true)).toBe('The other one');
+    expect(othersHeading(3, false)).toBe('The options');
+    expect(othersHeading(1, false)).toBe('The option');
+    expect(othersNote(24, 0)).toBe('They stay here with the poll, off your lists. Open one to put it on a list.');
+    expect(othersNote(1, 0)).toBe('It stays here with the poll, off your lists. Open it to put it on a list.');
+    expect(othersNote(0, 2)).toBe('They are back on their lists.');
+    expect(othersNote(0, 1)).toBe('It is back on its list.');
+    expect(othersNote(2, 1)).toBe('The ones made for this poll stay here, off your lists. Open one to put it on a list. The rest are on your lists.');
+    expect(othersNote(0, 0)).toBeNull();
+  });
+
+  it('counts down the minutes left to undo, and stops at none', () => {
+    const closedAt = '2026-12-09T12:00:00Z';
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-09T12:00:01Z'))).toBe(10);
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-09T12:04:30Z'))).toBe(6);
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-09T12:09:59Z'))).toBe(1);
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-09T12:10:00Z'))).toBe(0);
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-10T12:00:00Z'))).toBe(0);
+    // A phone whose clock runs behind the database's never promises more than the ten minutes.
+    expect(undoMinutesLeft(closedAt, new Date('2026-12-09T11:58:00Z'))).toBe(10);
+    expect(undoMinutesLeft(null, new Date('2026-12-09T12:00:00Z'))).toBe(0);
+    expect(undoLine(8)).toBe('For 8 more minutes. Everything goes back as it was, votes included.');
+    expect(undoLine(1)).toBe('For 1 more minute. Everything goes back as it was, votes included.');
+  });
+});
+
+describe("a poll's menu", () => {
+  const held = [idea('loft', { poll_id: 'p1' }), idea('flat', { poll_id: 'p1' })];
+  const open: GroupPolls = { polls: [poll('p1')], options: [option('p1', 'loft', 1), option('p1', 'flat', 2)], votes: [], picks: [] };
+
+  it('lets anyone change, add to, close and delete an open poll, and anyone but its starter report it', () => {
+    const view = viewPoll(groupOf(open, held), 'p1', 'bo')!;
+    expect(pollMenu(view, 'bo')).toEqual({ rename: true, add: true, close: true, remove: true, report: true });
+    expect(pollMenu(view, 'ann')).toEqual({ rename: true, add: true, close: true, remove: true, report: false });
+    expect(pollMenu(view, null).report).toBe(false);
+  });
+
+  it('offers no more options once the poll is full', () => {
+    const many = Array.from({ length: 30 }, (_, n) => `o${n}`);
+    const full: GroupPolls = { ...open, options: many.map((id, n) => option('p1', id, n)) };
+    const view = viewPoll(groupOf(full, many.map((id) => idea(id, { poll_id: 'p1' }))), 'p1', 'bo')!;
+    expect(pollMenu(view, 'bo').add).toBe(false);
+  });
+
+  it('leaves a closed poll only deleting and reporting', () => {
+    const shut: GroupPolls = { ...open, polls: [poll('p1', { closed_at: '2026-12-09T12:00:00Z', started_by: null })] };
+    const view = viewPoll(groupOf(shut, held), 'p1', 'bo')!;
+    expect(pollMenu(view, 'bo')).toEqual({ rename: false, add: false, close: false, remove: true, report: true });
+  });
+});
+
+describe('what deleting a poll asks', () => {
+  const mixed: GroupPolls = { polls: [poll('p1')], options: [option('p1', 'loft', 1), option('p1', 'flat', 2), option('p1', 'tapas', 3, false)], votes: [], picks: [] };
+  const held = [idea('loft', { poll_id: 'p1' }), idea('flat', { poll_id: 'p1' }), idea('tapas', { poll_id: 'p1' })];
+
+  it('gives two choices when the poll holds options made for it', () => {
+    const ask = deleteAsk(viewPoll(groupOf(mixed, held), 'p1', 'ann')!, ' Barcelona ');
+    expect(ask.kind).toBe('made');
+    expect(ask.kind === 'made' && ask.options.map((o) => o.id)).toEqual(['loft', 'flat']);
+    expect(ask.kind === 'made' && ask.listName).toBe('Barcelona');
+    expect(keepOptionsLabel(2, 'Barcelona')).toBe('Put the 2 options on the Barcelona list, then delete the poll');
+    expect(keepOptionsLabel(1, null)).toBe('Put the option on the list, then delete the poll');
+    expect(dropOptionsLabel(2)).toBe('Delete the poll and its 2 options');
+    expect(dropOptionsLabel(1)).toBe('Delete the poll and its option');
+  });
+
+  it('gives one when it holds only ideas from lists', () => {
+    const borrowed: GroupPolls = { ...mixed, options: [option('p1', 'loft', 1, false), option('p1', 'tapas', 2, false)] };
+    const ask = deleteAsk(viewPoll(groupOf(borrowed, held), 'p1', 'ann')!, 'Barcelona');
+    expect(ask).toEqual({ kind: 'plain', says: "Its ideas go back to their lists. Everyone's votes go with the poll." });
+  });
+
+  it('never touches a winner that is already on a list', () => {
+    const shut: GroupPolls = { ...mixed, polls: [poll('p1', { closed_at: '2026-12-09T12:00:00Z', winner_idea: 'flat', winner_title: 'flat' })] };
+    // Flat won and is on its list. Loft is still with the poll. Tapas went back.
+    const some = deleteAsk(viewPoll(groupOf(shut, [idea('loft', { poll_id: 'p1' })], [idea('flat'), idea('tapas')]), 'p1', 'ann')!, 'Barcelona');
+    expect(some.kind === 'made' && some.options.map((o) => o.id)).toEqual(['loft']);
+    // Once loft has been put on a list too, the poll holds nothing.
+    const none = deleteAsk(viewPoll(groupOf(shut, [], [idea('loft'), idea('flat'), idea('tapas')]), 'p1', 'ann')!, 'Barcelona');
+    expect(none).toEqual({ kind: 'plain', says: 'The winner stays on its list and keeps its Group pick label. The votes go with the poll.' });
+  });
+});
+
+describe('taking one option out of an open poll', () => {
+  it('says how many people picked it', () => {
+    expect(pickedByLine(0)).toBeNull();
+    expect(pickedByLine(1)).toBe('1 person picked it.');
+    expect(pickedByLine(3)).toBe('3 people picked it.');
+  });
+
+  it('says what became of it afterwards', () => {
+    expect(removedLine('Loft', true, 0)).toBe('Loft was deleted.');
+    expect(removedLine('Loft', true, 2)).toBe('Loft was deleted. 2 people had picked it.');
+    expect(removedLine('Tapas tour', false, 1)).toBe('Tapas tour is back on its list. 1 person had picked it.');
+    expect(removedLine('Tapas tour', false, 0)).toBe('Tapas tour is back on its list.');
+  });
+});
+
+describe('past polls', () => {
+  it('lists the closed ones, the one closed last first, with what won and when', () => {
+    const now = new Date(2026, 11, 9, 15, 0);
+    const at = (day: number) => new Date(2026, 11, day, 12, 0).toISOString();
+    const list = pastPolls(
+      [
+        poll('open'),
+        poll('old', { question: 'Which film?', closed_at: at(1), winner_idea: 'f', winner_title: 'Paddington' }),
+        poll('new', { closed_at: at(9), winner_idea: 'flat', winner_title: 'Garden flat' }),
+        poll('mid', { question: 'Where to eat?', closed_at: at(8), winner_idea: null, winner_title: null }),
+      ],
+      now,
+    );
+    expect(list).toEqual([
+      { id: 'new', question: 'Where do we stay?', won: 'Garden flat won', when: 'Closed today' },
+      { id: 'mid', question: 'Where to eat?', won: 'No winner', when: 'Closed yesterday' },
+      { id: 'old', question: 'Which film?', won: 'Paddington won', when: 'Closed Tue 1 Dec' },
+    ]);
   });
 });

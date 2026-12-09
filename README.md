@@ -2164,6 +2164,58 @@ a poll"), as it does for a muted list.
 The page listens for the group's "something changed" signal like the group's page does, so a
 vote from someone else moves the numbers as it is saved.
 
+**Closing a poll.** Anyone in the group can, as anyone can mark a plan as done. A poll never
+closes by itself, even when everyone has voted. "Close the poll" is beside "Change my vote"
+under the standings, and in the poll's menu for someone who has not voted. It asks first, on a
+sheet (`src/components/poll-close.tsx`), and what it asks depends on how the poll stands
+(`closeAsk` in `src/lib/poll-page.ts`):
+
+- **One option ahead:** "Garden flat wins with 8 points.", and who has not voted yet.
+- **A tie at the top:** "It's a tie. Which one wins?", with the tied options to choose from.
+- **Nobody has voted:** "Nobody has voted yet. Close it with no winner?"
+- **People have voted and the person closing has not:** they cannot see how it stands, so it
+  says that whatever is ahead wins. If the top turns out to be a tie, the database refuses, and
+  the app says to vote first, since only someone who can see the tied options can choose.
+
+The app sends the winner its screen showed. The database works the winner out itself, and
+refuses if the votes have moved on since.
+
+**The closed poll** (`src/components/poll-closed.tsx`) is the same page. It has the question,
+who closed it and how many voted, the winner as a large card ("The group picked this", its
+score, "Now on your Barcelona list", "Open the idea", and "Plan it" when its list gives dates),
+and the rest in order with their scores: three on show, and "See all". Each opens its idea,
+where one the poll still holds has "Put on a list". Under them it says what became of them. For
+ten minutes after closing there is "Closed by mistake? Undo", for anyone in the group, which
+puts everything back as it was, votes included. The database refuses to undo once one of the
+options has been given a date, marked as done or put in another poll.
+
+**The winner on its list** is an ordinary idea with two marks: a yellow "Group pick" label
+beside its list's label, which opens the poll it won, and "Picked in a poll" on its by-line. The
+yellow is the daisy's center, the same in light and dark mode, with dark words on it.
+
+**Past polls** (`src/app/group/[id]/polls.tsx`) lists the closed polls, the one closed last
+first: the question, what won, and when it closed. Each opens its closed poll. "New poll" is
+there too.
+
+**The poll's menu** is behind "..." at the top of the poll's page, and behind "..." on a poll's
+card, which opens the page with the menu already up (`src/components/poll-menu.tsx`).
+
+- **Change the question** and **Add an option**, while the poll is open.
+- **Close the poll**, while it is open.
+- **Report**, for anyone but the person who started the poll. It reports the question, the same
+  way an idea or a comment is reported, and the admin page shows it as "A poll started by Bo".
+- **Delete poll.** What it asks depends on what the poll holds (`deleteAsk`). A poll that holds
+  options made for it gives two choices: "Put the 4 options on the Barcelona list, then delete
+  the poll", which makes them ordinary ideas, or "Delete the poll and its 4 options", which
+  removes them for everyone with their comments and pictures. A poll that holds only ideas from
+  lists gives one, and they go back to their lists. A winner that is already on a list is never
+  touched, and keeps its "Group pick" label, which then opens nothing.
+
+Each option has a "..." of its own on an open poll: "Open the idea", "Report" for an option
+someone else added, and "Remove from the poll". Removing asks first. An idea from a list goes
+back to it. An option made for the poll is deleted for everyone. Someone who has voted is told
+how many people picked it before they decide, and everyone is told afterwards.
+
 The update re-issues four database functions, each the same as before with one addition: the one
 that moves a guest into an account (from update 041), and the three behind reporting (from
 update 030), so that a poll's question can be reported. If update 030, 038 or 041 is ever run
@@ -2386,7 +2438,10 @@ private browser window or on another device.
 | `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment. "Add a comment" on an idea's card opens it with the box ready to type in |
 | `src/app/group/[id]/done.tsx` | Things we did: the do-again shelf, and done ideas with the do-again question |
 | `src/app/group/[id]/stamps.tsx` | The group's rank, the ladder of ranks, points and stamps |
-| `src/app/group/[id]/pick.tsx` | Pick for us |
+| `src/app/group/[id]/pick.tsx` | Pick for us, with "Start a poll" under its choices |
+| `src/app/group/[id]/new-poll.tsx`, `src/app/group/[id]/poll-ideas.tsx` | Start a poll: its question, the list its winner goes on and its options, and choosing ideas the group already has as options |
+| `src/app/group/[id]/poll.tsx` | A poll's own page: voting, how it stands, closing it, and the closed poll |
+| `src/app/group/[id]/polls.tsx` | Past polls: the closed ones, with what won and when |
 | `src/app/group/[id]/garden.tsx` | The garden: a group's ideas as flowers round a little house |
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
@@ -2396,7 +2451,9 @@ private browser window or on another device.
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
-| `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment or a person to the people who run SomeDaisy: the rules and words, and the sheet that asks |
+| `src/lib/polls.ts`, `src/lib/poll-page.ts`, `src/lib/poll-draft.ts`, `src/lib/poll-data.ts` | Polls: the rules for scores, order and ties, what a poll's page and card show, a poll before it is started, and the database functions that change one |
+| `src/components/poll-card.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: the card on a group's page, the rows and labels, the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
+| `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy: the rules and words, and the sheet that asks |
 | `src/lib/blocks.ts`, `src/components/block-sheet.tsx`, `src/app/blocked.tsx` | Blocking a person, for yourself only: the rules and words, the question before a block, and the list of people you have blocked |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
 | `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |

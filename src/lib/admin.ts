@@ -90,7 +90,7 @@ export type GroupDetail = Omit<AdminGroup, 'members' | 'recent'> & {
 };
 
 /**
- * A report someone sent about an idea, a comment or a person (update 030). `lines` is the copy
+ * A report someone sent about an idea, a comment, a person or a poll's question (updates 030 and 042). `lines` is the copy
  * kept of what was reported, as it stood then, each part with what it is. `reporter` and `about`
  * have no id once that account is gone, and `about` is null when it was about nobody who could
  * be named. `there` says whether the thing itself is still there.
@@ -249,6 +249,7 @@ const COPIED: Record<ReportKind, [key: string, label: string][]> = {
     ['idea', 'On the idea'],
   ],
   person: [['name', 'Their name']],
+  poll: [['question', 'The question']],
 };
 
 /** The copy kept of what was reported, as lines to show. Parts that are empty are left out. */
@@ -265,7 +266,7 @@ export function reportLines(kind: ReportKind, copy: unknown): { label: string; v
 function reportFrom(row: unknown): AdminReport | null {
   const r = loose(row);
   const id = r && text(r.id);
-  const kind = r && (r.kind === 'idea' || r.kind === 'comment' || r.kind === 'person') ? r.kind : null;
+  const kind = r && (r.kind === 'idea' || r.kind === 'comment' || r.kind === 'person' || r.kind === 'poll') ? r.kind : null;
   // The id is written into a line of SQL for the person to run (`handledLine`), so it has to be one.
   if (!r || !isId(id) || !kind) return null;
   const about = text(r.about);
@@ -430,11 +431,12 @@ export function signsInWith(person: { guest: boolean; google: boolean }): string
   return person.guest ? 'Guest' : person.google ? 'Google' : 'Email';
 }
 
-/** What a report is about, in a few words: "A comment by Bo", "An idea added by Ann", "A person: Bo". */
+/** What a report is about, in a few words: "A comment by Bo", "An idea added by Ann", "A person: Bo", "A poll started by Bo". */
 export function reportHeading(report: Pick<AdminReport, 'kind' | 'about'>): string {
   const who = report.about?.name ?? null;
   if (report.kind === 'person') return `A person: ${who ?? 'someone with no name'}`;
   if (report.kind === 'comment') return `A comment by ${who ?? 'someone who has left'}`;
+  if (report.kind === 'poll') return who ? `A poll started by ${who}` : 'A poll';
   return who ? `An idea added by ${who}` : 'An idea';
 }
 
@@ -443,6 +445,7 @@ export function goneSays(report: Pick<AdminReport, 'kind' | 'there' | 'group'>):
   if (!report.group.there) return 'The group has since been deleted, with everything in it.';
   if (report.there) return null;
   if (report.kind === 'person') return 'They are no longer in the group.';
+  if (report.kind === 'poll') return 'The poll has since been deleted.';
   return report.kind === 'comment' ? 'The comment has since been deleted.' : 'The idea has since been removed.';
 }
 

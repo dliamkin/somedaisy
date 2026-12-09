@@ -24,6 +24,7 @@ import { Emoji } from './emoji';
 import { FlowerField } from './flower-outlines';
 import { ListBadge, ListBanner, ListIcon, ListTile } from './list-tile';
 import { PlaceLine } from './place-card';
+import { GroupPickLabel } from './poll-bits';
 import { Avatar, Button, Card, Chip, T } from './ui';
 
 // The card's corners.
@@ -108,6 +109,8 @@ export function IdeaCard({
   onDone,
   onNotYet,
   onMap,
+  groupPick,
+  onGroupPick,
   ring,
 }: {
   idea: Idea;
@@ -162,6 +165,10 @@ export function IdeaCard({
   onNotYet: () => void;
   /** Open the group's map on this idea. Only for an idea that has a place. */
   onMap?: () => void;
+  /** The idea won a poll: it has the "Group pick" label, and its by-line says so. */
+  groupPick?: boolean;
+  /** Open the poll it won, from the label. Absent when that poll has since been deleted. */
+  onGroupPick?: () => void;
   /**
    * For the practice round only (src/components/tour.tsx), which draws this very card and marks
    * the one button to tap: it is handed "I'm in", "Plan it" or the button that finishes a plan,
@@ -194,7 +201,9 @@ export function IdeaCard({
   const clock = idea.planned_for || done ? null : somedayLabel(idea.created_at, now);
   const about = idea.checked_at
     ? doneWords(idea.checked_at, idea.checked_by ? nameOf(idea.checked_by) : null, now)
-    : `Added by ${nameOf(idea.added_by)}${clock ? ` · ${clock}` : ''}`;
+    : // The winner of a poll says how it got here, where another idea says how long it has waited.
+      `Added by ${nameOf(idea.added_by)}${groupPick ? ' · Picked in a poll' : clock ? ` · ${clock}` : ''}`;
+  const pickLabel = groupPick ? <GroupPickLabel onPress={onGroupPick} /> : null;
   const agreed = allIn && toDo ? (members.length === 2 ? 'Both in' : "Everyone's in") : null;
   const planned = idea.planned_for ? shortSpan(idea.planned_for, idea.planned_until, now) : null;
   // The plan this card is drawn as, under "Coming up": its day, and how long there is to go.
@@ -309,13 +318,22 @@ export function IdeaCard({
                 {names}
               </View>
             )}
-            <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, right: 56, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-              {listName ? <ListBadge name={listName} icon={look.icon} color={look.color} /> : null}
+          </Pressable>
+          {/* The labels sit over the picture, beside it and not inside it, since a button must not hold another:
+              "Group pick" is one, and opens the poll the idea won. A tap on any other label goes through to the picture. */}
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, top: 12, right: 56, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+            {listName ? (
+              <View pointerEvents="none" style={{ maxWidth: '100%' }}>
+                <ListBadge name={listName} icon={look.icon} color={look.color} />
+              </View>
+            ) : null}
+            {pickLabel}
+            <View pointerEvents="none" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
               {done ? <Tag label="Done" background={colors.mint} ink={colors.mintText} tick /> : null}
               {planned && !plan ? <Tag label={planned} background={colors.button} ink={colors.onButton} /> : null}
               {agreed ? <Tag label={agreed} background={colors.mint} ink={colors.mintText} /> : null}
             </View>
-          </Pressable>
+          </View>
           {more(true)}
         </View>
       ) : null}
@@ -365,9 +383,10 @@ export function IdeaCard({
               {listName ? `${listName} · ` : ''}
               {about}
             </T>
-            {agreed ? (
-              <View style={{ flexDirection: 'row', paddingTop: 4 }}>
-                <Tag label={agreed} background={colors.mint} ink={colors.mintText} />
+            {agreed || pickLabel ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 4 }}>
+                {pickLabel}
+                {agreed ? <Tag label={agreed} background={colors.mint} ink={colors.mintText} /> : null}
               </View>
             ) : null}
           </View>

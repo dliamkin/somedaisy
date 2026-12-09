@@ -1,4 +1,5 @@
-// Reporting an idea, a comment or a person to the people who run SomeDaisy, from inside the app.
+// Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy,
+// from inside the app.
 // The rules and the words, with nothing in them that needs a phone. The sheet that asks is
 // src/components/report-sheet.tsx, and the database side is supabase/updates/030-reports.sql.
 //
@@ -8,7 +9,7 @@
 import { CONTACT } from './privacy';
 import { db } from './supabase';
 
-export type ReportKind = 'idea' | 'comment' | 'person';
+export type ReportKind = 'idea' | 'comment' | 'person' | 'poll';
 export type ReportReason = 'hateful' | 'sexual' | 'unsafe' | 'spam' | 'other';
 
 /**
@@ -40,24 +41,26 @@ export function cleanNote(text: string): string | null {
 
 /**
  * The thing being reported. `words` is what the sheet shows of it: an idea's name, a comment's
- * words, or a person's name. `name` is who an idea or a comment is by, when that is known, and
+ * words, a person's name, or a poll's question. `name` is who an idea or a comment is by, when that is known, and
  * `by` is that person's id. Neither is sent with the report: the name is for the heading, and
  * both are for offering to block that person once the report is in (src/lib/blocks.ts).
  */
 export type Reporting = { kind: ReportKind; id: string; words: string; name?: string | null; by?: string | null };
 
-/** What the sheet is headed with: "Report this idea", "Report Bo's comment", "Report Bo". */
+/** What the sheet is headed with: "Report this idea", "Report Bo's comment", "Report Bo", "Report this poll". */
 export function reportTitle(what: Reporting): string {
   if (what.kind === 'idea') return 'Report this idea';
+  if (what.kind === 'poll') return 'Report this poll';
   if (what.kind === 'person') return `Report ${what.words.trim() || 'this person'}`;
   const name = what.name?.trim();
   return name ? `Report ${name}'s comment` : 'Report this comment';
 }
 
 /**
- * Whether this person is offered "Report" for something. Not for themselves or their own
- * comment, which the database refuses too, and not for an idea they added, which they can
- * change or remove. `by` is whoever added the idea or wrote the comment, or the person's own id.
+ * Whether this person is offered "Report" for something. Not for themselves, their own comment
+ * or a poll they started, which the database refuses too, and not for an idea they added, which
+ * they can change or remove. `by` is whoever added the idea, wrote the comment or started the
+ * poll, or the person's own id.
  */
 export function canReport(by: string | null | undefined, me: string | null | undefined): boolean {
   return Boolean(me) && by !== me;
@@ -89,7 +92,7 @@ export function refusal(error: { code?: string; message?: string } | null | unde
   const said = error?.message ?? '';
   if (/a lot of reports/i.test(said)) return `That is a lot of reports for one day. For anything more, write to ${CONTACT}.`;
   if (/not in one of your groups/i.test(said)) return 'That is no longer there to report. It may just have been removed.';
-  if (/your own comment|report yourself/i.test(said)) return 'That one is your own, so there is nothing to report.';
+  if (/your own comment|your own poll|report yourself/i.test(said)) return 'That one is your own, so there is nothing to report.';
   return `We could not send your report. Try again, or write to ${CONTACT}.`;
 }
 

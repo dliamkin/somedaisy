@@ -79,15 +79,16 @@ export function VotedLabel() {
 /**
  * "Group pick", on the idea that won a poll: the yellow of the daisy's center, which is the same
  * in light and dark mode, with dark words on it and a small trophy. With `onPress` it is a button
- * that opens the poll it won.
+ * that opens the poll it won. `words` says it another way, as the closed poll does: "The group
+ * picked this".
  */
-export function GroupPickLabel({ onPress }: { onPress?: () => void }) {
+export function GroupPickLabel({ onPress, words = 'Group pick' }: { onPress?: () => void; words?: string }) {
   const { colors } = useTheme();
   const label = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.daisyCenter }}>
-      <ListIcon name="trophy" size={13} color={colors.ink} />
-      <T size={11} weight="black" color={colors.ink}>
-        Group pick
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.daisyCenter }}>
+      <ListIcon name="trophy" size={14} color={colors.ink} />
+      <T size={12} weight="black" color={colors.ink} lines={1}>
+        {words}
       </T>
     </View>
   );

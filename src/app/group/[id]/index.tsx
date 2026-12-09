@@ -32,7 +32,7 @@ import { askSummary } from '@/lib/free-days';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
 import { openPollViews, type PollView } from '@/lib/poll-page';
-import { closedPolls, openPolls } from '@/lib/polls';
+import { closedPolls, openPolls, pollWonBy } from '@/lib/polls';
 import { blockAfterReport } from '@/lib/blocks';
 import { canReport, type Reporting } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
@@ -454,7 +454,7 @@ export default function GroupScreen() {
   // The winner's list starts on the list that is showing.
   const newPoll = () => go(`new-poll${activeList ? `?list=${activeList.id}` : ''}`);
   const pollCard = (view: PollView) => (
-    <PollCard key={view.poll.id} poll={view.poll} options={view.options} all={group.lists} voted={view.voted} votedCount={view.votedCount} of={view.of} onOpen={() => go(`poll?poll=${view.poll.id}`)} />
+    <PollCard key={view.poll.id} poll={view.poll} options={view.options} all={group.lists} voted={view.voted} votedCount={view.votedCount} of={view.of} onOpen={() => go(`poll?poll=${view.poll.id}`)} onMore={() => go(`poll?poll=${view.poll.id}&menu=1`)} />
   );
   // Why the list being removed cannot be: a poll holds ideas on it, or an open poll puts its winner on it.
   const pollKeeps = (listId: string) =>
@@ -481,6 +481,7 @@ export default function GroupScreen() {
     const board = boardSummary(idea, group.checkIns, memberIds, userId, now);
     const winner = idea.winner ? (idea.winner === userId ? 'you' : (group.members.find((m) => m.user_id === idea.winner)?.name ?? null)) : null;
     const asking = comingUp ? idea.id : `card:${idea.id}`;
+    const wonPoll = idea.group_pick_at ? pollWonBy(group.polls?.polls ?? [], idea.id) : null;
     return {
       idea,
       comingUp,
@@ -514,6 +515,9 @@ export default function GroupScreen() {
       onNotYet: () => setConfirmDone(null),
       // The line that says where an idea is opens the map on it.
       onMap: () => go(`map?idea=${idea.id}`),
+      // The winner of a poll says so, and its label opens the poll it won, while that poll is still there.
+      groupPick: Boolean(idea.group_pick_at),
+      onGroupPick: wonPoll ? () => go(`poll?poll=${wonPoll.id}`) : undefined,
     };
   };
 

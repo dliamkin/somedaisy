@@ -638,7 +638,7 @@ function AdminReports({ onCounted }: { onCounted: (waiting: number) => void }) {
         </>
       )}
       <Quiet>
-        People send a report from inside the app, about an idea, a comment or a person in one of their groups. Each comes with a copy of what was reported, as it stood then. This page only shows:
+        People send a report from inside the app, about an idea, a comment, a person or a poll in one of their groups. Each comes with a copy of what was reported, as it stood then. This page only shows:
         remove what needs removing in the Supabase dashboard. A report that is dealt with is removed a year later.
       </Quiet>
     </>

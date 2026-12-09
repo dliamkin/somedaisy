@@ -51,6 +51,7 @@ describe('reportTitle', () => {
     expect(reportTitle({ kind: 'idea', id: 'i', words: 'Picnic' })).toBe('Report this idea');
     expect(reportTitle({ kind: 'comment', id: 'c', words: 'Rude', name: 'Bo' })).toBe("Report Bo's comment");
     expect(reportTitle({ kind: 'person', id: 'p', words: 'Bo' })).toBe('Report Bo');
+    expect(reportTitle({ kind: 'poll', id: 'q', words: 'Where do we stay?', name: 'Bo' })).toBe('Report this poll');
   });
 
   it('has words for a comment whose writer has left, and a person with no name', () => {
@@ -104,6 +105,9 @@ describe('sendReport', () => {
     await expect(send()).rejects.toThrow('That is a lot of reports for one day');
     fakeClient(async () => ({ data: null, error: { code: 'P0001', message: 'That is not in one of your groups' } }));
     await expect(send()).rejects.toThrow('That is no longer there to report');
+    // The database refuses a poll's question from whoever started the poll.
+    fakeClient(async () => ({ data: null, error: { code: 'P0001', message: 'You cannot report your own poll' } }));
+    await expect(send()).rejects.toThrow('That one is your own, so there is nothing to report.');
     fakeClient(async () => {
       throw new Error('offline');
     });

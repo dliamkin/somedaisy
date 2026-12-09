@@ -10,7 +10,7 @@ import { Sheet } from './sheet';
 import { Button, ErrorNote, Field, T } from './ui';
 
 /**
- * Reporting an idea, a comment or a person to the people who run SomeDaisy. It asks in two
+ * Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy. It asks in two
  * steps, so that neither is taller than a small phone with its keyboard up: first what is wrong,
  * as a short list to tap, then anything the person wants to add in their own words, and "Send
  * report". Once it has gone, the sheet says so and what the person can do meanwhile.
