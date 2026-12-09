@@ -16,6 +16,8 @@
 import { createContext, useContext } from 'react';
 
 import type { Flower, Stage as Grown } from '../garden/plan';
+import type { Comment } from './comments';
+import type { Idea, Reaction } from './data';
 import { lookFor, type ListLook } from './looks';
 import { daysFromToday, thisSaturday } from './plans';
 import { POINTS, type Completion } from './points';
@@ -51,6 +53,41 @@ export function practiceFriends(myName?: string | null): [string, string] {
 
 /** What the first friend says under the idea. */
 export const PRACTICE_COMMENT = "Yes! Let's finally do this";
+
+/** Who the newcomer is in the pretend group. The friends go by their names. */
+export const PRACTICE_ME = 'me';
+
+/**
+ * The practice idea as a real group would have it, so the round can draw it on the app's own idea
+ * card (`IdeaCard`) and not on a copy of one. A copy went out of date each time the card changed.
+ *
+ * - `idea` has no date until a day is picked, and from then on is a plan, which the card shows
+ *   under "Coming up".
+ * - `reactions` are the two friends' "I'm in" and, once the newcomer has tapped it, their own.
+ * - `latest` is what the first friend said under it.
+ * - `now` is the moment to show the card at. Once the idea is a plan, that is the moment the plan
+ *   starts: the round pretends the day has come, which is when a real plan says "Now" and its
+ *   button reads "We did it!".
+ *
+ * Null before an idea has been added.
+ */
+export function practiceCard(
+  practice: Practice,
+  friends: [string, string],
+  now: Date,
+): { idea: Idea; reactions: Reaction[]; allIn: boolean; latest: Comment; now: Date } | null {
+  if (!practice.idea) return null;
+  const id = `practice-${practice.idea.key}`;
+  const planned = stepsDone(practice.at) >= 3 ? practice.when : null;
+  const allIn = practice.at !== 'in';
+  return {
+    idea: { id, list_id: 'practice', title: practice.idea.title, link: null, note: null, added_by: PRACTICE_ME, planned_for: planned, created_at: now.toISOString() },
+    reactions: [...friends, ...(allIn ? [PRACTICE_ME] : [])].map((user_id) => ({ idea_id: id, user_id, emoji: '👍' })),
+    allIn,
+    latest: { id: 'practice-comment', idea_id: id, user_id: friends[0], body: PRACTICE_COMMENT, created_at: now.toISOString() },
+    now: planned ? new Date(planned) : now,
+  };
+}
 
 /**
  * Where someone is in the round, in order. "add", "in", "plan", "day" and "done" each wait for

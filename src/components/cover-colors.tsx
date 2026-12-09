@@ -23,10 +23,8 @@ const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
  * "Surprise me" beside them, three colours of the group's own, and whether the flower pattern is
  * drawn on top. It keeps nothing itself: `value` is the cover as it stands, and every tap hands
  * back the cover it would become, for the page to show in its preview and save when asked.
- *
- * `own` is for the three colours of the group's own. The form that makes a group leaves them out.
  */
-export function CoverColors({ value, onChange, own = true }: { value: Cover; onChange: (cover: Cover) => void; own?: boolean }) {
+export function CoverColors({ value, onChange }: { value: Cover; onChange: (cover: Cover) => void }) {
   const { colors } = useTheme();
   // Which of the three colours is being picked: its grid of colours is open under the three.
   const [well, setWell] = useState<Well | null>(null);
@@ -90,66 +88,64 @@ export function CoverColors({ value, onChange, own = true }: { value: Cover; onC
         </Grid>
       </Section>
 
-      {own ? (
-        <Section label="Or pick your own three">
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {WELLS.map(({ key, label }) => (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityLabel={`${label} colour`}
-                accessibilityState={{ expanded: well === key }}
-                onPress={() => setWell(well === key ? null : key)}
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: 8,
-                  borderRadius: 18,
-                  borderWidth: 2,
-                  // The one being picked stands out. Otherwise all three are outlined once the colours are the group's own.
-                  borderColor: well === key || (well === null && byHand) ? colors.button : colors.line,
-                  backgroundColor: colors.card,
-                }}>
-                <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: colors.line, backgroundColor: three[key] }} />
-                <T size={12} weight="extra" lines={1}>
-                  {label}
-                </T>
-              </Pressable>
-            ))}
+      <Section label="Or pick your own three">
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {WELLS.map(({ key, label }) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} colour`}
+              accessibilityState={{ expanded: well === key }}
+              onPress={() => setWell(well === key ? null : key)}
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                gap: 4,
+                padding: 8,
+                borderRadius: 18,
+                borderWidth: 2,
+                // The one being picked stands out. Otherwise all three are outlined once the colours are the group's own.
+                borderColor: well === key || (well === null && byHand) ? colors.button : colors.line,
+                backgroundColor: colors.card,
+              }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: colors.line, backgroundColor: three[key] }} />
+              <T size={12} weight="extra" lines={1}>
+                {label}
+              </T>
+            </Pressable>
+          ))}
+        </View>
+        {well ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 }}>
+            {OWN_COLORS.map((colour) => {
+              const on = value.kind === 'look' && sameColor(three[well], colour);
+              return (
+                <Pressable
+                  key={colour}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Colour ${colour}`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => pickLook({ ...three, [well]: colour })}
+                  hitSlop={2}
+                  style={{
+                    // Six to a row.
+                    flexBasis: '14%',
+                    flexGrow: 1,
+                    height: 44,
+                    borderRadius: 14,
+                    borderWidth: on ? 3 : 2,
+                    borderColor: on ? colors.button : colors.line,
+                    backgroundColor: colour,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  {on ? <CheckIcon color={textOn(colour)} /> : null}
+                </Pressable>
+              );
+            })}
           </View>
-          {well ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 }}>
-              {OWN_COLORS.map((colour) => {
-                const on = value.kind === 'look' && sameColor(three[well], colour);
-                return (
-                  <Pressable
-                    key={colour}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Colour ${colour}`}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => pickLook({ ...three, [well]: colour })}
-                    hitSlop={2}
-                    style={{
-                      // Six to a row.
-                      flexBasis: '14%',
-                      flexGrow: 1,
-                      height: 44,
-                      borderRadius: 14,
-                      borderWidth: on ? 3 : 2,
-                      borderColor: on ? colors.button : colors.line,
-                      backgroundColor: colour,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}>
-                    {on ? <CheckIcon color={textOn(colour)} /> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </Section>
-      ) : null}
+        ) : null}
+      </Section>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
         <T size={15} weight="extra" style={{ flex: 1 }}>

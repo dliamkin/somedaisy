@@ -9,6 +9,7 @@ import { Button, Card, Chip, ErrorNote, Loading, Screen, T, TopBar } from '@/com
 import { fetchGroup, type GroupData, type Idea } from '@/lib/data';
 import { optionsOf } from '@/lib/list-options';
 import { lookFor } from '@/lib/looks';
+import { mutedIds, mutedLast } from '@/lib/list-mutes';
 import { ANY, pickOne, pickPool, SETTINGS, tagLine, TAKES, type PickFilter } from '@/lib/pick';
 import { useTheme } from '@/lib/theme';
 
@@ -70,7 +71,9 @@ export default function PickForUs() {
     );
   }
 
-  const pool = pickPool(group, filter);
+  // The lists this person has muted are left out of "Any list". Each can still be picked from by name.
+  const muted = mutedIds(group.mutedLists);
+  const pool = pickPool(group, filter, muted);
   // Something picked earlier may have been given a date or removed since. Then it is no longer shown.
   const chosen: Idea | null = picked ? (pool.find((i) => i.id === picked.id) ?? null) : null;
   const spinning = flash !== null;
@@ -151,10 +154,15 @@ export default function PickForUs() {
           </T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Chip label="Any list" selected={filter.listId === null} onPress={() => change({ listId: null })} />
-            {group.lists.map((l) => (
-              <Chip key={l.id} label={l.name} selected={filter.listId === l.id} onPress={() => change({ listId: l.id })} />
+            {mutedLast(group.lists, muted).map((l) => (
+              <Chip key={l.id} label={l.name} quiet={muted.has(l.id)} selected={filter.listId === l.id} onPress={() => change({ listId: l.id })} />
             ))}
           </View>
+          {group.lists.some((l) => muted.has(l.id)) ? (
+            <T size={13} color={colors.textMuted}>
+              &quot;Any list&quot; leaves out the lists you muted.
+            </T>
+          ) : null}
         </View>
       ) : null}
 

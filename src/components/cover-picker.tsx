@@ -27,8 +27,9 @@ export type FreshPhoto = { picture: ChosenPicture; version: number };
 
 /**
  * What a group's cover is made of, to choose from: colours, or a photo. It is the part of the
- * cover picker under the preview, and the form that makes a group has the same one, so a cover
- * can be anything from the start.
+ * cover picker under the preview, and the form that makes a group has the same one, whole, so a
+ * cover can be anything from the start. Neither page leaves any of it out: what one offers, the
+ * other does.
  *
  * It keeps none of what is chosen: `cover` is the cover as it stands and every choice is handed
  * back through `onChange`, for the page to show in its preview and save when asked. A photo of
@@ -43,7 +44,6 @@ export function CoverPicker({
   onChange,
   path,
   half = 'colors',
-  own = true,
   kept,
   pending,
   busy,
@@ -58,8 +58,6 @@ export function CoverPicker({
   path: string;
   /** The half on show to begin with. */
   half?: CoverHalf;
-  /** Whether the three colours of the group's own are offered (see `CoverColors`). */
-  own?: boolean;
   /** True when the group already has a photo saved, which choosing a colour would remove. */
   kept?: boolean;
   /** True while the cover on show is a photo chosen here and not yet sent. */
@@ -138,7 +136,7 @@ export function CoverPicker({
               Pick a colour to use it in place of the photo.{kept ? ' The photo is removed when you save.' : ''}
             </T>
           ) : null}
-          <CoverColors value={cover} onChange={onChange} own={own} />
+          <CoverColors value={cover} onChange={onChange} />
         </>
       ) : (
         <View style={{ gap: 12 }}>

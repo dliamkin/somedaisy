@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -427,6 +427,7 @@ export function Chip({
   outlined,
   soft,
   small,
+  quiet,
   before,
   after,
   count,
@@ -449,6 +450,8 @@ export function Chip({
   soft?: boolean;
   /** Shorter and with smaller words, for a row of votes on a card. It can still be tapped a little outside its edge. */
   small?: boolean;
+  /** Fainter than the chips beside it until it is chosen, for something that has been set aside, such as a muted list. */
+  quiet?: boolean;
   /** A small picture before the words, such as an emoji. */
   before?: ReactNode;
   /** A number after the words, smaller and fainter: how many things the chip stands for. */
@@ -483,6 +486,7 @@ export function Chip({
         borderStyle: dashed ? 'dashed' : 'solid',
         borderColor: dashed ? colors.outline : hairline ? colors.line : active && soft ? colors.button : active && !dark ? colors.accent : outlined ? colors.outline : 'transparent',
         backgroundColor: dashed ? 'transparent' : active ? (dark ? colors.tabOn : soft ? colors.voteOn : colors.selected) : colors.card,
+        opacity: quiet && !active ? 0.6 : 1,
         },
       ]}>
       {before}
@@ -628,6 +632,10 @@ export function Field({
  * On a phone, on a page that offers it (see `BringUpContext`), tapping the box first slides it to
  * the top of the page, and the keyboard comes up once it is there. Until the box is being typed
  * in, the whole of it takes that tap, the magnifying glass included.
+ *
+ * With `openNow` the box is one that a button has just brought onto the page: it is typed in
+ * straight away, slid up first in the same way. `onLeftEmpty` is told when the box stops being
+ * typed in with nothing in it, so the page can put it away again.
  */
 export function SearchBox({
   label,
@@ -635,6 +643,8 @@ export function SearchBox({
   onChangeText,
   placeholder,
   maxLength,
+  openNow,
+  onLeftEmpty,
 }: {
   /** What the box searches, for a screen reader. */
   label: string;
@@ -642,6 +652,8 @@ export function SearchBox({
   onChangeText: (v: string) => void;
   placeholder?: string;
   maxLength?: number;
+  openNow?: boolean;
+  onLeftEmpty?: () => void;
 }) {
   const { colors, dark } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -649,6 +661,20 @@ export function SearchBox({
   const typing = useContext(TypingContext);
   const bringUp = useContext(BringUpContext);
   const lifts = Platform.OS !== 'web' && bringUp !== null;
+  // Once, when the box first appears. On the website it is typed in before the tap that brought it
+  // is over, since a phone's browser only brings its keyboard up for a tap. On a phone the box is
+  // given a moment to take its place, then slid up as a tap on it would.
+  const opened = useRef(!openNow);
+  useLayoutEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (!lifts || !bringUp) {
+      box.current?.focus();
+      return;
+    }
+    const frame = requestAnimationFrame(() => bringUp(box.current, () => box.current?.focus()));
+    return () => cancelAnimationFrame(frame);
+  }, [lifts, bringUp]);
   // A box that goes away while it is being typed in is no longer the one to keep in view.
   useEffect(() => {
     const mine = box.current;
@@ -690,6 +716,7 @@ export function SearchBox({
         onBlur={() => {
           setFocused(false);
           typing(box.current, false);
+          if (!value) onLeftEmpty?.();
         }}
         autoCapitalize="none"
         autoCorrect={false}
@@ -722,7 +749,15 @@ export function SearchBox({
         ) : null}
       </View>
       {value ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => onChangeText('')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          onPress={() => {
+            onChangeText('');
+            // Emptied to type something else: the box is still the one being typed in.
+            box.current?.focus();
+          }}
+          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <CloseIcon color={colors.textMuted} />
         </Pressable>
       ) : null}
@@ -803,7 +838,6 @@ export function CircleButton({
   label,
   flat,
   white,
-  edged,
 }: {
   children: ReactNode;
   onPress: () => void;
@@ -812,8 +846,6 @@ export function CircleButton({
   flat?: boolean;
   /** White in every mode, for a button on a group's cover, which does not change with the mode. Give it a dark icon. */
   white?: boolean;
-  /** An outline in place of the shadow, for a button at the start of a row of chips. */
-  edged?: boolean;
 }) {
   const { colors, shadow } = useTheme();
   return (
@@ -823,8 +855,7 @@ export function CircleButton({
       onPress={onPress}
       style={[
         { width: 44, height: 44, borderRadius: 22, backgroundColor: white ? colors.white : colors.card, alignItems: 'center', justifyContent: 'center' },
-        edged ? { borderWidth: 2, borderColor: colors.outline } : null,
-        flat || edged ? null : shadow,
+        flat ? null : shadow,
       ]}>
       {children}
     </Pressable>

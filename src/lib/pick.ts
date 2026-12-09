@@ -65,13 +65,16 @@ export function approved(ideaId: string, members: Member[], reactions: Reaction[
  * The ideas to pick among: approved, with no date yet, not already marked as done on a checklist,
  * and fitting what was asked for. An idea with no tag for something is never left out because of
  * it. With a time chosen, ideas that take that long or less are in.
+ *
+ * `muted` are the lists the person picking has muted (see `src/lib/list-mutes.ts`). Picking from
+ * every list leaves those out. Picking from one list, muted or not, is asking for that list.
  */
-export function pickPool(group: { ideas: Idea[]; members: Member[]; reactions: Reaction[] }, filter: PickFilter): Idea[] {
+export function pickPool(group: { ideas: Idea[]; members: Member[]; reactions: Reaction[] }, filter: PickFilter, muted: ReadonlySet<string> = new Set()): Idea[] {
   const order = TAKES.map((t) => t.value);
   const limit = filter.time ? order.indexOf(filter.time) : order.length - 1;
   return group.ideas.filter((idea) => {
     if (idea.planned_for || idea.checked_at) return false;
-    if (filter.listId && idea.list_id !== filter.listId) return false;
+    if (filter.listId ? idea.list_id !== filter.listId : muted.has(idea.list_id)) return false;
     if (isTakes(idea.takes) && order.indexOf(idea.takes) > limit) return false;
     if (filter.setting && isSetting(idea.setting) && idea.setting !== filter.setting) return false;
     return approved(idea.id, group.members, group.reactions, filter.undecided);

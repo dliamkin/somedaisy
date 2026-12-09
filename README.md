@@ -436,8 +436,8 @@ and daisy, and changes with every tap. Under it are the four classic colours, th
 changes for anyone else until "Save cover" is tapped, and any member can change it.
 
 The form that makes a group (`src/app/new-group.tsx`) has the same preview and the same picker,
-colours and photo both, since the two pages share one (`src/components/cover-picker.tsx`). Only
-the three colours of a group's own are left for the settings, to keep the form short. A group
+colours and photo both, since the two pages share one (`src/components/cover-picker.tsx`). The
+picker takes no setting that hides part of it, so whatever one page offers the other does. A group
 does not exist until "Create group" is tapped, so a cover chosen on the form is saved in three
 steps: the group is made with a classic colour, as it always was; a photo of the person's own is
 then sent to the new group's folder (`coverIn` in `src/lib/covers.ts` points the cover at it);
@@ -708,10 +708,12 @@ The first time a person picks their name, on the welcome screen or on an invite 
 and two pretend friends, and the newcomer does the five things a real group does:
 
 1. **Add an idea**: tap **Add** on one of three ideas.
-2. **Say you're in**: the two friends are already in, so tapping **I'm in** makes it everyone.
-3. **Pick a day**: tap **Plan it**, then one of the days.
-4. **Go and do it**: tap **We did it!**, which brings the real "You did it" screen, with the
-   points and the stamp a group's first done thing earns.
+2. **Say you're in**: the idea is on a card, as in a group. The two friends are already in, so
+   tapping **I'm in** makes it everyone.
+3. **Pick a day**: tap **Plan it** on the card, then one of the days.
+4. **Go and do it**: the idea is now a plan under "Coming up", as at the top of a group's page.
+   Tap **We did it!**, which brings the real "You did it" screen, with the points and the stamp
+   a group's first done thing earns.
 5. **See your garden**: tap **Garden**, on a small copy of the top of a group's page, which is
    where a real group has that button. The pretend group's garden opens: the real garden (see
    "The garden" below), drawn from made-up flowers, one at each point of an idea's growing. A
@@ -739,11 +741,29 @@ the rules of the round are these, and a change to it should keep them:
   round the button itself, wherever it is on the screen, so nothing has to be measured.
 - The buttons are the app's own, with the words they have in a real group (**I'm in**, **Eh**,
   **Plan it**, **We did it!**), so what is learned in the round is found again in a group.
+- What the buttons are on is the app's own too, and never a copy of it. The idea is drawn by
+  `IdeaCard`, the card a group's page uses, from a pretend idea, pretend people and pretend
+  votes (`practiceCard` in `src/lib/tour.ts`), and its plan sits under the real "Coming up"
+  heading (`ComingUp`). The celebration and the garden are the real ones as well. The round used
+  to draw its own copies of the card, and they showed an old card for as long as nobody
+  remembered to redraw them. Now a change to the card is a change to the round. The card takes
+  one thing for the round's sake, `ring`, which is how the round puts its mark round one of the
+  card's buttons. The card's other buttons (the menu, "+ emoji", the comments, "Change date",
+  "Calendar") are there as in a group and do nothing in the round.
+- The step is never moved further than it has to be. On a small phone the plan's card is taller
+  than the room under the words, so the button that glows asks to be seen and the step moves up
+  by just enough for it (`show` in `tour.tsx`). The line that names the button stays on screen
+  with it.
 - It always says that it is practice: "Practice round" at the top, "Your pretend group" over the
   idea, and a line at the foot saying nothing is saved or sent. Nothing is: the round keeps what
   was tapped in memory and never talks to the database.
 - A tap that does not belong to the step on show does nothing, so tapping twice cannot skip one.
   **Eh** is answered with a line saying it is a fine answer in a real group.
+- Two things are simpler than in a group, to keep to one tap a step. Picking a day is one tap on
+  a day, where a group's page for it has a calendar, a time and a button to save. And **We did
+  it!** finishes the plan at once, where a group is asked to be sure first. The round pretends
+  the day has come, so the plan reads "Today" and "Now" and its button is the filled **We did
+  it!**, not the quiet "Did it early" a plan has before its time.
 
 The garden's drawing code is large, so the round fetches it only when it reaches that step
 (`src/components/tour-garden.tsx`, loaded by `tour.tsx`), and the website's first page is no
@@ -831,10 +851,8 @@ app asks which is meant: "Take it off the calendar" removes the date and leaves 
 list, and "Delete the idea" removes the idea for everyone, as "Remove" on the page that edits an
 idea does (`src/components/remove-plan.tsx`). Neither needs anything new in the database.
 
-A plan under "Coming up" at the top of the group's page has the same "Delete", after "Change
-date", and it asks the same question. It is on the plan's own card when there is one plan, and on
-the sheet a plan opens on when there are several. It steps aside while "Did it early" or "We did
-it!" is asking to be sure.
+A plan under "Coming up" at the top of the group's page has the same "Delete", and it asks the
+same question. It is in the menu behind the "..." button on the plan's card, under "Edit".
 
 For something the group did:
 
@@ -1148,13 +1166,29 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
       on another. The garden says when it has been drawn (`onReady` in
       `src/components/garden-view.tsx`).
     - Its taps are still counted, for a surprise that may come later; nothing reads the count.
-- **Coming up** (`src/components/coming-up.tsx`), with the Calendar pill at the right of its
-  heading. One plan is a card with its buttons on it. More than one go in a row that slides
-  sideways, and tapping one opens it on a sheet that slides up (`src/components/sheet.tsx`), which
-  is where "Change date", "Delete", "Did it early" and "We did it!" are then. With no plans the heading
-  reads "Nothing coming up" and the Calendar pill stays, since the calendar also shows what the
-  group has done. That case is not in the handoff: without it there would be no way to the
-  calendar.
+- **Coming up** (`src/components/coming-up.tsx`), with a "Calendar" link at the right of its
+  heading. An idea with a date is shown once, here, and not among the ideas further down. It is
+  the idea's own card (`IdeaCard` with `comingUp`), marked as a plan in three ways: an outline in
+  the button colour round the whole card, the faint flowers behind everything below the picture,
+  and the date. The day is in a box at the foot of the picture with the name beside it, "Did it
+  early" (or "We did it!") is where "Plan it" was, and a line under the votes says when the plan
+  is and how long there is to go, with "Change date" at its right. Where that line runs out of
+  room, how long there is to go is left out. A plan without a picture has its list's colour and
+  icon where the picture would be, the same shape (`ListBanner` in
+  `src/components/list-tile.tsx`), so every plan's card is built the same way. More than one plan
+  go in a row that slides sideways, soonest first, each a whole card a little narrower than the
+  page so the next one shows at the edge. The cards in the row are all as tall as the tallest: the
+  room left over goes above the votes, so the votes, the date and the comments line up along the
+  foot of every card. With no plans the heading reads "Nothing coming up" and the Calendar link
+  stays, since the calendar also shows what the group has done.
+
+  A plan still counts on its list's tab, and "Coming up" shows every plan whichever tab is
+  picked. A list whose ideas all have dates says so under its tab. Search finds a plan as well,
+  on a card among what it found, since by then "Coming up" may be off the top of the screen.
+- **The "Ideas" heading** (`src/components/ideas-heading.tsx`): "Ideas" at the left, and at the
+  right two small round buttons, search and the page of every list. The search button turns the
+  whole row into the search box, with the keyboard up and "Cancel" at its right. "Cancel" empties
+  the box and brings the heading back, and so does leaving the box with nothing typed in it.
 - **The row of lists** (see below).
 - **The ideas** (`src/components/idea-card.tsx`). An idea with a picture gets a picture card: the
   picture across the top, the name in white over its darkened foot, and small labels for its list,
@@ -1176,8 +1210,8 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
 
 The group's page shows its lists as one row of tabs that slides sideways
 (`src/components/list-strip.tsx`), so the row stays one line tall however many lists there are.
-Each tab says how many ideas its list holds. A round button at the start of the row stays put
-while the tabs slide, and opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
+Each tab says how many ideas its list holds, and the row starts at the page's left edge. A round
+button on the "Ideas" heading over the row opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
 the other in order of name, each with its icon and how many ideas it holds, and from eight lists
 up a box to type part of a name in. Tapping a list there shuts the page and shows that list, and
 the row of tabs moves to bring its tab into view.
@@ -1187,17 +1221,14 @@ are more tabs out of view, at the left, the right or both, the tabs fade into th
 a small arrow points that way. At an end of the row that side has neither, so the row starts
 with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`.
 
-How the row is moved depends on what it is moved with. With a finger (the phone app, and the
-website on a phone or a tablet) there is no scrollbar and the arrows only point. With a mouse
-an arrow can be clicked to move the row along, the wheel slides the row, since a wheel only turns
-up and down, and a slim scrollbar under the tabs can be dragged. The scrollbar is for a computer
-only. The website decides with one media query, `FINGER_QUERY` in `src/lib/sideways.ts`, used
-both by the CSS rule that hides the bar and by the row itself: a finger is the main way of
-pointing, or nothing can hover, or the screen can be touched and the page is no wider than 640
-dots. The third is for phones with a pen, which say the pen is a mouse. It also takes the bar
-off a computer whose window is that narrow and whose screen can be touched, where the arrows and
-the wheel still move the row. Checked in headless Chrome only: it stands in for a phone and a
-tablet, and has not been tried on a real phone that shows the bar.
+How the row is moved depends on what it is moved with. There is no scrollbar under it for
+either. With a finger (the phone app, and the website on a phone or a tablet) the arrows only
+point. With a mouse an arrow can be clicked to move the row along, and the wheel slides the row,
+since a wheel only turns up and down. The website decides which with one media query,
+`FINGER_QUERY` in `src/lib/sideways.ts`: a finger is the main way of pointing, or nothing can
+hover, or the screen can be touched and the page is no wider than 640 dots. The third is for
+phones with a pen, which say the pen is a mouse. The row of plans under "Coming up" goes by the
+same query, and does keep a scrollbar for a mouse, which has no arrows there.
 
 A list's own menu is on its tab, so it takes no room on the page. The tab of the list on show
 has three small dots and opens the menu when tapped again. Holding a finger on any list's tab
@@ -1221,6 +1252,48 @@ comes back into view. No form opens the keyboard by itself, so the whole form is
 "Which list?" on the forms for an idea (`ListChooser` in `src/components/list-chooser.tsx`) is a
 row of chips for up to six lists. With more, the form shows only the chosen list, and tapping it
 opens every list in order of name, with the same box to find one by name.
+
+### Muting a list
+
+A group can keep a list that only some of its people care about: a trip has a list for each
+city, and not everyone is going to every city. Whoever is not going can mute that list, for
+themselves only. Nobody else is affected, and nobody else can see who has muted what.
+
+For that person a muted list's ideas stay out of "Newest" and out of "Coming up", "Pick for us"
+leaves them out of "Any list", and the list sends them no notifications. The garden, the
+calendar and the group's card on Home are the group's own and still show everything.
+
+A muted list is never out of reach. It keeps its tab, after the lists the person follows,
+fainter and with a bell with a line through it where the count was. Opening it shows its ideas
+and its plans as usual, under a note that says it is muted, with "Unmute". At the foot of
+"Newest" one line says how much is being left out ("3 ideas in Barcelona are not shown here. You
+muted that list."), and a search on "Newest" says when what it looked for is on a muted list.
+
+There are two places to mute, both on the list itself, so the group's page has no new button:
+
+- **The list's menu** (the dots on its tab, or holding the tab) starts with "Mute for me", or
+  "Unmute", with a line under it that says what that does.
+- **The page of every list** has a bell at the end of each row. Tapping it mutes the list where
+  it stands. Muted lists go last, under "Muted for you".
+
+It is kept in the database, not on the device (`supabase/updates/038-list-mutes.sql`, table
+`list_mutes`). Everyone who uses the app is a person in the database, a guest as much as an
+account, so it works for someone who only ever opens the same link on the same phone, follows an
+account from device to device, and comes along when a guest signs in to an account. A person
+can read their own mutes and nobody else's, and only `set_list_muted` writes them. Leaving a
+group forgets what was muted there.
+
+The update re-issues five database functions, each the same as before with one addition: the
+function that sends every notification (from update 032), the three older notifications that do
+not name their idea (a reaction to your idea and the reminder of a plan from update 001, the
+nudge from update 024), and the one that moves a guest into an account (from update 008). If
+update 001, 008, 024 or 032 is ever run again, run 038 again after it. Its tests are in
+`supabase/tests/list-mutes.test.mjs`.
+
+Without the update the app works as before: every list is followed and nothing offers to mute
+one. The rules the screens share are in `src/lib/list-mutes.ts`, the bell and the note are
+`src/components/list-mute.tsx`, and muting from the group's page answers at once and saves
+behind that (`muteList` in `src/app/group/[id]/index.tsx`).
 
 ### Reactions on comments
 
@@ -1339,7 +1412,8 @@ Three things keep a group with hundreds of ideas working.
   same way, in an order no two rows share.
 - **"Show more".** The group's page and "Things we did" draw 25 cards, then a "Show more" button
   that adds 25. Everything is already loaded, so the button asks the database for nothing.
-- **Search.** Once a group has six ideas its page has a search box. It looks through names,
+- **Search.** Once a group has six ideas the "Ideas" heading on its page has a search button,
+  which opens the search box in the heading's place. It looks through names,
   notes, links, tags and list names as each letter is typed (`src/lib/search.ts`), in the list
   that is picked, or in every list on "Newest". It asks the database for nothing either. Ideas
   that are done are not searched.
@@ -1393,7 +1467,8 @@ as a picture says that a picture cannot let anyone join, and links to the Invite
 For when the group is free and cannot decide. "Pick for us" on a group's page asks how much time
 there is, staying in or going out, and which list, then picks one idea by chance from those
 everyone is in on that have no date yet. It can also take in ideas still waiting on someone, but
-never one somebody said "Eh" to. The rules are in `src/lib/pick.ts`.
+never one somebody said "Eh" to. "Any list" leaves out the lists the person picking has muted
+(see "Muting a list"). The rules are in `src/lib/pick.ts`.
 
 An idea can carry two optional tags, set when adding or editing it: how long it takes and
 staying in or going out. An idea without a tag is never left out because of it. The tags need
