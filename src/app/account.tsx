@@ -7,6 +7,7 @@ import { DeleteAccount } from '@/components/delete-account';
 import { GoogleButton, OrLine } from '@/components/google-button';
 import { LegalLinks } from '@/components/legal-links';
 import { Avatar, Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
+import { BLOCKED_TITLE } from '@/lib/blocks';
 import {
   AccountError,
   cleanEmail,
@@ -84,6 +85,8 @@ function SignedIn({ email }: { email: string }) {
         <Button label="Change name or colour" kind="outline" small onPress={() => router.push('/profile' as never)} />
       </Card>
       <Button label="Notification settings" kind="outline" small onPress={() => router.push('/notifications' as never)} />
+      {/* Everyone this person has blocked, in any group, with the way to unblock each. */}
+      <Button label={BLOCKED_TITLE} kind="outline" small onPress={() => router.push('/blocked' as never)} />
       <AppearanceRow />
       {/* The practice round a newcomer is given once, for anyone who would like to go through it again. */}
       <Button label={REDO_TOUR} kind="outline" small onPress={showTour} />
@@ -257,6 +260,8 @@ function Guest({ guest }: { guest: Profile | null }) {
         />
       ) : null}
       {hasProfile ? <Button label="Change name or colour" kind="ghost" small onPress={() => router.push('/profile' as never)} disabled={busy} /> : null}
+      {/* A guest can block people too, so the list of them is here as well. */}
+      {hasProfile ? <Button label={BLOCKED_TITLE} kind="ghost" small onPress={() => router.push('/blocked' as never)} disabled={busy} /> : null}
       {/* A guest's settings are on this page too, so the way back to the practice round is as well. */}
       {hasProfile ? <Button label={REDO_TOUR} kind="ghost" small onPress={showTour} disabled={busy} /> : null}
       {hasProfile ? <DeleteAccount guest disabled={busy || googleBusy} /> : null}

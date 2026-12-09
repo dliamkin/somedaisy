@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { blockedNote, blockLabel, blockOffer, blockTitle, UNBLOCK_WHERE, type Person } from '@/lib/blocks';
 import { MEANWHILE, NOTE_MAX, REASONS, reportTitle, sendReport, thanks, WHO_SEES, type Reporting, type ReportReason, type Sent } from '@/lib/reports';
 import { useTheme } from '@/lib/theme';
 
+import { BlockConfirm } from './block-sheet';
 import { Sheet } from './sheet';
 import { Button, ErrorNote, Field, T } from './ui';
 
@@ -13,18 +15,28 @@ import { Button, ErrorNote, Field, T } from './ui';
  * as a short list to tap, then anything the person wants to add in their own words, and "Send
  * report". Once it has gone, the sheet says so and what the person can do meanwhile.
  *
+ * One of those things is offered there and then: "Block Sam", for the person the report is
+ * about, or who wrote the comment or added the idea. `block` is that person, worked out by the
+ * page with `blockAfterReport`, and is left out when there is nobody to offer. Tapping it turns
+ * the sheet into the question (src/components/block-sheet.tsx), and `onBlocked` tells the page
+ * once it is done, so the page can show what has changed.
+ *
  * Nothing here tells the group. What the report keeps and who reads it is in
  * supabase/updates/030-reports.sql.
  *
  * Like any sheet, it has to be placed last in the page's outermost box.
  */
-export function ReportSheet({ groupId, what, onClose }: { groupId: string; what: Reporting; onClose: () => void }) {
+export function ReportSheet({ groupId, what, block, onBlocked, onClose }: { groupId: string; what: Reporting; block?: Person | null; onBlocked?: () => void; onClose: () => void }) {
   const { colors } = useTheme();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
+  // The person being asked about, while the thanks has turned into "Block Sam?", and the person
+  // blocked from here. Each is kept whole: once someone is blocked the page stops offering them.
+  const [asking, setAsking] = useState<Person | null>(null);
+  const [blocked, setBlocked] = useState<Person | null>(null);
 
   const send = async () => {
     if (busy || !reason) return;
@@ -39,6 +51,36 @@ export function ReportSheet({ groupId, what, onClose }: { groupId: string; what:
     }
   };
 
+  if (sent && asking) {
+    return (
+      <Sheet title={blockTitle(asking.name)} onClose={onClose}>
+        <BlockConfirm
+          person={asking}
+          onCancel={() => setAsking(null)}
+          onDone={() => {
+            setBlocked(asking);
+            setAsking(null);
+            onBlocked?.();
+          }}
+        />
+      </Sheet>
+    );
+  }
+
+  if (sent && blocked) {
+    return (
+      <Sheet title={blockedNote(blocked.name, true)} onClose={onClose}>
+        <T size={15} weight="medium" style={{ paddingHorizontal: 4 }}>
+          {thanks(sent).words}
+        </T>
+        <T size={14} weight="medium" color={colors.textMuted} style={{ paddingHorizontal: 4 }}>
+          {UNBLOCK_WHERE}
+        </T>
+        <Button label="Done" onPress={onClose} />
+      </Sheet>
+    );
+  }
+
   if (sent) {
     const said = thanks(sent);
     return (
@@ -49,6 +91,13 @@ export function ReportSheet({ groupId, what, onClose }: { groupId: string; what:
         <T size={14} weight="medium" color={colors.textMuted} style={{ paddingHorizontal: 4 }}>
           {MEANWHILE}
         </T>
+        {/* Said only when it can be done: not for someone already blocked, or before update 041. */}
+        {block ? (
+          <T size={14} weight="medium" color={colors.textMuted} style={{ paddingHorizontal: 4 }}>
+            {blockOffer(block.name)}
+          </T>
+        ) : null}
+        {block ? <Button label={blockLabel(block.name, false)} kind="outline" onPress={() => setAsking(block)} /> : null}
         <Button label="Done" onPress={onClose} />
       </Sheet>
     );

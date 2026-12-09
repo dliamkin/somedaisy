@@ -1,3 +1,4 @@
+import { blockedIds, fromOthers } from './blocks';
 import { countByIdea, latestByIdea, type Comment } from './comments';
 import { coverChange, NO_COVERS, type Cover } from './covers';
 import { COUNTED, everyRow } from './every-row';
@@ -112,7 +113,7 @@ export type GroupData = {
   reactions: Reaction[];
   /** How many comments each idea has, by idea id. Ideas with none are left out. */
   commentCounts: Record<string, number>;
-  /** The newest two comments on each idea, older one first, to show on its card. */
+  /** The newest two comments on each idea, older one first, to show on its card. Comments from someone the person looking has blocked are left out. */
   latestComments: Record<string, Comment[]>;
   /** The points the group has earned by doing things. Null when points are not set up in the database yet (update 008). */
   points: number | null;
@@ -124,6 +125,8 @@ export type GroupData = {
   checkIns: CheckIn[] | null;
   /** The lists the person looking has muted, by id (see `src/lib/list-mutes.ts`). Null when muting a list is not set up in the database yet (update 038). */
   mutedLists: string[] | null;
+  /** The people the person looking has blocked, by id, in any group (see `src/lib/blocks.ts`). Null when blocking is not set up in the database yet (update 041). */
+  blocked: string[] | null;
 };
 
 type MemberProfile = { name: string; color: string; photo_url?: string | null };
@@ -185,7 +188,7 @@ export async function fetchGroups(): Promise<GroupSummary[]> {
 
 export async function fetchGroup(id: string): Promise<GroupData | null> {
   const client = db();
-  const [g, m, l, i, r, c, p, a, f, b, u] = await Promise.all([
+  const [g, m, l, i, r, c, p, a, f, b, u, k] = await Promise.all([
     // "*" again, for the same reason as the lists and ideas below: the cover's details came with update 018.
     client.from('groups').select('*').eq('id', id).maybeSingle(),
     client.from('group_members').select('user_id, profiles(*)').eq('group_id', id).order('joined_at'),
@@ -231,10 +234,14 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     ),
     // The lists this person has muted (update 038). The database only ever gives a person their own.
     client.from('list_mutes').select('list_id').eq('group_id', id),
+    // The people this person has blocked (update 041), in this group or any other. The database only ever gives a person their own.
+    client.from('blocks').select('blocked_id'),
   ]);
   fail(g.error ?? m.error ?? l.error ?? i.error ?? r.error);
   if (!g.data) return null;
   const members = toMembers(m.data as unknown as MemberRow[]);
+  // Without blocking the group still shows, with nobody blocked and no way to block anyone.
+  const blocked = k.error ? null : ((k.data ?? []) as { blocked_id: string }[]).map((row) => row.blocked_id);
   return {
     id: g.data.id,
     name: g.data.name,
@@ -249,7 +256,8 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     reactions: r.data ?? [],
     // A failure here (comments not set up in the database yet) must not hide the whole group.
     commentCounts: c.error ? {} : countByIdea(c.data),
-    latestComments: c.error ? {} : latestByIdea(c.data),
+    // A card shows the newest comment, and never one from someone this person has blocked.
+    latestComments: c.error ? {} : latestByIdea(fromOthers(c.data ?? [], blockedIds(blocked))),
     // The same goes for points: without them the group still shows, just with no bar.
     points: p.error ? null : (p.data ?? []).reduce((sum, row) => sum + row.points, 0),
     // And for finding a day: without it the group still shows, with no way to ask. That goes
@@ -260,6 +268,7 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     checkIns: b.error ? null : (b.data ?? []).map(toCheckIn),
     // And for muting a list: without it the group still shows, with every list followed and no way to mute one.
     mutedLists: u.error ? null : ((u.data ?? []) as { list_id: string }[]).map((row) => row.list_id),
+    blocked,
   };
 }
 

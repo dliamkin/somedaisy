@@ -320,14 +320,23 @@ export function placeForLink(link: string | null | undefined, landed: string | n
 /** How far in the map has to be before a pin can be dropped: close enough that the spot under the pin is one place and not a whole town. */
 export const PIN_ZOOM_MIN = 12;
 
+/** How far in the map opens when all there is to go on is the device's time zone: a part of the world, a few countries wide. */
+export const ZONE_ZOOM = 3;
+
 /**
  * Where the map opens for dropping a pin, and how far in. On the place the idea had, if it had
  * one, close enough to nudge. Otherwise on the middle of the places the group already has, far
- * enough out to find the way from there. A group with no places yet starts from the whole world.
+ * enough out to find the way from there.
+ *
+ * A group with no places yet gives nothing to go on, and the app never asks where anyone is. So
+ * the map opens on `zone`: the part of the world the device's clock is set to (`deviceSpot` in
+ * src/lib/zone-spots.ts), far enough out to show a few countries. That is nearer than the whole
+ * world, which is what is left when the device will not say.
  */
-export function pinStart(had: Point | null | undefined, near: Point | null | undefined): Point & { zoom: number } {
+export function pinStart(had: Point | null | undefined, near: Point | null | undefined, zone?: Point | null): Point & { zoom: number } {
   if (had && onEarth(had.lat, had.lng)) return { lat: had.lat, lng: had.lng, zoom: 16 };
   if (near && onEarth(near.lat, near.lng)) return { lat: near.lat, lng: near.lng, zoom: 13 };
+  if (zone && onEarth(zone.lat, zone.lng)) return { lat: zone.lat, lng: zone.lng, zoom: ZONE_ZOOM };
   return { lat: 25, lng: 10, zoom: 1 };
 }
 
@@ -346,6 +355,27 @@ export function pinPlace(name: string, spot: Point | null | undefined): Place | 
   // A map can be slid round the world more than once, and then counts its degrees past 180.
   const lng = ((((spot.lng + 180) % 360) + 360) % 360) - 180;
   return makePlace({ name, area: '', lat: spot.lat, lng, source: 'pin' });
+}
+
+/** How far a pin can be moved and still be in the area its place had, in kilometres. */
+export const SAME_AREA_KM = 1;
+
+/**
+ * A place after its pin has been moved by hand ("Move the pin"): the spot now under the pin and
+ * the name typed there. Nothing is looked up for it, so the line saying roughly where the place
+ * is can only be kept or dropped. It is kept when the pin moved no farther than `SAME_AREA_KM`,
+ * which is putting it on the right door or the right end of a park. Farther than that the line
+ * may no longer be true, so the place has none, like any dropped pin.
+ *
+ * A pin left within a few metres of where it was has not been moved: the place stays as it was,
+ * with the name typed. Null without a name, or for a spot that is not on the earth.
+ */
+export function movedPlace(was: Place, name: string, spot: Point | null | undefined): Place | null {
+  const dropped = pinPlace(name, spot);
+  if (!dropped) return null;
+  const far = distanceKm(was, dropped);
+  if (far < 0.003) return makePlace({ ...was, name });
+  return far <= SAME_AREA_KM ? { ...dropped, area: was.area } : dropped;
 }
 
 // ---------- Handing a place to the maps app ----------

@@ -14,6 +14,7 @@ import {
   phoneBrowser,
   canDropPin,
   PIN_ZOOM_MIN,
+  movedPlace,
   pinPlace,
   pinStart,
   PLACE_FROM_LINK,
@@ -24,9 +25,11 @@ import {
   round5,
   ROUTE_STOPS,
   routeLink,
+  SAME_AREA_KM,
   samePlace,
   searchHint,
   shortArea,
+  ZONE_ZOOM,
   type Place,
 } from '../places';
 
@@ -418,8 +421,23 @@ describe('dropping a pin', () => {
     expect(pinStart(undefined, { lat: 37.39, lng: -5.98 }).zoom).toBe(13);
   });
 
-  it('opens on the whole world for a group with no places yet, and never on anywhere that is not on the earth', () => {
+  it("opens on the part of the world the device's clock is set to for a group with no places yet", () => {
+    expect(pinStart(null, null, { lat: 34, lng: -118 })).toEqual({ lat: 34, lng: -118, zoom: ZONE_ZOOM });
+    // A few countries wide: nearer than the whole world, and nowhere near close enough to be anyone's street.
+    expect(ZONE_ZOOM).toBeGreaterThan(1);
+    expect(ZONE_ZOOM).toBeLessThanOrEqual(4);
+    expect(canDropPin(pinStart(null, null, { lat: 34, lng: -118 }).zoom)).toBe(false);
+  });
+
+  it("goes by the idea's place, then the group's places, before the device's time zone", () => {
+    expect(pinStart({ lat: 41.4145, lng: 2.1527 }, null, { lat: 34, lng: -118 }).zoom).toBe(16);
+    expect(pinStart(null, { lat: 37.39, lng: -5.98 }, { lat: 34, lng: -118 })).toEqual({ lat: 37.39, lng: -5.98, zoom: 13 });
+  });
+
+  it('opens on the whole world when the device will not say, and never on anywhere that is not on the earth', () => {
     expect(pinStart(null, null).zoom).toBe(1);
+    expect(pinStart(null, null, null).zoom).toBe(1);
+    expect(pinStart(null, null, { lat: 95, lng: 0 }).zoom).toBe(1);
     expect(pinStart({ lat: 95, lng: 0 }, null).zoom).toBe(1);
     expect(pinStart({ lat: 95, lng: 0 }, { lat: 1, lng: 2 })).toEqual({ lat: 1, lng: 2, zoom: 13 });
   });
@@ -456,6 +474,37 @@ describe('dropping a pin', () => {
     expect(pinPlace('Here', { lat: 10, lng: 362.5 })).toMatchObject({ lat: 10, lng: 2.5 });
     expect(pinPlace('Here', { lat: 10, lng: -182 })).toMatchObject({ lat: 10, lng: 178 });
     expect(pinPlace('Here', { lat: 10, lng: -5.98 })).toMatchObject({ lat: 10, lng: -5.98 });
+  });
+
+  it('keeps the area of a place whose pin was only put right, and makes it a pin', () => {
+    // About 150 metres north: the other gate of the same park.
+    expect(movedPlace(PARK, 'Park Güell', { lat: 41.41585, lng: 2.1527 })).toEqual({ name: 'Park Güell', area: 'Gràcia, Barcelona, Spain', lat: 41.41585, lng: 2.1527, source: 'pin' });
+    expect(distanceKm(PARK, { lat: 41.41585, lng: 2.1527 })).toBeLessThan(SAME_AREA_KM);
+  });
+
+  it('takes the name typed on the map', () => {
+    expect(movedPlace(PARK, '  The lizard  park ', { lat: 41.41585, lng: 2.1527 })).toMatchObject({ name: 'The lizard park', area: 'Gràcia, Barcelona, Spain' });
+  });
+
+  it('drops the area once the pin has gone too far for it to be true', () => {
+    // About three kilometres away, which may be another part of town.
+    const far = { lat: 41.4415, lng: 2.1527 };
+    expect(distanceKm(PARK, far)).toBeGreaterThan(SAME_AREA_KM);
+    expect(movedPlace(PARK, "Grandma's house", far)).toEqual({ name: "Grandma's house", area: '', lat: 41.4415, lng: 2.1527, source: 'pin' });
+  });
+
+  it('leaves a place as it was when the pin was not moved, apart from its name', () => {
+    expect(movedPlace(PARK, 'Park Güell', { lat: 41.4145, lng: 2.1527 })).toEqual(PARK);
+    // The map can give back the same spot a hair off.
+    expect(movedPlace(PARK, 'Park Güell', { lat: 41.414501, lng: 2.152699 })).toEqual(PARK);
+    expect(movedPlace(PARK, 'The lizard park', { lat: 41.4145, lng: 2.1527 })).toEqual({ ...PARK, name: 'The lizard park' });
+    expect(movedPlace({ ...PARK, source: 'link' }, 'Park Güell', { lat: 41.4145, lng: 2.1527 })?.source).toBe('link');
+  });
+
+  it('is nothing without a name or a spot on the earth', () => {
+    expect(movedPlace(PARK, '   ', { lat: 41.41585, lng: 2.1527 })).toBeNull();
+    expect(movedPlace(PARK, 'Park Güell', null)).toBeNull();
+    expect(movedPlace(PARK, 'Park Güell', { lat: 95, lng: 2 })).toBeNull();
   });
 });
 

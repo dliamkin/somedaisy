@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
+import { BlockSheet } from '@/components/block-sheet';
 import { ListIcon } from '@/components/list-tile';
 import { PlaceCard } from '@/components/place-card';
 import { CommentEditor, EditCommentPill } from '@/components/comment-editor';
@@ -13,6 +14,7 @@ import { ReportSheet } from '@/components/report-sheet';
 import { Sheet } from '@/components/sheet';
 import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { DOUBLE_TAP_EMOJI, fetchCommentReactions, isDoubleTap, nextReaction, setCommentReaction, summarize, tapOn, withReaction, type CommentReaction, type Tap } from '@/lib/comment-reactions';
+import { blockAfterReport, blockedIds, blockLabel, canBlock, foldedLine, setBlocked, type Person } from '@/lib/blocks';
 import { boardSummary, type CheckIn } from '@/lib/board';
 import { doneWords } from '@/lib/checklist';
 import { addComment, arrived, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
@@ -32,7 +34,8 @@ import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
 // `ideas` is every idea the group still has on a list, for the ones near this idea's place.
-type Thread = { idea: Idea | null; members: Member[]; lists: List[]; ideas: Idea[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null };
+// `blocked` is who the person looking has blocked, or null when blocking is not set up (update 041).
+type Thread = { idea: Idea | null; members: Member[]; lists: List[]; ideas: Idea[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null; blocked: string[] | null };
 
 // The corners of the card the idea is shown on, which its picture is cut to.
 const RADIUS = 26;
@@ -68,6 +71,10 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
  * Your own comments have a small pencil beside that face. It opens the comment, to change its
  * words or delete it. A comment whose words were changed says "edited" under them, for everyone.
  *
+ * A comment from someone the person looking has blocked is folded away: a line says whose it is,
+ * with "Show" beside it, which opens that one comment until the page is left. The way to block
+ * or unblock whoever wrote a comment is under "Report this comment" (src/lib/blocks.ts).
+ *
  * When a comment arrives, your own or someone else's while you are looking, the page slides down
  * to it. The page opens at the top, on the idea, and does not slide for the comments already there.
  */
@@ -91,6 +98,9 @@ export default function IdeaComments() {
   // Somebody else's comment being reported, as it read when "Report" was tapped. Kept whole, so
   // the sheet stays up if the comment is changed or deleted while it is open.
   const [reporting, setReporting] = useState<Reporting | null>(null);
+  // The person being asked about on "Block Sam?", and the comments from blocked people that "Show" has opened.
+  const [blocking, setBlocking] = useState<Person | null>(null);
+  const [opened, setOpened] = useState<string[]>([]);
   const notifyRef = useRef<() => void>(() => {});
   // The comment that has just arrived, which the page slides down to, and the comments the last
   // look found, by idea, to tell an arrival by.
@@ -116,12 +126,12 @@ export default function IdeaComments() {
       const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
       known.current = { idea: ideaId, ids };
       if (came) setNewest(came);
-      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], ideas: group?.ideas ?? [], comments, reactions, checkIns: group?.checkIns ?? null });
+      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], ideas: group?.ideas ?? [], comments, reactions, checkIns: group?.checkIns ?? null, blocked: group?.blocked ?? null });
       setNow(new Date());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the comments.');
-      setThread((current) => current ?? { idea: null, members: [], lists: [], ideas: [], comments: [], reactions: [], checkIns: null });
+      setThread((current) => current ?? { idea: null, members: [], lists: [], ideas: [], comments: [], reactions: [], checkIns: null, blocked: null });
     }
   }, [id, ideaId]);
 
@@ -227,6 +237,22 @@ export default function IdeaComments() {
     if (mine !== DOUBLE_TAP_EMOJI) void react(commentId, DOUBLE_TAP_EMOJI);
   };
 
+  // Someone was blocked or unblocked. It is for this person alone, so nobody else is told: the
+  // page is read again, and so is the group's page when it is gone back to.
+  const blockChanged = async () => {
+    if (id) markChanged(id);
+    await load();
+  };
+  const unblock = async (person: Person) => {
+    setError(null);
+    try {
+      await setBlocked(person.id, false);
+      await blockChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that. Try again.');
+    }
+  };
+
   const back = () => (router.canGoBack() ? router.back() : router.replace(`/group/${id}` as never));
   const openEdit = () => {
     atEdit.current = true;
@@ -249,6 +275,10 @@ export default function IdeaComments() {
   const { idea, members, lists, comments, reactions } = thread;
   const who = (uid: string) => members.find((m) => m.user_id === uid);
   const gathered = summarize(reactions, userId);
+  const blocked = blockedIds(thread.blocked);
+  // Whoever wrote the comment the emoji are open for, when they are still here to be blocked.
+  const pickedWriter = picking ? (who(comments.find((c) => c.id === picking)?.user_id ?? '') ?? null) : null;
+  const canBlockWriter = pickedWriter ? canBlock(pickedWriter.user_id, userId, thread.blocked) : false;
   // The sheets are only for a comment that is still here.
   const pickingFor = picking ? (comments.find((c) => c.id === picking) ?? null) : null;
   const lookingAt = looking && gathered[looking] && comments.some((c) => c.id === looking) ? looking : null;
@@ -431,6 +461,29 @@ export default function IdeaComments() {
             ) : null}
           </>
         );
+        // From someone this person has blocked: folded away, until "Show" opens this one.
+        if (!mine && blocked.has(comment.user_id) && !opened.includes(comment.id)) {
+          return (
+            <View key={comment.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Avatar name={author?.name ?? '?'} color={author?.color ?? colors.line} photo={author?.photo} />
+              <Card style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+                <T size={14} color={colors.textMuted} style={{ flex: 1 }}>
+                  {foldedLine(author?.name)}
+                </T>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show the comment from ${author?.name ?? 'this person'}`}
+                  onPress={() => setOpened((ids) => [...ids, comment.id])}
+                  hitSlop={8}
+                  style={({ pressed }) => ({ minHeight: 36, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+                  <T size={14} weight="extra" color={colors.link}>
+                    Show
+                  </T>
+                </Pressable>
+              </Card>
+            </View>
+          );
+        }
         return (
           <View key={comment.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: -4 }}>
             <Avatar name={author?.name ?? '?'} color={author?.color ?? colors.line} photo={author?.photo} />
@@ -463,25 +516,64 @@ export default function IdeaComments() {
               void react(comment, nextReaction(gathered[comment]?.mine ?? null, emoji));
             }}
           />
-          {/* Under the emoji, and quiet: the way to tell the people who run SomeDaisy about a comment that should not be here. */}
-          {canReport(pickingFor.user_id, userId) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Report ${sayer(pickingFor)} comment`}
-              onPress={() => {
-                setReporting({ kind: 'comment', id: pickingFor.id, words: pickingFor.body, name: who(pickingFor.user_id)?.name ?? null });
-                setPicking(null);
-              }}
-              style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.7 : 1 })}>
-              <ActionIcon name="flag" size={16} color={colors.textMuted} />
-              <T size={14} weight="extra" color={colors.textMuted}>
-                Report this comment
-              </T>
-            </Pressable>
+          {/* The two quiet rows under the emoji are kept together, closer than the sheet sets its other parts. */}
+          {canReport(pickingFor.user_id, userId) || (pickedWriter && canBlockWriter) ? (
+            <View>
+            {/* The way to tell the people who run SomeDaisy about a comment that should not be here. */}
+            {canReport(pickingFor.user_id, userId) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Report ${sayer(pickingFor)} comment`}
+                onPress={() => {
+                  setReporting({ kind: 'comment', id: pickingFor.id, words: pickingFor.body, name: who(pickingFor.user_id)?.name ?? null, by: pickingFor.user_id });
+                  setPicking(null);
+                }}
+                style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.7 : 1 })}>
+                <ActionIcon name="flag" size={16} color={colors.textMuted} />
+                <T size={14} weight="extra" color={colors.textMuted}>
+                  Report this comment
+                </T>
+              </Pressable>
+            ) : null}
+            {/* Under that, and as quiet: stop hearing from whoever wrote it, or hear from them again. */}
+            {pickedWriter && canBlockWriter ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={blockLabel(pickedWriter.name, blocked.has(pickedWriter.user_id))}
+                onPress={() => {
+                  const person = { id: pickedWriter.user_id, name: pickedWriter.name };
+                  setPicking(null);
+                  // Blocking asks first, and says what it does. Unblocking is done at once.
+                  if (blocked.has(person.id)) void unblock(person);
+                  else setBlocking(person);
+                }}
+                style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.7 : 1 })}>
+                <ActionIcon name="block" size={16} color={colors.textMuted} />
+                <T size={14} weight="extra" color={colors.textMuted}>
+                  {blockLabel(pickedWriter.name, blocked.has(pickedWriter.user_id))}
+                </T>
+              </Pressable>
+            ) : null}
+            </View>
           ) : null}
         </Sheet>
       ) : null}
-      {reporting && id ? <ReportSheet key={reporting.id} groupId={id} what={reporting} onClose={() => setReporting(null)} /> : null}
+      {reporting && id ? (
+        <ReportSheet key={reporting.id} groupId={id} what={reporting} block={blockAfterReport(reporting, userId, thread.blocked)} onBlocked={() => void blockChanged()} onClose={() => setReporting(null)} />
+      ) : null}
+      {blocking ? (
+        <BlockSheet
+          key={blocking.id}
+          person={blocking}
+          onClose={() => setBlocking(null)}
+          onDone={() => {
+            setBlocking(null);
+            // Folded again, whichever of theirs had been opened.
+            setOpened([]);
+            void blockChanged();
+          }}
+        />
+      ) : null}
       {editingOne ? (
         <CommentEditor key={editingOne.id} body={editingOne.body} onSave={(words) => saveWords(editingOne, words)} onDelete={() => remove(editingOne)} onClose={() => setEditing(null)} />
       ) : null}

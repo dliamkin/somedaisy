@@ -102,6 +102,17 @@ describe('the privacy policy', () => {
     expect(words).toContain('The one thing that stays after a group or an account is deleted is a report');
   });
 
+  it('says what a block and a mute keep, that only you see them, and that they go with your account', () => {
+    expect(words).toContain('If you block a person: who you have blocked, and the name they had when you blocked them');
+    expect(words).toContain('so that your list of blocked people can still name someone you no longer share a group with');
+    expect(words).toContain('If you mute a group or a list: which ones');
+    expect(words).toContain('Who you have blocked, and what you have muted, is shown only to you');
+    expect(words).toContain('A person you block is not told, and neither is anyone else in the group');
+    expect(words).toContain("Block someone in one of your groups, from the three dots beside their name in the group's settings or under a comment they wrote");
+    expect(words).toContain('from "Blocked people" in your account');
+    expect(words).toContain('What you muted and who you blocked go with them, and so does a block someone else had put on you');
+  });
+
   it("says that an idea's place is kept, that it is not where anyone is, and who helps find it", () => {
     expect(words).toContain('ideas (with any link, note or place)');
     expect(words).toContain('If an idea has a place: the name of the place, a line saying roughly where it is, and its position on the map');
@@ -142,6 +153,11 @@ describe('the privacy policy', () => {
     expect(words).toContain('which sees the internet address your device connects from and which part of the map it asked for');
     expect(words).toContain('It is not sent your name, your group or your ideas: the pins are drawn on your own device');
     expect(words).toContain('The map never asks where you are');
+  });
+
+  it('says where the map for dropping a pin opens when a group has no places, and that it is the time zone and not a location', () => {
+    expect(words).toContain("the map for dropping a pin opens on the part of the world your device's clock is set to");
+    expect(words).toContain('Your device works that out from its own time zone, and nothing is sent to us for it');
   });
 
   it('says how to have an account deleted, and gives a way to write in', () => {

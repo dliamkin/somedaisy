@@ -994,7 +994,51 @@ describe('fetchGroup', () => {
       freeDays: [],
       checkIns: [],
       mutedLists: [],
+      blocked: [],
     });
+  });
+
+  it('reads who this person has blocked, in any group', async () => {
+    const { calls } = fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      blocks: [{ data: [{ blocked_id: 'bo' }, { blocked_id: 'zed' }] }],
+    });
+    expect((await fetchGroup('g1'))?.blocked).toEqual(['bo', 'zed']);
+    // Not by group: a block is about the person, wherever the two meet.
+    expect(stepsFor(calls, 'blocks')[0]).toEqual([['select', 'blocked_id']]);
+  });
+
+  it('keeps a blocked person\'s comments off the cards, and still counts them', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      comments: [
+        {
+          data: [
+            { id: 'c1', idea_id: 'i1', user_id: 'ann', body: 'First', created_at: '2026-01-01T10:00:00Z' },
+            { id: 'c2', idea_id: 'i1', user_id: 'cy', body: 'Second', created_at: '2026-01-02T10:00:00Z' },
+            { id: 'c3', idea_id: 'i1', user_id: 'bo', body: 'Third', created_at: '2026-01-03T10:00:00Z' },
+            { id: 'c4', idea_id: 'i2', user_id: 'bo', body: 'Only', created_at: '2026-01-04T10:00:00Z' },
+          ],
+        },
+      ],
+      blocks: [{ data: [{ blocked_id: 'bo' }] }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.commentCounts).toEqual({ i1: 3, i2: 1 });
+    expect(group?.latestComments.i1.map((c) => c.id)).toEqual(['c1', 'c2']);
+    expect(group?.latestComments.i2).toBeUndefined();
+  });
+
+  it('still shows the group when blocking is not set up, with nobody blocked and no way to block', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      comments: [{ data: [{ id: 'c1', idea_id: 'i1', user_id: 'bo', body: 'First', created_at: '2026-01-01T10:00:00Z' }] }],
+      blocks: [{ error: { message: 'relation "blocks" does not exist' } }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.name).toBe('Friends');
+    expect(group?.blocked).toBeNull();
+    expect(group?.latestComments.i1.map((c) => c.id)).toEqual(['c1']);
   });
 
   it('reads the lists this person has muted', async () => {
