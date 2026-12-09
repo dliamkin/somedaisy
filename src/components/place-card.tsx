@@ -1,6 +1,7 @@
 import { Platform, Pressable, View } from 'react-native';
 
 import type { MapPin } from '@/lib/map-pins';
+import type { MapLine } from '@/map/scene';
 import { openInMaps, placeLine, shortArea, type Place } from '@/lib/places';
 import { useTheme } from '@/lib/theme';
 
@@ -95,14 +96,32 @@ function CardButton({ label, icon, filled, onPress }: { label: string; icon?: 'o
  *
  * `pin` is the idea as the map draws it, and `around` the other ideas within a short walk.
  * `nearby` is the line that says how many of those there are, which opens the map on them too.
+ *
+ * An idea with a date is shown in its day instead (`day`): the small map has that day's stops,
+ * numbered and joined in order of time, a line says when it is and where it comes among them,
+ * and the second button opens the group's map on that day with this stop chosen.
  */
-export function PlaceCard({ place, pin, around, nearby, onMap }: { place: Place; pin: MapPin; around: MapPin[]; nearby: string | null; onMap: () => void }) {
+export function PlaceCard({
+  place,
+  pin,
+  around,
+  nearby,
+  day,
+  onMap,
+}: {
+  place: Place;
+  pin: MapPin;
+  around: MapPin[];
+  nearby: string | null;
+  day?: { line: string; button: string; lines: MapLine[] } | null;
+  onMap: () => void;
+}) {
   const { colors } = useTheme();
   const area = shortArea(place.area);
   return (
     <>
       <Card style={{ padding: 8, gap: 10 }}>
-        <SmallMap pin={pin} around={around} height={160} />
+        <SmallMap pin={pin} around={around} lines={day?.lines} height={160} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
           <ActionIcon name="pin" size={20} color={colors.textMuted} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -116,9 +135,14 @@ export function PlaceCard({ place, pin, around, nearby, onMap }: { place: Place;
             ) : null}
           </View>
         </View>
+        {day ? (
+          <T size={13} weight="extra" color={colors.link} style={{ paddingHorizontal: 6 }}>
+            {day.line}
+          </T>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 2, paddingBottom: 2 }}>
           <CardButton label="Open in Maps" icon="out" filled onPress={() => openInMaps(place)} />
-          <CardButton label="See what's nearby" onPress={onMap} />
+          <CardButton label={day ? day.button : "See what's nearby"} onPress={onMap} />
         </View>
       </Card>
       {nearby ? (

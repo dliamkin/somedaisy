@@ -17,6 +17,7 @@ import { MAP_CREDIT, MAP_CREDIT_LINE } from '@/map/provider';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon, type ActionIconName } from './action-icons';
+import type { MapLook } from './map-view';
 import { BackIcon, CheckIcon } from './daisy';
 import { ListBadge, ListTile } from './list-tile';
 import { Sheet } from './sheet';
@@ -49,28 +50,21 @@ function Round({ label, onPress, size = 44, children }: { label: string; onPress
 }
 
 /**
- * The top of the map: the way back, the button that shows every idea again, and under them the
- * button that chooses which lists are on the map. `filter` is what that one says: "All lists",
- * the one list's name, or how many of the lists are showing. `onHeight` hears how far down the
+ * The top of the map: the way back and the button that shows everything again, and under them
+ * whatever the screen puts there, which is the "when" row. `onHeight` hears how far down the
  * screen all this reaches, so the map can keep its pins clear of it.
  */
 export function MapTop({
   onBack,
   onFit,
-  filter,
-  filtered,
-  onFilter,
   onHeight,
+  children,
 }: {
   onBack: () => void;
   /** Left out when there is nothing on the map to show. */
   onFit?: () => void;
-  filter: string;
-  /** True when some lists are left off the map, which marks the button. */
-  filtered: boolean;
-  /** Left out for a group with one list, which has nothing to choose between. */
-  onFilter?: () => void;
   onHeight: (height: number) => void;
+  children?: ReactNode;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -83,37 +77,12 @@ export function MapTop({
         </Round>
         <View pointerEvents="none" style={{ flex: 1 }} />
         {onFit ? (
-          <Round label="Show every idea on the map" onPress={onFit}>
+          <Round label="Show everything on the map" onPress={onFit}>
             <ActionIcon name="fit" size={22} color={colors.text} />
           </Round>
         ) : null}
       </View>
-      {onFilter ? (
-        <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Lists on the map: ${filter}. Choose lists`}
-            onPress={onFilter}
-            style={({ pressed }) => ({
-              height: 38,
-              maxWidth: '100%',
-              paddingLeft: 12,
-              paddingRight: 14,
-              borderRadius: 19,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              backgroundColor: filtered ? colors.text : colors.card,
-              boxShadow: `0 6px 16px ${colors.shadowStrong}`,
-              opacity: pressed ? 0.85 : 1,
-            })}>
-            <ActionIcon name="filter" size={18} color={filtered ? colors.background : colors.text} />
-            <T size={14} weight="extra" color={filtered ? colors.background : colors.text} lines={1} style={{ flexShrink: 1 }}>
-              {filter}
-            </T>
-          </Pressable>
-        </View>
-      ) : null}
+      {children}
     </View>
   );
 }
@@ -141,10 +110,14 @@ export function MapCredit({ style }: { style?: StyleProp<ViewStyle> }) {
 /**
  * The sheet at the bottom of the map. It is always there, and what it holds changes with what
  * is chosen. `onHeight` hears how tall it is, so the map can keep a chosen pin clear of it.
+ *
+ * `head` stays put at the top of the sheet. What is under it scrolls once the sheet would be
+ * taller than `most` allows, so a long timetable never covers the whole map.
  */
-export function MapSheet({ children, onHeight }: { children: ReactNode; onHeight: (height: number) => void }) {
+export function MapSheet({ head, children, most, onHeight }: { head?: ReactNode; children: ReactNode; most?: number; onHeight: (height: number) => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const foot = Math.max(20, insets.bottom + 10);
   return (
     <View
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
@@ -153,17 +126,19 @@ export function MapSheet({ children, onHeight }: { children: ReactNode; onHeight
         left: 0,
         right: 0,
         bottom: 0,
+        maxHeight: most,
         backgroundColor: colors.card,
         borderTopLeftRadius: 28,
         borderTopRightRadius: 28,
         paddingTop: 10,
-        paddingHorizontal: 20,
-        paddingBottom: Math.max(20, insets.bottom + 10),
-        gap: 12,
+        gap: 10,
         boxShadow: `0 -10px 30px ${colors.shadowStrong}`,
       }}>
       <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line, alignSelf: 'center' }} />
-      {children}
+      {head ? <View style={{ paddingHorizontal: 20 }}>{head}</View> : null}
+      <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: foot, gap: 12 }} showsVerticalScrollIndicator={false}>
+        {children}
+      </ScrollView>
     </View>
   );
 }
@@ -206,9 +181,10 @@ function SheetButton({ label, says, icon, filled, small, disabled, onPress }: { 
 /**
  * The sheet with nothing chosen: how many ideas are on the map and, where some have no place,
  * how many, with "Add places". "See them as a list" is every idea on the map by name, for when a
- * list is easier than a map, and for when the map could not be drawn.
+ * list is easier than a map, and for when the map could not be drawn. What is handed in as
+ * `children` goes between: on "All", a row for each day that has plans.
  */
-export function MapSummary({ title, line, hint, onAdd, onList }: { title: string; line: string | null; hint: string | null; onAdd?: () => void; onList?: () => void }) {
+export function MapSummary({ title, line, hint, onAdd, onList, children }: { title: string; line: string | null; hint: string | null; onAdd?: () => void; onList?: () => void; children?: ReactNode }) {
   const { colors } = useTheme();
   return (
     <>
@@ -233,6 +209,7 @@ export function MapSummary({ title, line, hint, onAdd, onList }: { title: string
           </T>
         </View>
       ) : null}
+      {children}
       {onList ? (
         <Pressable accessibilityRole="button" onPress={onList} hitSlop={6} style={({ pressed }) => ({ alignSelf: 'center', minHeight: 36, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
           <T size={14} weight="extra" color={colors.link} style={{ textDecorationLine: 'underline' }}>
@@ -467,4 +444,26 @@ export function ListFilterSheet({ rows, hidden, onChange, onClose }: { rows: Fil
       </ScrollView>
     </Sheet>
   );
+}
+
+/**
+ * The theme's colours for what the map draws that is not the map itself: its pins, the line
+ * through a day's stops and the circle round one. Every map in the app is handed these, so they
+ * all follow light and dark mode the same way.
+ */
+export function useMapLook(): MapLook {
+  const { colors } = useTheme();
+  return {
+    disc: colors.white,
+    centre: colors.daisyCenter,
+    ring: colors.button,
+    onRing: colors.onButton,
+    badge: colors.text,
+    onBadge: colors.background,
+    badgeEdge: colors.background,
+    card: colors.card,
+    ink: colors.text,
+    faint: colors.textMuted,
+    shadow: colors.shadowStrong,
+  };
 }

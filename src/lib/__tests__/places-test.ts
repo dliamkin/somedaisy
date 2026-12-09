@@ -11,6 +11,7 @@ import {
   NEARBY_KM,
   NO_PLACES,
   onEarth,
+  phoneBrowser,
   canDropPin,
   PIN_ZOOM_MIN,
   pinPlace,
@@ -21,6 +22,8 @@ import {
   placeLine,
   placeOf,
   round5,
+  ROUTE_STOPS,
+  routeLink,
   samePlace,
   searchHint,
   shortArea,
@@ -453,5 +456,51 @@ describe('dropping a pin', () => {
     expect(pinPlace('Here', { lat: 10, lng: 362.5 })).toMatchObject({ lat: 10, lng: 2.5 });
     expect(pinPlace('Here', { lat: 10, lng: -182 })).toMatchObject({ lat: 10, lng: 178 });
     expect(pinPlace('Here', { lat: 10, lng: -5.98 })).toMatchObject({ lat: 10, lng: -5.98 });
+  });
+});
+
+describe('a route through a run of stops', () => {
+  const a = { lat: 41.3847, lng: 2.1816 };
+  const b = { lat: 41.3809, lng: 2.1735 };
+  const c = { lat: 41.3784, lng: 2.1925 };
+
+  it("is Google's directions link from the first stop to the last, with the rest between, and no key", () => {
+    expect(routeLink([a, b, c], false)).toEqual({ link: 'https://www.google.com/maps/dir/?api=1&origin=41.3847%2C2.1816&destination=41.3784%2C2.1925&waypoints=41.3809%2C2.1735', carried: 3 });
+    expect(routeLink([a, b, c], false)?.link).not.toMatch(/key=/i);
+  });
+
+  it('has no stops between for a run of two', () => {
+    expect(routeLink([a, c], false)).toEqual({ link: 'https://www.google.com/maps/dir/?api=1&origin=41.3847%2C2.1816&destination=41.3784%2C2.1925', carried: 2 });
+  });
+
+  it('puts a bar between the stops in the middle, written the way a link needs it', () => {
+    const d = { lat: 41.4, lng: 2.2 };
+    expect(routeLink([a, b, c, d], false)?.link).toContain('waypoints=41.3809%2C2.1735%7C41.3784%2C2.1925');
+  });
+
+  it('is not a route for one stop or none', () => {
+    expect(routeLink([a], false)).toBeNull();
+    expect(routeLink([], false)).toBeNull();
+  });
+
+  it("carries five stops in a phone's browser and eleven anywhere else, leaving the rest off the end", () => {
+    const many = Array.from({ length: 14 }, (_, n) => ({ lat: 41 + n * 0.01, lng: 2 }));
+    const narrow = routeLink(many, true)!;
+    expect(narrow.carried).toBe(ROUTE_STOPS.phoneBrowser);
+    expect(narrow.link).toContain('destination=41.04%2C2');
+    expect(narrow.link.split('%7C')).toHaveLength(3);
+    const wide = routeLink(many, false)!;
+    expect(wide.carried).toBe(ROUTE_STOPS.elsewhere);
+    expect(wide.link).toContain('destination=41.1%2C2');
+    expect(wide.link.split('%7C')).toHaveLength(9);
+    expect(wide.link.length).toBeLessThan(2048);
+  });
+
+  it("knows a phone's browser from the app and from a computer's", () => {
+    expect(phoneBrowser('web', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile Safari/537.36')).toBe(true);
+    expect(phoneBrowser('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X)')).toBe(true);
+    expect(phoneBrowser('web', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe(false);
+    expect(phoneBrowser('android', 'anything')).toBe(false);
+    expect(phoneBrowser('web', null)).toBe(false);
   });
 });

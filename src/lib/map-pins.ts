@@ -23,6 +23,19 @@ export type MapPin = Point & {
   planned: boolean;
   /** The words on a planned pin's tag: "Today 7 PM", "Tomorrow", "Thu 10". Null when it has no date. */
   tag: string | null;
+  /**
+   * How it is drawn when one day is on show, where it is not a daisy: "stop" for one of that
+   * day's plans, a numbered pin in the button colour, and "dot" for an idea that is not part of
+   * the day, a small faded dot in its list's colour.
+   */
+  kind?: 'stop' | 'dot';
+  /** A stop's number in the day, and its time, which is written beside it. */
+  number?: number;
+  time?: string | null;
+  /** A stop whose time has gone by: it is drawn fainter. */
+  faded?: boolean;
+  /** Ringed to be found, without being planned: a someday idea offered for a stretch of free time. */
+  marked?: boolean;
 };
 
 /** A list, as far as a pin needs to know it. */
@@ -134,14 +147,15 @@ function mostColor(pins: MapPin[]): string {
  * lost inside a count.
  *
  * The pins are taken in a fixed order, north to south, so the same pins at the same zoom always
- * gather the same way.
+ * gather the same way. With `apart`, nothing is gathered at all.
  */
-export function gather(pins: MapPin[], zoom: number, alone: string | null = null, reach: number = CLUSTER_REACH): Spot[] {
+export function gather(pins: MapPin[], zoom: number, alone: string | null = null, reach: number = CLUSTER_REACH, apart: boolean = false): Spot[] {
   const ordered = [...pins].sort((a, b) => b.lat - a.lat || a.lng - b.lng || a.id.localeCompare(b.id));
   const groups: { x: number; y: number; pins: MapPin[]; single: boolean }[] = [];
   for (const pin of ordered) {
     const at = worldSpot(pin, zoom);
-    if (pin.id === alone) {
+    // With one day on show nothing is gathered: a day's stops are each wanted by number, and the dots are small enough to sit side by side.
+    if (apart || pin.kind || pin.id === alone) {
       groups.push({ ...at, pins: [pin], single: true });
       continue;
     }

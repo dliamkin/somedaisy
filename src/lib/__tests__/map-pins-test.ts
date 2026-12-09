@@ -321,3 +321,18 @@ describe('zoomToShow', () => {
     expect(zoomToShow(PARK, [SEVILLE], size)).toBe(SMALL_MAP_WIDEST);
   });
 });
+
+describe('gathering with one day on show', () => {
+  const close = [pin('a', 41.4, 2.15), pin('b', 41.4001, 2.1501), pin('c', 41.4002, 2.1502)];
+
+  it('gathers nothing when told to keep every pin apart', () => {
+    expect(gather(close, 5)).toHaveLength(1);
+    expect(gather(close, 5, null, undefined, true)).toHaveLength(3);
+  });
+
+  it("never gathers a day's stops or its dots, whatever is beside them", () => {
+    const mixed = [pin('a', 41.4, 2.15, '#E0489E', { kind: 'stop', number: 1 }), pin('b', 41.4001, 2.1501, '#E0489E', { kind: 'dot' }), pin('c', 41.4002, 2.1502), pin('d', 41.4003, 2.1503)];
+    const spots = gather(mixed, 5);
+    expect(spots.map((s) => s.key).sort()).toEqual(['a', 'b', 'c+d']);
+  });
+});

@@ -21,9 +21,10 @@ import { openLink, siteName } from '@/lib/links';
 import { gather } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
+import { chipLabel, dayPins, daysOf, placeInDay, planDay } from '@/lib/map-days';
 import { ideasNearby, mapIdeas, nearbyWords, toPins } from '@/lib/map-pins';
 import { placeOf } from '@/lib/places';
-import { formatSpan } from '@/lib/plans';
+import { formatSpan, formatStart } from '@/lib/plans';
 import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { somedayLabel } from '@/lib/someday';
@@ -269,6 +270,12 @@ export default function IdeaComments() {
   const place = placeOf(idea.place);
   const around = place ? ideasNearby({ id: idea.id, place }, mapIdeas(thread.ideas).placed) : [];
   const pinned = place ? toPins([{ idea, place }, ...around], lists, now) : [];
+  // An idea with a date is shown in its day instead: that day's stops, numbered and joined in order of time.
+  const itsDayKey = place && idea.planned_for ? (daysOf(idea)[0] ?? null) : null;
+  const itsDay = itsDayKey ? planDay(thread.ideas, itsDayKey, now) : null;
+  const dayStopPins = itsDay ? dayPins(itsDay, mapIdeas(thread.ideas).placed.filter((p) => itsDay.stops.some((stop) => stop.idea.id === p.idea.id)), lists, now) : [];
+  const inDay = dayStopPins.find((pin) => pin.id === idea.id) ?? null;
+  const dayName = itsDayKey ? chipLabel(itsDayKey, now) : '';
   // The idea's daily board, when it lasts several days and asks for something each day.
   const board = boardSummary(idea, thread.checkIns, members.map((m) => m.user_id), userId, now);
   const winnerName = idea.winner ? (idea.winner === userId ? 'you' : (who(idea.winner)?.name ?? null)) : null;
@@ -344,7 +351,23 @@ export default function IdeaComments() {
       </Card>
       {/* Where it is, with the way to open it in a maps app. */}
       {place && pinned.length > 0 ? (
-        <PlaceCard place={place} pin={pinned[0]} around={pinned.slice(1)} nearby={nearbyWords(around.length)} onMap={() => router.push(`/group/${id}/map?idea=${idea.id}` as never)} />
+        <PlaceCard
+          place={place}
+          pin={inDay ?? pinned[0]}
+          around={inDay ? dayStopPins.filter((pin) => pin.id !== idea.id) : pinned.slice(1)}
+          nearby={nearbyWords(around.length)}
+          day={
+            inDay && itsDay && idea.planned_for
+              ? {
+                  line: [formatStart(idea.planned_for, idea.planned_until, now), placeInDay(idea, thread.ideas, now)].filter(Boolean).join(' · '),
+                  // "Today" and "Tomorrow" come mid-sentence here, so they lose their capital.
+                  button: `See ${dayName === 'Today' || dayName === 'Tomorrow' ? dayName.toLowerCase() : dayName} on map`,
+                  lines: itsDay.lines,
+                }
+              : null
+          }
+          onMap={() => router.push((inDay && itsDayKey ? `/group/${id}/map?day=${itsDayKey}&idea=${idea.id}` : `/group/${id}/map?idea=${idea.id}`) as never)}
+        />
       ) : null}
       {/* The board is a page of its own, one tap from here: this says where it stands. */}
       {board ? (

@@ -406,3 +406,53 @@ export function openInMaps(place: Point & { name?: string | null }): void {
   // A phone with no maps app is tried with the next link. Nothing opening at all is not worth an error on the screen.
   links.reduce<Promise<unknown>>((tried, link) => tried.catch(() => Linking.openURL(link)), Promise.reject(new Error('Not tried yet'))).catch(() => {});
 }
+
+// ---------- Handing a day's stops to the maps app ----------
+
+/**
+ * How many stops one link can carry. Google's link takes a start, an end and stops between: three
+ * between in a phone's browser, and nine anywhere else.
+ */
+export const ROUTE_STOPS = { phoneBrowser: 5, elsewhere: 11 };
+
+/** Whether a browser that describes itself this way is a phone's or a tablet's. */
+export function phoneBrowser(os: string, agent?: string | null): boolean {
+  return os === 'web' && /Android|iPhone|iPad|iPod|Mobile/i.test(agent ?? '');
+}
+
+/**
+ * The link that opens a run of stops as one route in a maps app, in the order given: Google's
+ * "Maps URLs" directions link, which needs no key. The route starts at the first stop and ends
+ * at the last, so it is the way between the stops and says nothing of where anyone is. The maps
+ * app works out the roads and the time. The app never does.
+ *
+ * `carried` is how many of the stops fit: a link holds only so many, and the rest are left off
+ * its end. Null for fewer than two stops, which is a place and not a route (see `mapsLinks`).
+ */
+export function routeLink(stops: Point[], narrow: boolean): { link: string; carried: number } | null {
+  const fit = stops.slice(0, narrow ? ROUTE_STOPS.phoneBrowser : ROUTE_STOPS.elsewhere);
+  if (fit.length < 2) return null;
+  const between = fit.slice(1, -1).map(coordinates).join('|');
+  const asked = [`origin=${encodeURIComponent(coordinates(fit[0]))}`, `destination=${encodeURIComponent(coordinates(fit[fit.length - 1]))}`, ...(between ? [`waypoints=${encodeURIComponent(between)}`] : [])];
+  return { link: `https://www.google.com/maps/dir/?api=1&${asked.join('&')}`, carried: fit.length };
+}
+
+/** How many of a run's stops "Open in Maps" can carry where the app is running now. */
+export function routeRoom(): number {
+  const agent = Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.userAgent : null;
+  return phoneBrowser(Platform.OS, agent) ? ROUTE_STOPS.phoneBrowser : ROUTE_STOPS.elsewhere;
+}
+
+/**
+ * Open a run of stops in a maps app, in order: one place as a place, more as one route. Like
+ * `openInMaps`, it hands over a link and nothing else.
+ */
+export function openRoute(stops: (Point & { name?: string | null })[]): void {
+  if (stops.length === 0) return;
+  const route = routeLink(stops, routeRoom() === ROUTE_STOPS.phoneBrowser);
+  if (!route) {
+    openInMaps(stops[0]);
+    return;
+  }
+  Promise.resolve(Linking.openURL(route.link)).catch(() => {});
+}

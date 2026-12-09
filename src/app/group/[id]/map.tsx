@@ -1,9 +1,11 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, Platform, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, BackHandler, Platform, Pressable, View } from 'react-native';
 
+import { ActionIcon } from '@/components/action-icons';
 import { useReducedMotion } from '@/components/celebrate';
-import { IdeaListSheet, ListFilterSheet, MapCredit, MapIdeaSheet, MapSheet, MapSummary, MapTop, type MapIdea } from '@/components/map-chrome';
+import { IdeaListSheet, ListFilterSheet, MapCredit, MapIdeaSheet, MapSheet, MapSummary, MapTop, useMapLook, type MapIdea } from '@/components/map-chrome';
+import { DayRows, DayTimetable, NearbyIdeas, WhenRow, type DaySummary } from '@/components/map-days';
 import MapView from '@/components/map-view';
 import { Button, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import { everyoneIn, fetchGroup, setReaction, takeChanged, type GroupData, type Idea } from '@/lib/data';
@@ -12,16 +14,21 @@ import { isToDo, optionsOf } from '@/lib/list-options';
 import { mutedIds } from '@/lib/list-mutes';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
+import { dayPinIds, dayPins, dayStops, dayWords, isDay, nearbyLine, nearbySomeday, planDay, runPlaces, settledWhen, somedayNearWords, whenChips, type DayRow, type When } from '@/lib/map-days';
 import { filterWords, mapIdeas, noPlaceWords, onMapWords, sheetLine, toPins, waitingWords } from '@/lib/map-pins';
 import { cardPicture } from '@/lib/pictures';
-import { openInMaps, placeLine, shortArea, type Place } from '@/lib/places';
-import { formatSpan } from '@/lib/plans';
+import { deviceUsesMiles, distanceWords, NEARBY_KM, openInMaps, openRoute, placeLine, routeRoom, shortArea, type Place } from '@/lib/places';
+import { formatSpan, minutesLabel } from '@/lib/plans';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
 /** How far in the map opens when it is opened on one idea: near enough to see what is a short walk from it. */
 const IDEA_ZOOM = 14.5;
+/** How much of the screen's height the sheet may take before what is in it scrolls. */
+const SHEET_MOST = 0.5;
+
+type FreeRow = Extract<DayRow<Idea>, { kind: 'free' }>;
 
 /**
  * The map: another way to look at a group's ideas. Every idea that has a place is a daisy where
@@ -29,20 +36,31 @@ const IDEA_ZOOM = 14.5;
  * way to open it in a maps app, and a way to plan it. It sits beside the list on the group's page
  * and replaces nothing: the way back is the arrow at the top.
  *
- * The places are the ones the ideas already keep. Nothing is looked up to show them, the map
- * never asks where anyone is, and it draws no routes: getting there is the maps app's job.
+ * The map also knows when. A row of chips under the back arrow picks every idea, one day, or the
+ * ideas with no date. A day shows its plans as numbered stops joined in order of time, with the
+ * day as a timetable on the sheet, the free time between plans, and the someday ideas near a
+ * stop that the free time could be filled with (src/lib/map-days.ts).
  *
- * `?idea=` opens it on one idea, with that idea chosen.
+ * The places are the ones the ideas already keep. Nothing is looked up to show them, the map
+ * never asks where anyone is, and it draws no routes: getting there is the maps app's job, and
+ * every distance said here is a straight line.
+ *
+ * `?idea=` opens it on one idea, with that idea chosen. `?day=` opens it on one day.
  */
 export default function MapScreen() {
   const { colors, dark } = useTheme();
-  const { id, idea: openOn } = useLocalSearchParams<{ id: string; idea?: string }>();
+  const look = useMapLook();
+  const { id, idea: openOn, day: openDay } = useLocalSearchParams<{ id: string; idea?: string; day?: string }>();
   const { userId } = useSession();
   const reduced = useReducedMotion();
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [selected, setSelected] = useState<string | null>(openOn ?? null);
+  // What the "when" row is set to: every idea, one day, or the ideas with no date.
+  const [when, setWhen] = useState<When>(openDay ?? 'all');
+  // The stretch of free time whose nearby ideas are on show, if one is.
+  const [near, setNear] = useState<string | null>(null);
   // The lists left off the map. Null until the group has loaded: it starts as the lists this person has muted.
   const [hidden, setHidden] = useState<ReadonlySet<string> | null>(null);
   /** True while an answer is being saved. */
@@ -56,6 +74,8 @@ export default function MapScreen() {
   const [fit, setFit] = useState(0);
   // Which sheet is open over the map, if one is.
   const [over, setOver] = useState<'lists' | 'unplaced' | 'placed' | null>(null);
+  // Whether this device says distances in miles.
+  const [miles] = useState(() => deviceUsesMiles());
 
   const tellRef = useRef<() => void>(() => {});
 
@@ -108,12 +128,13 @@ export default function MapScreen() {
   );
 
   // The phone's back button and the Escape key put away whatever is open before they leave the map.
-  const somethingOpen = over !== null || selected !== null;
+  const somethingOpen = over !== null || selected !== null || near !== null;
   useEffect(() => {
     if (!somethingOpen) return;
     const putAway = () => {
       if (over) setOver(null);
-      else setSelected(null);
+      else if (selected) setSelected(null);
+      else setNear(null);
     };
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       putAway();
@@ -129,7 +150,7 @@ export default function MapScreen() {
       back.remove();
       document.removeEventListener('keydown', onKey);
     };
-  }, [somethingOpen, over]);
+  }, [somethingOpen, over, selected]);
 
   const backToList = () => (router.canGoBack() ? router.back() : router.replace(`/group/${id}` as never));
 
@@ -170,18 +191,44 @@ export default function MapScreen() {
   const go = (page: string) => router.push(`/group/${group.id}/${page}` as never);
   const off = hidden ?? mutedIds(group.mutedLists);
   const muted = mutedIds(group.mutedLists);
-  const { placed, unplaced } = mapIdeas(group.ideas, off);
-  const pins = toPins(placed, group.lists, now);
-  const lookOf = (idea: Idea) => {
+  const shown = group.ideas.filter((idea) => !off.has(idea.list_id));
+  const { placed, unplaced } = mapIdeas(shown);
+  const listOf = (idea: Pick<Idea, 'list_id'>) => group.lists.find((l) => l.id === idea.list_id);
+  const lookOf = (idea: Pick<Idea, 'list_id'>) => {
     const at = group.lists.findIndex((l) => l.id === idea.list_id);
     return lookFor(at === -1 ? null : group.lists[at], Math.max(0, at));
   };
   const nameOf = (uid: string | null) => (uid === userId ? 'you' : (group.members.find((m) => m.user_id === uid)?.name ?? 'someone'));
 
+  // What the "when" row offers, and what it is set to. A day whose plans have all gone is let go of.
+  const chips = whenChips(shown, now);
+  const at = settledWhen(when, chips);
+  const day = isDay(at) ? planDay(shown, at, now, miles) : null;
+  // The stretch of free time whose nearby ideas are on show, and those ideas.
+  const nearRow = day && near ? (day.rows.find((row): row is FreeRow => row.kind === 'free' && row.key === near) ?? null) : null;
+  const nearTo = nearRow?.before.place ?? null;
+  const nearby = (stop: Place | null) => (stop ? nearbySomeday(stop, shown, group.reactions, (idea) => optionsOf(listOf(idea)).dates) : []);
+  const offered = nearby(nearTo);
+
+  // What is on the map: everything, the ideas with no date, or a day's stops among dots.
+  const undated = placed.filter((p) => !p.idea.planned_for);
+  const onMap = at === 'someday' ? undated : placed;
+  const pins = day ? dayPins(day, placed, group.lists, now, new Set(offered.map((found) => found.idea.id))) : toPins(onMap, group.lists, now);
+  // What the map is fitted to: a day's stops, or the stop and the ideas round it, or everything.
+  const fitIds = nearRow ? [nearRow.before.idea.id, ...offered.map((found) => found.idea.id)] : day ? dayPinIds(day) : null;
+
+  const pickWhen = (next: When) => {
+    setWhen(next);
+    setSelected(null);
+    setNear(null);
+    // What is on the map has changed, so it is brought into view.
+    setFit((n) => n + 1);
+  };
+
   // The sheet is for the chosen idea while it is on the map. One whose list has since been filtered out is let go.
   const chosen = selected ? (placed.find((p) => p.idea.id === selected) ?? null) : null;
   const about = (idea: Idea, place: Place): MapIdea => {
-    const list = group.lists.find((l) => l.id === idea.list_id);
+    const list = listOf(idea);
     const votes = group.reactions.filter((r) => r.idea_id === idea.id);
     const mine = voteOf(idea.id, userId, group.reactions);
     const answered = new Set(votes.filter((r) => r.emoji === '👍' || r.emoji === '👎').map((r) => r.user_id));
@@ -222,11 +269,48 @@ export default function MapScreen() {
     }
   };
 
+  // A plan's row in the timetable: one with a place is chosen on the map, and one without opens its own page.
+  const openStop = (ideaId: string) => (placed.some((p) => p.idea.id === ideaId) ? setSelected(ideaId) : go(`comments?idea=${ideaId}`));
+
   const counts: Record<string, number> = {};
   for (const idea of group.ideas) if (mapIdeas([idea]).placed.length > 0) counts[idea.list_id] = (counts[idea.list_id] ?? 0) + 1;
-  const start = openOn ? (mapIdeas(group.ideas).placed.find((p) => p.idea.id === openOn)?.place ?? null) : null;
+  // Opened on one idea, the map starts there. Opened on a day, it starts wherever shows that day's stops.
+  const start = openOn && !openDay ? (mapIdeas(group.ideas).placed.find((p) => p.idea.id === openOn)?.place ?? null) : null;
   const drawn = size !== null && reduced !== null && hidden !== null && !failed;
   const listed = (ideas: Idea[], line: (idea: Idea) => string | null) => ideas.map((idea) => ({ id: idea.id, title: idea.title, line: line(idea), look: lookOf(idea) }));
+  // The ideas "Add places" lists: on "Someday" only the ones with no date, since those are what that view is about.
+  const toPlace = at === 'someday' ? unplaced.filter((idea) => !idea.planned_for) : unplaced;
+  // The days with plans, and "Someday", as rows on the sheet for "All".
+  const dayRows: DaySummary[] = chips
+    .filter((chip) => chip.count !== null)
+    .map((chip) => ({ when: chip.when, label: chip.label, count: chip.count ?? 0, today: chip.label === 'Today', words: chip.when === 'someday' ? 'No date yet' : dayWords(dayStops(shown, chip.when, now)) }));
+  const most = size ? size.height * SHEET_MOST : undefined;
+
+  const closeX = (label: string, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, opacity: pressed ? 0.7 : 1 })}>
+      <ActionIcon name="close" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+  const heading = (title: string, line: string | null, end?: ReactNode) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T size={18} weight="black" lines={2}>
+          {title}
+        </T>
+        {line ? (
+          <T size={13} color={colors.textMuted}>
+            {line}
+          </T>
+        ) : null}
+      </View>
+      {end}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center' }}>
@@ -237,11 +321,16 @@ export default function MapScreen() {
             pins={pins}
             selected={chosen?.idea.id ?? null}
             dark={dark}
-            look={{ disc: colors.white, centre: colors.daisyCenter, ring: colors.button, onRing: colors.onButton, badge: colors.text, onBadge: colors.background, badgeEdge: colors.background, shadow: colors.shadowStrong }}
+            look={look}
             still={reduced}
             padding={{ top: topEdge, bottom: sheetHeight, left: 0, right: 0 }}
             start={start ? { lat: start.lat, lng: start.lng, zoom: IDEA_ZOOM } : null}
             fit={fit}
+            fitIds={fitIds}
+            // With one day on show nothing is gathered into a count: each stop is wanted by its number.
+            apart={day !== null}
+            lines={day?.lines}
+            circle={nearTo ? { lat: nearTo.lat, lng: nearTo.lng, km: NEARBY_KM } : null}
             label={`A map of the ideas in ${group.name}`}
             onSelect={async (pin) => setSelected(pin)}
             onFailed={async () => setFailed(true)}
@@ -260,14 +349,9 @@ export default function MapScreen() {
           </View>
         ) : null}
 
-        <MapTop
-          onBack={backToList}
-          onFit={pins.length > 0 && !failed ? () => setFit((n) => n + 1) : undefined}
-          filter={filterWords(group.lists, off)}
-          filtered={group.lists.some((l) => off.has(l.id))}
-          onFilter={group.lists.length > 1 ? () => setOver('lists') : undefined}
-          onHeight={setTopEdge}
-        />
+        <MapTop onBack={backToList} onFit={pins.length > 0 && !failed ? () => setFit((n) => n + 1) : undefined} onHeight={setTopEdge}>
+          <WhenRow chips={chips} when={at} onPick={pickWhen} filter={filterWords(group.lists, off)} filtered={group.lists.some((l) => off.has(l.id))} onFilter={group.lists.length > 1 ? () => setOver('lists') : undefined} />
+        </MapTop>
         {error ? (
           <View style={{ position: 'absolute', left: 16, right: 16, top: topEdge + 10 }}>
             <ErrorNote message={error} />
@@ -277,8 +361,8 @@ export default function MapScreen() {
         {/* The credit sits just above the sheet, wherever the sheet's top is. */}
         {failed ? null : <MapCredit style={{ position: 'absolute', left: 8, bottom: sheetHeight + 8, maxWidth: '80%' }} />}
 
-        <MapSheet onHeight={setSheetHeight}>
-          {chosen ? (
+        {chosen ? (
+          <MapSheet most={most} onHeight={setSheetHeight}>
             <MapIdeaSheet
               idea={about(chosen.idea, chosen.place)}
               busy={busy}
@@ -288,16 +372,56 @@ export default function MapScreen() {
               onOpen={() => go(`comments?idea=${chosen.idea.id}`)}
               onClose={() => setSelected(null)}
             />
-          ) : (
-            <MapSummary
-              title={onMapWords(placed.length)}
-              line={noPlaceWords(unplaced.length)}
-              hint={failed || placed.length === 0 ? null : 'Tap a daisy with a number to move in. Tap a daisy to see the idea.'}
-              onAdd={unplaced.length > 0 ? () => setOver('unplaced') : undefined}
-              onList={placed.length > 0 ? () => setOver('placed') : undefined}
+          </MapSheet>
+        ) : day && nearRow && nearTo ? (
+          // The someday ideas near the stop before a stretch of free time.
+          <MapSheet
+            most={most}
+            onHeight={setSheetHeight}
+            head={heading(
+              nearRow.label,
+              `Someday ideas within ${distanceWords(NEARBY_KM, miles)} of ${nearTo.name}`,
+              closeX(`Back to ${day.today ? 'today' : 'the day'}`, () => {
+                setNear(null);
+                setFit((n) => n + 1);
+              }),
+            )}>
+            <NearbyIdeas
+              ideas={offered}
+              line={(found) => nearbyLine(found, group.members, group.reactions, miles)}
+              color={(found) => lookOf(found.idea).color}
+              foot={`Plan it opens the date page set to ${day.today ? 'today' : 'that day'}, after ${minutesLabel(nearRow.from)}.`}
+              onPlan={(ideaId) => go(`plan?idea=${ideaId}&day=${day.key}&time=${nearRow.from}`)}
+              onOpen={(ideaId) => setSelected(ideaId)}
             />
-          )}
-        </MapSheet>
+          </MapSheet>
+        ) : day ? (
+          <MapSheet most={most} onHeight={setSheetHeight} head={heading(day.title, day.line)}>
+            <DayTimetable
+              plan={day}
+              most={routeRoom()}
+              near={(row) => somedayNearWords(nearby(row.before.place).length, row.part)}
+              onStop={openStop}
+              onAddPlace={(ideaId) => go(`edit?idea=${ideaId}&place=1`)}
+              onShowNear={(row) => {
+                setNear(row.key);
+                setFit((n) => n + 1);
+              }}
+              onOpenRun={(run) => openRoute(runPlaces(day.runs[run]))}
+            />
+          </MapSheet>
+        ) : (
+          <MapSheet most={most} onHeight={setSheetHeight}>
+            <MapSummary
+              title={at === 'someday' ? (undated.length === 1 ? '1 someday idea on the map' : `${undated.length} someday ideas on the map`) : onMapWords(placed.length)}
+              line={noPlaceWords(toPlace.length)}
+              hint={failed || onMap.length === 0 || (at === 'all' && dayRows.length > 0) ? null : 'Tap a daisy with a number to move in. Tap a daisy to see the idea.'}
+              onAdd={toPlace.length > 0 ? () => setOver('unplaced') : undefined}
+              onList={onMap.length > 0 ? () => setOver('placed') : undefined}>
+              {at === 'all' && dayRows.length > 0 ? <DayRows rows={dayRows} onPick={pickWhen} /> : null}
+            </MapSummary>
+          </MapSheet>
+        )}
 
         {over === 'lists' ? (
           <ListFilterSheet
@@ -315,7 +439,7 @@ export default function MapScreen() {
           <IdeaListSheet
             title="Ideas with no place yet"
             about="Tap one to say where it is."
-            rows={listed(unplaced, (idea) => group.lists.find((l) => l.id === idea.list_id)?.name ?? null)}
+            rows={listed(toPlace, (idea) => listOf(idea)?.name ?? null)}
             onPick={(ideaId) => {
               setOver(null);
               go(`edit?idea=${ideaId}&place=1`);
@@ -325,9 +449,9 @@ export default function MapScreen() {
         ) : null}
         {over === 'placed' ? (
           <IdeaListSheet
-            title={onMapWords(placed.length)}
+            title={onMapWords(onMap.length)}
             about={null}
-            rows={placed.map(({ idea, place }) => ({ id: idea.id, title: idea.title, line: place.name === idea.title ? shortArea(place.area) || null : [place.name, shortArea(place.area)].filter(Boolean).join(' · '), look: lookOf(idea) }))}
+            rows={onMap.map(({ idea, place }) => ({ id: idea.id, title: idea.title, line: place.name === idea.title ? shortArea(place.area) || null : [place.name, shortArea(place.area)].filter(Boolean).join(' · '), look: lookOf(idea) }))}
             onPick={(ideaId) => {
               setOver(null);
               setSelected(ideaId);

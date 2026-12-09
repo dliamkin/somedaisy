@@ -6,23 +6,30 @@
 // What it keeps to (docs/MAPS.md):
 //   * Nothing is looked up. The pins are placed from coordinates the ideas already keep.
 //   * It never asks where anyone is. The control that would is never added.
-//   * It draws no routes and no travel times.
+//   * It draws no routes and no travel times. The dotted line through a day's stops is straight
+//     from one to the next: it says what order they come in, not how to get there.
 //   * The map does not turn or tilt: north stays up, as on a paper map.
 //   * For people who have asked for less motion, it jumps where it would otherwise glide.
 
-import type { LngLatBoundsLike, Map as GlMap, Marker, StyleSpecification } from 'maplibre-gl';
+import type { GeoJSONSource, LngLatBoundsLike, Map as GlMap, Marker, StyleSpecification } from 'maplibre-gl';
 
 import { boundsOf, gather, gatherZoom, type MapPin, type Spot } from '@/lib/map-pins';
 import type { Point } from '@/lib/places';
 
 import { engine } from './engine';
 import { mapColors } from './palette';
-import { pinElement, pinMark, type PinLook } from './pins';
+import { pinAnchor, pinElement, pinMark, type PinLook } from './pins';
 import { STYLE } from './provider';
 import { recolor, type MapStyle } from './style';
 
 /** Room to leave clear at each edge of the map, in dots: what floats over it at the top, and the sheet at the bottom. */
 export type MapPadding = { top: number; bottom: number; left: number; right: number };
+
+/** A straight stretch of line between two places. A faint one is drawn pale: free time comes between its two ends. */
+export type MapLine = { from: Point; to: Point; faint: boolean };
+
+/** A circle round a place, so many kilometres out: what counts as nearby. */
+export type MapCircle = Point & { km: number };
 
 export type MapCallbacks = {
   /** A pin was tapped (its idea's id), or the bare map was (null). */
@@ -57,17 +64,26 @@ export type MapOptions = {
    * under the middle of the clear part, wherever the edges are.
    */
   held: boolean;
+  /** True while one day is on show: no pins are gathered into one. */
+  apart: boolean;
+  /** The line through a day's stops, and the circle round a stop, if there are any to draw. */
+  lines: MapLine[];
+  circle: MapCircle | null;
+  /** The pins to bring into view when the map first opens, when that is not all of them. */
+  fitIds: string[] | null;
 };
 
 export type MapScene = {
-  setPins: (pins: MapPin[], quiet: string[]) => void;
+  setPins: (pins: MapPin[], quiet: string[], apart: boolean) => void;
   /** Choose a pin, or with null none. The map moves to bring a chosen pin clear of the sheet. */
   select: (id: string | null) => void;
   setPadding: (padding: MapPadding) => void;
   setLook: (dark: boolean, look: PinLook) => void;
   setStill: (still: boolean) => void;
-  /** Show every pin. */
-  fit: () => void;
+  /** What is drawn besides the pins: the line through a day's stops, and the circle round one. */
+  setDrawings: (lines: MapLine[], circle: MapCircle | null) => void;
+  /** Bring these pins into view, with the circle if there is one, or every pin when none are named. */
+  fit: (ids: string[] | null) => void;
   /** Go to a place. */
   goTo: (to: Point & { zoom: number }) => void;
   dispose: () => void;
@@ -82,6 +98,11 @@ const GLIDE = 450;
 /** How long the map is given to draw after something has gone wrong before it is called a failure. */
 const GIVE_UP_MS = 8000;
 
+// What the line and the circle are called inside the map's style.
+const LINES = 'somedaisy-lines';
+const CIRCLE = 'somedaisy-circle';
+const LAYERS = ['somedaisy-circle-fill', 'somedaisy-circle-edge', 'somedaisy-line-faint', 'somedaisy-line'];
+
 const lngLat = (point: Point): [number, number] => [point.lng, point.lat];
 
 /** The provider's style for a mode, in the map's own colours. */
@@ -89,6 +110,26 @@ async function styleFor(dark: boolean): Promise<StyleSpecification> {
   const response = await fetch(dark ? STYLE.dark : STYLE.light);
   if (!response.ok) throw new Error('The map style could not be fetched.');
   return recolor((await response.json()) as MapStyle, mapColors(dark)) as unknown as StyleSpecification;
+}
+
+/** The edge of a circle as points on the ground. Near enough to round for a circle a short walk across. */
+function ringOf(circle: MapCircle): [number, number][] {
+  const points: [number, number][] = [];
+  const north = circle.km / 110.574;
+  const east = circle.km / (111.32 * Math.max(0.01, Math.cos((circle.lat * Math.PI) / 180)));
+  for (let step = 0; step <= 72; step++) {
+    const turn = (step / 72) * 2 * Math.PI;
+    points.push([circle.lng + east * Math.sin(turn), circle.lat + north * Math.cos(turn)]);
+  }
+  return points;
+}
+
+/** The four points furthest north, south, east and west on a circle, for fitting it in view. */
+function reachOf(circle: MapCircle): Point[] {
+  return [0, 18, 36, 54].map((step) => {
+    const [lng, lat] = ringOf(circle)[step];
+    return { lat, lng };
+  });
 }
 
 /**
@@ -103,7 +144,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
   let failed = false;
   let giveUp: ReturnType<typeof setTimeout> | null = null;
   // The newest of what was asked for.
-  let { dark, look, pins, quiet, selected, padding, still } = options;
+  let { dark, look, pins, quiet, selected, padding, still, apart, lines, circle } = options;
   // The pins on the map now, by their spot's key, each with the line that says how it was drawn.
   const drawn = new Map<string, { marker: Marker; mark: string }>();
   let gatheredAt: number | null = null;
@@ -111,6 +152,12 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
   let onPin = false;
   // Which style was asked for last, so a slow answer for an older one is dropped.
   let styleTurn = 0;
+  // True once the style the map has now is ready to be drawn on.
+  let styled = false;
+  // What the map was last fitted to, for as long as nobody has moved it by hand since: null is
+  // every pin. When the room round the map changes, such as a sheet growing, it is fitted again.
+  // Undefined once the map has been moved by hand, or to a chosen pin: then it is left where it is.
+  let fitted: string[] | null | undefined = options.start ? undefined : options.fitIds;
 
   const fail = () => {
     if (failed || gone) return;
@@ -122,6 +169,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     if (still) map.jumpTo({ ...how, padding });
     else map.easeTo({ ...how, padding, duration: GLIDE });
   };
+  const clear = () => ({ top: padding.top + 56, bottom: padding.bottom + 44, left: padding.left + 36, right: padding.right + 36 });
   const fitTo = (points: Point[], most: number = FIT_ZOOM) => {
     const box = boundsOf(points);
     if (!map || !box) return;
@@ -129,7 +177,12 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       [box.west, box.south],
       [box.east, box.north],
     ];
-    map.fitBounds(bounds, { padding: { top: padding.top + 56, bottom: padding.bottom + 44, left: padding.left + 36, right: padding.right + 36 }, maxZoom: most, animate: !still, duration: GLIDE });
+    map.fitBounds(bounds, { padding: clear(), maxZoom: most, animate: !still, duration: GLIDE });
+  };
+  /** The points to bring into view for these pins, or for every pin: where they are, and the circle's reach. */
+  const pointsFor = (ids: string[] | null): Point[] => {
+    const wanted = ids ? pins.filter((pin) => ids.includes(pin.id)) : pins;
+    return [...wanted, ...(circle ? reachOf(circle) : [])];
   };
 
   const tapped = (spot: Spot) => {
@@ -143,10 +196,13 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     }
     // Several ideas: move in until they come apart. Ideas at the very same place never do, so
     // there the map goes as close as it can and the first of them is chosen.
-    const apart = spot.pins.some((p) => p.lat !== spot.pins[0].lat || p.lng !== spot.pins[0].lng);
+    const separate = spot.pins.some((p) => p.lat !== spot.pins[0].lat || p.lng !== spot.pins[0].lng);
     const zoom = map?.getZoom() ?? 0;
-    if (!apart || zoom >= CLOSEST - 0.5) on.onSelect(spot.pins[0].id);
-    else fitTo(spot.pins, Math.min(CLOSEST, Math.max(FIT_ZOOM, zoom + 2)));
+    if (!separate || zoom >= CLOSEST - 0.5) on.onSelect(spot.pins[0].id);
+    else {
+      fitted = undefined;
+      fitTo(spot.pins, Math.min(CLOSEST, Math.max(FIT_ZOOM, zoom + 2)));
+    }
   };
 
   /** Put the pins on the map as they should be drawn at this zoom, changing only what has changed. */
@@ -154,7 +210,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     if (!map) return;
     const zoom = gatherZoom(map.getZoom());
     gatheredAt = zoom;
-    const spots = gather(pins, zoom, selected);
+    const spots = gather(pins, zoom, selected, undefined, apart);
     const wanted = new Set(spots.map((s) => s.key));
     for (const [key, had] of drawn) {
       if (wanted.has(key)) continue;
@@ -173,11 +229,43 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       had?.marker.remove();
       const element = pinElement(spot, state, look);
       if (state.tappable) element.addEventListener('click', () => tapped(spot));
-      const marker = new maplibregl.Marker({ element, anchor: state.quiet ? 'center' : 'bottom' }).setLngLat(lngLat(spot)).addTo(map);
-      // The chosen pin is drawn over its neighbours, and a planned one's tag over the plain pins.
-      element.style.zIndex = state.chosen ? '3' : only?.planned ? '2' : '1';
+      const marker = new maplibregl.Marker({ element, anchor: pinAnchor(spot, state) }).setLngLat(lngLat(spot)).addTo(map);
+      // The chosen pin is drawn over its neighbours, a day's stops and planned ideas over plain pins, and dots under them all.
+      element.style.zIndex = state.chosen ? '4' : only?.kind === 'stop' ? '3' : only?.planned || only?.marked ? '2' : only?.kind === 'dot' ? '0' : '1';
       drawn.set(spot.key, { marker, mark });
     }
+  };
+
+  /** The line and the circle, as the map's style holds them. They are drawn under the pins, which are pieces of page over the map. */
+  const sketch = () => {
+    if (!map || !styled) return;
+    const lineData = {
+      type: 'FeatureCollection' as const,
+      features: lines.map((line) => ({ type: 'Feature' as const, properties: { faint: line.faint }, geometry: { type: 'LineString' as const, coordinates: [lngLat(line.from), lngLat(line.to)] } })),
+    };
+    const circleData = {
+      type: 'FeatureCollection' as const,
+      features: circle ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ringOf(circle)] } }] : [],
+    };
+    const hadLines = map.getSource(LINES) as GeoJSONSource | undefined;
+    if (hadLines) {
+      hadLines.setData(lineData);
+      (map.getSource(CIRCLE) as GeoJSONSource | undefined)?.setData(circleData);
+      return;
+    }
+    map.addSource(LINES, { type: 'geojson', data: lineData });
+    map.addSource(CIRCLE, { type: 'geojson', data: circleData });
+    map.addLayer({ id: LAYERS[0], type: 'fill', source: CIRCLE, paint: { 'fill-color': look.ring, 'fill-opacity': 0.08 } });
+    map.addLayer({ id: LAYERS[1], type: 'line', source: CIRCLE, paint: { 'line-color': look.ring, 'line-width': 2, 'line-dasharray': [3, 3] } });
+    // Free time comes between the two ends of a faint stretch: nobody goes straight from one to the other.
+    map.addLayer({ id: LAYERS[2], type: 'line', source: LINES, filter: ['==', ['get', 'faint'], true], layout: { 'line-cap': 'round' }, paint: { 'line-color': look.faint, 'line-width': 3, 'line-opacity': 0.7, 'line-dasharray': [0.2, 2.6] } });
+    map.addLayer({ id: LAYERS[3], type: 'line', source: LINES, filter: ['==', ['get', 'faint'], false], layout: { 'line-cap': 'round' }, paint: { 'line-color': look.ring, 'line-width': 4, 'line-dasharray': [0.2, 2] } });
+  };
+  /** Take the line and the circle out of the style, so they can be put back in new colours. */
+  const unsketch = () => {
+    if (!map || !styled) return;
+    for (const layer of [...LAYERS].reverse()) if (map.getLayer(layer)) map.removeLayer(layer);
+    for (const source of [LINES, CIRCLE]) if (map.getSource(source)) map.removeSource(source);
   };
 
   /** Bring the chosen pin clear of whatever floats over the map. */
@@ -188,7 +276,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
 
   const start = (style: StyleSpecification) => {
     if (gone) return;
-    const box = options.start ? null : boundsOf(pins);
+    const box = options.start ? null : boundsOf(pointsFor(options.fitIds));
     try {
       map = new maplibregl.Map({
         container: host,
@@ -209,7 +297,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
                   [box.west, box.south],
                   [box.east, box.north],
                 ] as LngLatBoundsLike,
-                fitBoundsOptions: { padding: { top: padding.top + 56, bottom: padding.bottom + 44, left: padding.left + 36, right: padding.right + 36 }, maxZoom: FIT_ZOOM },
+                fitBoundsOptions: { padding: clear(), maxZoom: FIT_ZOOM },
               }
             : { center: [10, 25] as [number, number], zoom: 0.8 }),
       });
@@ -228,6 +316,11 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       if (!gone) on.onMoved?.({ lat: middle.lat, lng: middle.lng }, made.getZoom());
     };
     if (options.held) made.setPadding(padding);
+    // Each time a style is ready, the first and after a change of mode, the line and the circle go back on it.
+    made.on('style.load', () => {
+      styled = true;
+      sketch();
+    });
     made.on('load', () => {
       loaded = true;
       if (giveUp) clearTimeout(giveUp);
@@ -251,6 +344,10 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       if (!onPin) on.onSelect(null);
     });
     made.on('moveend', report);
+    // A move that began with a finger, a mouse or a key is the person's own: the map is theirs to place from then on.
+    made.on('movestart', (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) fitted = undefined;
+    });
     draw();
     if (selected) showSelected();
   };
@@ -258,14 +355,16 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
   styleFor(dark).then(start, fail);
 
   return {
-    setPins: (next, nextQuiet) => {
+    setPins: (next, nextQuiet, nextApart) => {
       pins = next;
       quiet = nextQuiet;
+      apart = nextApart;
       draw();
     },
     select: (id) => {
       if (id === selected) return;
       selected = id;
+      if (id) fitted = undefined;
       draw();
       showSelected();
     },
@@ -277,29 +376,47 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       if (options.held) map?.setPadding(next);
       // The sheet for a chosen idea is taller than the one before it, so the pin is brought clear again.
       else if (selected) showSelected();
+      // A map that was fitted and has not been moved since is fitted again to the room it has now.
+      else if (fitted !== undefined) fitTo(pointsFor(fitted));
     },
     setLook: (nextDark, nextLook) => {
       const recolored = nextDark !== dark;
       dark = nextDark;
+      // The line and the circle are taken off in their old colours and put back in the new.
+      unsketch();
       look = nextLook;
       // Every pin is drawn afresh in the new colours.
       for (const had of drawn.values()) had.marker.remove();
       drawn.clear();
       draw();
-      if (!recolored) return;
+      if (!recolored) {
+        sketch();
+        return;
+      }
       const turn = ++styleTurn;
       styleFor(dark).then(
         (style) => {
-          if (!gone && turn === styleTurn) map?.setStyle(style);
+          if (gone || turn !== styleTurn || !map) return;
+          // The new style brings none of what was drawn on the old one. "style.load" puts it back.
+          styled = false;
+          map.setStyle(style);
         },
         // The map keeps the colours it had. That is better than no map.
-        () => {},
+        () => sketch(),
       );
     },
     setStill: (next) => {
       still = next;
     },
-    fit: () => fitTo(pins),
+    setDrawings: (nextLines, nextCircle) => {
+      lines = nextLines;
+      circle = nextCircle;
+      sketch();
+    },
+    fit: (ids) => {
+      fitted = ids;
+      fitTo(pointsFor(ids));
+    },
     goTo: (to) => move({ center: lngLat(to), zoom: to.zoom }),
     dispose: () => {
       gone = true;

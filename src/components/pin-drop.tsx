@@ -8,7 +8,7 @@ import { useTheme } from '@/lib/theme';
 
 import { useReducedMotion } from './celebrate';
 import { CloseIcon, Daisy } from './daisy';
-import { MapCredit } from './map-chrome';
+import { MapCredit, useMapLook } from './map-chrome';
 import { Button, Field, T } from './ui';
 
 // The map's code is only fetched when a map is first needed.
@@ -52,6 +52,7 @@ export function PinDrop({
   onCancel: () => void;
 }) {
   const { colors, dark } = useTheme();
+  const look = useMapLook();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -78,7 +79,7 @@ export function PinDrop({
                 pins={around}
                 selected={null}
                 dark={dark}
-                look={{ disc: colors.white, centre: colors.daisyCenter, ring: colors.button, onRing: colors.onButton, badge: colors.text, onBadge: colors.background, badgeEdge: colors.background, shadow: colors.shadowStrong }}
+                look={look}
                 still={reduced}
                 tappable={false}
                 held

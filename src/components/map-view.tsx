@@ -21,7 +21,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import type { MapPin } from '@/lib/map-pins';
 import type { Point } from '@/lib/places';
 import type { PinLook } from '@/map/pins';
-import { createMap, type MapPadding, type MapScene } from '@/map/scene';
+import { createMap, type MapCircle, type MapLine, type MapPadding, type MapScene } from '@/map/scene';
 
 /** The theme's colours for the pins, as the screen passes them. The font is this page's own to name. */
 export type MapLook = Omit<PinLook, 'font'>;
@@ -48,8 +48,16 @@ type Props = {
   padding?: MapPadding;
   /** Where to open. Left out, the map opens wherever shows every pin. Only read when the map is first drawn. */
   start?: (Point & { zoom: number }) | null;
-  /** Goes up by one to show every pin again. */
+  /** Goes up by one to show every pin again, or the ones named in `fitIds`. */
   fit?: number;
+  /** The pins to bring into view: a day's stops, when one day is on show. Left out, every pin. */
+  fitIds?: string[] | null;
+  /** True while one day is on show: no pins are gathered into one. */
+  apart?: boolean;
+  /** The line through a day's stops. A faint stretch has free time between its ends. */
+  lines?: MapLine[];
+  /** A circle round a place, so many kilometres out: what counts as nearby. */
+  circle?: MapCircle | null;
   /** A place to go to. A new `turn` goes again, even to the same place. */
   goTo?: (Point & { zoom: number; turn: number }) | null;
   /** What a screen reader calls the map. */
@@ -69,6 +77,7 @@ type Props = {
 const IN_APP = Boolean(process.env.EXPO_DOM_HOST_OS);
 const NO_PADDING: MapPadding = { top: 0, bottom: 0, left: 0, right: 0 };
 const NO_QUIET: string[] = [];
+const NO_LINES: MapLine[] = [];
 // The app's heaviest font by the name expo-font gives it. It is one weight, so no weight is asked for.
 const FONT = 'Nunito_900Black, sans-serif';
 
@@ -89,8 +98,9 @@ export default function MapView(props: Props) {
   // The tags and counts on the pins are in the app's font. They are drawn in the browser's own until it has come.
   useFonts({ Nunito_900Black });
 
-  const { pins, quiet = NO_QUIET, selected, dark, look, still, interactive = true, padding = NO_PADDING, fit = 0, goTo = null, label } = props;
-  const { disc, centre, ring, onRing, badge, onBadge, badgeEdge, shadow } = look;
+  const { pins, quiet = NO_QUIET, selected, dark, look, still, interactive = true, padding = NO_PADDING, fit = 0, goTo = null, label, apart = false, lines = NO_LINES, circle = null } = props;
+  const { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow } = look;
+  const circleAt = circle ? `${circle.lat},${circle.lng},${circle.km}` : '';
   const { top, bottom, left, right } = padding;
 
   useEffect(() => {
@@ -116,6 +126,10 @@ export default function MapView(props: Props) {
         start: now.start ?? null,
         tappable: now.tappable ?? true,
         held: now.held ?? false,
+        apart: now.apart ?? false,
+        lines: now.lines ?? NO_LINES,
+        circle: now.circle ?? null,
+        fitIds: now.fitIds ?? null,
       },
     );
     scene.current = made;
@@ -128,8 +142,12 @@ export default function MapView(props: Props) {
   }, [interactive]);
 
   useEffect(() => {
-    scene.current?.setPins(pins, quiet);
-  }, [pins, quiet]);
+    scene.current?.setPins(pins, quiet, apart);
+  }, [pins, quiet, apart]);
+  useEffect(() => {
+    scene.current?.setDrawings(lines, latest.current.circle ?? null);
+    // The circle is watched by what it says, since it is handed over as a new thing each time.
+  }, [lines, circleAt]);
   useEffect(() => {
     scene.current?.select(selected);
   }, [selected]);
@@ -137,15 +155,15 @@ export default function MapView(props: Props) {
     scene.current?.setPadding({ top, bottom, left, right });
   }, [top, bottom, left, right]);
   useEffect(() => {
-    scene.current?.setLook(dark, { disc, centre, ring, onRing, badge, onBadge, badgeEdge, shadow, font: FONT });
-  }, [dark, disc, centre, ring, onRing, badge, onBadge, badgeEdge, shadow]);
+    scene.current?.setLook(dark, { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow, font: FONT });
+  }, [dark, disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow]);
   useEffect(() => {
     scene.current?.setStill(still);
   }, [still]);
   useEffect(() => {
     if (!scene.current || told.current.fit === fit) return;
     told.current.fit = fit;
-    scene.current.fit();
+    scene.current.fit(latest.current.fitIds ?? null);
   }, [fit]);
   useEffect(() => {
     if (!scene.current || !goTo || told.current.goTo === goTo.turn) return;
@@ -179,8 +197,9 @@ export default function MapView(props: Props) {
           {pins.map((pin) => (
             <li key={pin.id}>
               <button type="button" onClick={() => void props.onSelect?.(pin.id)}>
+                {pin.number ? `${pin.number}. ` : ''}
                 {pin.title}
-                {pin.tag ? `. Planned, ${pin.tag}` : ''}
+                {pin.time ? `, ${pin.time}` : pin.tag ? `. Planned, ${pin.tag}` : ''}
               </button>
             </li>
           ))}

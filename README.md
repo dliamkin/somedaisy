@@ -748,8 +748,8 @@ asks for is still saved.
 **The sums** are in `src/lib/places.ts`, with tests in `src/lib/__tests__/places-test.ts`:
 straight-line distance (`distanceKm`), the middle of a set of places (`middleOf`), what is
 within a short walk (`nearby`, 1.5 km to begin with), and how a distance is said
-(`distanceWords`: "0.6 km", or miles where the device's region uses them). The search hint and
-the idea's page use them now, and the map by day will.
+(`distanceWords`: "0.6 km", or miles where the device's region uses them). The search hint, the
+idea's page and the map's timetable all use them.
 
 **What it sends where.** The search words go from the server to Geoapify, with the rounded
 hint. A maps app is handed a place when "Open in Maps" is tapped. When a map is shown, the
@@ -761,8 +761,8 @@ policy (`src/lib/privacy.ts`).
 
 A group gets a map of its ideas (`src/app/group/[id]/map.tsx`). Every idea that has a place is a
 daisy where that place is, with its petals in the colour of its list. It sits beside the list on
-the group's page and replaces nothing. This is step 2 of `docs/MAPS.md`: the map by day, and the
-map of what the group has done, come in later steps.
+the group's page and replaces nothing. It also knows when things are planned for: see "The map
+and time" below. The map of what the group has done comes in a later step of `docs/MAPS.md`.
 
 It keeps the five rules under "Places". In particular: nothing is looked up when a map is
 viewed, it never asks where anyone is (the control that would is never added, and the app has no
@@ -791,10 +791,85 @@ With nothing chosen the sheet says how many ideas are on the map and how many ha
 type in. "See them as a list" is every idea on the map by name, for when a list is easier than a
 map and for when the map could not be drawn.
 
-The button under the back arrow chooses which lists are on the map. A list the person has muted
+The small button at the left of the "when" row chooses which lists are on the map. A list the person has muted
 starts left off, as it is left out of "Newest", "Coming up" and "Pick for us", and can be
 ticked to see it. The map listens for changes the way the garden does (`listenToGroup`), so a
 place or a plan added by someone else appears without leaving it.
+
+**The map and time.** A group can have thirty ideas of which a few are planned for today, a few
+for tomorrow, and the rest for no day at all. One flat map of all of them answers no question, so
+under the back arrow is a row of chips for "when" (`WhenRow` in `src/components/map-days.tsx`).
+The rules are in `src/lib/map-days.ts`, with no map and no screen in them, and their tests are in
+`src/lib/__tests__/map-days-test.ts`.
+
+- **The row.** "All", then each day that has a plan ("Today", "Tomorrow", "Thu 10"), then
+  "Someday" for ideas with no date. Each but "All" has a count, and a chip that would hold
+  nothing is left out (`whenChips`). A day gets a chip when a plan starts on it. Today and
+  tomorrow also get one while a plan of several days runs through them. The days in the middle
+  of a long plan do not each get one, or a challenge that lasts a year would fill the row. The
+  row slides sideways by the rules of the list tabs (`src/lib/sideways.ts`). The small button at
+  its left chooses which lists are on the map.
+- **All.** Every idea. Planned ones carry their ring and their tag. The sheet has a row for each
+  day with plans, with a count and a few words such as "9 AM, then 7 PM to late" (`dayWords`).
+  Tapping a row is the same as tapping its chip.
+- **Someday.** Only the ideas with no date, with no tags and no numbers.
+- **One day.** That day's plans are numbered in order of time and drawn as numbered pins in the
+  button colour, each with its time beside it. Every other idea shrinks to a small faded dot in
+  its list's colour, and stays on the map so that free time can be filled from it. The stops are
+  joined in order by a dotted line. It is a straight line from each to the next: it says what
+  order they come in, not how to get there. The map moves in to fit the day's stops.
+
+The sheet is the day as a timetable (`DayTimetable`, from `planDay`):
+
+- Its heading is the day and the town its stops share, "Today in Barcelona". When they are in two
+  towns, or have no area to go by, the town is left off (`sharedPlace`).
+- The plans are grouped by part of the day: before noon, noon to 5 PM, and from 5 PM. For today
+  the headings are "This morning", "This afternoon" and "Tonight".
+- Each row has its number, its time, its name, and under the name how far the next stop is in a
+  straight line. The last stop of a group says where it is instead.
+- **How long a plan lasts** is a guess from its "Good for" tag, since a plan has a start and no
+  end: an hour or so is 1 hour, a few hours is 3, most of a day is 6, and with no tag it is 2
+  (`tookMinutes`).
+- **Free time** is two hours or more between when one plan is taken to end and when the next
+  starts, counted only between 8 AM and 11 PM (`freeBetween`). It is a dashed row, "Free from 11
+  AM to 7 PM". On the map, the stretch of line across free time is faint and grey: nobody goes
+  straight from a 9 AM stop to a 7 PM one.
+- **Open in Maps** opens a run of stops, the ones with no free time between them, as one route
+  in the maps app, in order of time (`routeLink` in `src/lib/places.ts`). With one run in the day
+  the button says "Open the day in Maps". With more, it names the run it opens ("Open tonight in
+  Maps"), and each earlier run has "Open in Maps" beside its heading. The route is Google's
+  directions link, which needs no key. It starts at the first stop and ends at the last, so it
+  is the way between the stops and says nothing of where anyone is. A link carries five stops in
+  a phone's browser and eleven anywhere else, and a longer run says that it opens the first of
+  them. A run of one stop opens as a place.
+- Under the button: "Distances are straight lines. Your maps app gives real travel times."
+
+**Filling free time.** Where ideas with no date are within 1.5 km of the stop before a stretch
+of free time, its row says so ("3 someday ideas are near your morning stop") and offers "Show
+them" (`nearbySomeday`). That draws a dashed circle of that distance round the stop, rings those
+ideas on the map, and changes the sheet to a list of them, nearest first and five at most: the
+name, how far, its "Good for" tag, and how many are in. "Plan it" opens the date page with that
+day chosen and the time set to the start of the free time. Any idea someone has said "Eh" to is
+left out, as "Pick for us" leaves it out, and so is one on a list that gives no dates.
+
+**The edges.**
+
+- A plan of several days is on every day it covers. Its row says "Day 2 of 3". Only its first
+  day has its time.
+- A plan with no time of day (one that starts "Anytime", or any day of a long plan after its
+  first) is a daisy with a ring and no number, sits at the top of the timetable under "Anytime",
+  and is not part of the line.
+- A plan with no place cannot be on the map. It is still in the timetable, in its place in the
+  order, with "No place yet" and "Add a place", and it has no number.
+- Two plans at the same time keep the order the app already gives them, and each has its own
+  number.
+- A plan whose time has gone by today stays, fainter, until it is marked as done.
+- Days and times are the device's own, as everywhere else in the app.
+
+**From an idea's page.** An idea with a date has, in place of "See what's nearby", a line such
+as "Fri 11 Dec, 8:30 PM · 2nd of 3 plans that day" (`placeInDay`) and the button "See Fri 11 on
+map", which opens the map on that day with this stop chosen. Its small map shows that day's
+stops, numbered and joined.
 
 **How it is drawn.** By [MapLibre GL JS](https://maplibre.org), which is web code, inside an Expo
 DOM component (`'use dom'` at the top of `src/components/map-view.tsx`), the way the garden's
@@ -2070,6 +2145,7 @@ private browser window or on another device.
 | `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are |
 | `src/map/` | The map's own code, drawn with MapLibre GL JS. Web code, shown through `src/components/map-view.tsx`. Its provider, its colours and the copy of its worker are here |
 | `src/lib/map-pins.ts` | Which ideas are on the map, what each pin looks like, which pins are drawn as one, and the words on the map's sheet |
+| `src/lib/map-days.ts`, `src/components/map-days.tsx` | The map and time: which days get a chip, a day's order, parts, free time and runs, the someday ideas near a stop, and the row, timetable and lists drawn from them |
 | `src/components/map-chrome.tsx`, `src/components/small-map.tsx` | What floats over the map (buttons, credit, sheets), and the small map that shows one place |
 | `src/components/pin-drop.tsx` | Dropping a pin: a map to move under a fixed pin, for a place no search knows |
 | `scripts/make-map-worker.js` | Copies the map's worker out of the maplibre-gl package. Run it after changing that package's version |
