@@ -163,6 +163,17 @@ as well: to everyone else when someone adds their entry for a day, and at 8 in t
 whoever has not added today's. Both open the board with today's entry ready, and the one about a
 winner opens the board too. A copy of the app from before this opens the idea's own page instead.
 
+With `supabase/updates/042-polls.sql` there are three more, about polls (see "Polls" below) and
+under "Nudges" as well: to everyone else in the group when someone starts a poll ("Denis started
+a poll: Where do we stay?"), to the members who have not voted when someone taps "Nudge" on the
+poll's page ("Your group is waiting on your vote: Where do we stay?"), and to everyone else when
+a poll is closed with a winner ("The group picked Garden flat."). A person gets at most one
+nudge about the same poll in 24 hours, whoever taps. Someone who has muted the list the poll's
+winner goes on gets none of the three, and still counts among the people the poll is waiting on.
+Voting, changing a vote and adding an option stay quiet, and a poll closed with no winner tells
+nobody. Tapping one opens the poll (`routeFromPush` in `src/lib/push.ts`). A copy of the app
+from before this update opens the group's page instead.
+
 To check it end to end: install the build on two phones, join the same group, turn on notifications
 on both from the home screen, add an idea on one and react to it on the other. Expo's push tool at
 https://expo.dev/notifications can also send a test to a single phone.
@@ -267,8 +278,9 @@ Google's rules for apps where people post things to each other ask for both.
 What it does, for the person who blocked and for nobody else:
 
 - **Notifications:** nothing the blocked person does sends them one. No comments, reactions,
-  nudges, days being found or picked, daily challenge entries or winners. Reminders (a plan
-  coming up, a daily challenge not yet added) are from nobody, so they still arrive.
+  nudges, days being found or picked, polls started or closed, daily challenge entries or
+  winners. Reminders (a plan coming up, a daily challenge not yet added) are from nobody, so
+  they still arrive.
 - **Comments:** the blocked person's comments are folded away on an idea's page. A line says
   whose it is, with "Show" beside it, which opens that one comment until the page is left. The
   newest comment on an idea's card is never one of theirs. The number of comments is the true
