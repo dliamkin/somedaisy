@@ -762,7 +762,8 @@ policy (`src/lib/privacy.ts`).
 A group gets a map of its ideas (`src/app/group/[id]/map.tsx`). Every idea that has a place is a
 daisy where that place is, with its petals in the colour of its list. It sits beside the list on
 the group's page and replaces nothing. It also knows when things are planned for: see "The map
-and time" below. The map of what the group has done comes in a later step of `docs/MAPS.md`.
+and time" below. A switch at the top turns it to the things the group did: see "Where we've
+been" below.
 
 It keeps the five rules under "Places". In particular: nothing is looked up when a map is
 viewed, it never asks where anyone is (the control that would is never added, and the app has no
@@ -775,7 +776,8 @@ sheet still works.
 **Getting to it.** Once a group has an idea with a place, the "Ideas" heading has a third round
 button, a folded map, filled in the button colour (`IdeasHeading`). The line on a card that says
 where its idea is ends in "Map" and opens the map on that idea, and so do "See what's nearby"
-and the line about ideas a short walk away on the idea's page.
+and the line about ideas a short walk away on the idea's page. "Things we did" has a map button
+at its top once something the group did has a place, which opens the map on that side.
 
 **On the map.** Tapping a daisy brings up that idea's sheet: its picture or its list's tile, its
 list, its name, where it is and who added it, the "I'm in" and "Eh" votes (which work, as on the
@@ -870,6 +872,40 @@ left out, as "Pick for us" leaves it out, and so is one on a list that gives no 
 as "Fri 11 Dec, 8:30 PM · 2nd of 3 plans that day" (`placeInDay`) and the button "See Fri 11 on
 map", which opens the map on that day with this stop chosen. Its small map shows that day's
 stops, numbered and joined.
+
+**Where we've been.** The switch at the top of the map has two sides, "Ideas" and "Things we
+did" (`SideSwitch` in `src/components/map-chrome.tsx`). The second is everything the group did
+that has a place. Its rules are in `src/lib/map-done.ts`, with no map and no screen in them,
+their tests are in `src/lib/__tests__/map-done-test.ts`, and what its sheet holds is in
+`src/components/map-done.tsx`.
+
+- **What it is drawn from.** A done idea keeps its place, and that is all. The things done are
+  read when that side is first looked at (`fetchDone`), not before. A done thing that was deleted
+  is not shown and not counted: its idea is gone, and its place went with it. It needs no
+  database update of its own.
+- **Pins.** Each is a green disc with a tick, in the colours a thing marked as done has
+  everywhere else (`done` and `onDone` in the theme). Ones close together are one pin with a
+  count, and tapping it moves in, as with daisies.
+- **The glow.** Behind the pins is a soft glow that is brighter where more was done. It is
+  MapLibre's heatmap layer, with every thing done counted the same. Its three colours are in
+  `src/map/palette.ts`, and how strong and how wide it is are at the top of `src/map/scene.ts`.
+  It is drawn over the land and the roads and under the names of towns.
+- **No "when" row,** and no choosing of lists. It is everything, whenever it was done and
+  whatever list it was on, as on "Things we did".
+- **The sheet** says "11 things done in 3 cities" (`doneWords`), then the three most recent,
+  each with its town and the day it was done, then "Open Things we did". When some things done
+  have no place it says how many, since they are not on the map.
+- **Cities** are counted from the areas the places keep (`townsOf`). The town is the part of an
+  area before its country. A place that is itself the town the others are in counts as that
+  town. A place with no area, such as a dropped pin, takes the town of the nearest place that
+  has one, when that is within 5 km. When the town of any one thing cannot be worked out, the
+  heading says only "11 things done". When there is one town it is named: "4 things done in
+  Barcelona".
+- **Tapping a pin, or a row of the sheet,** brings up that thing: its picture or its list's
+  tile, its list, its name, where it was, "Done Sat 12 Jun", its note, **Open in Maps** and
+  **Share as a picture**, which opens the card "Things we did" opens.
+- With no map behind it (no internet, or a device that cannot draw one) the sheet still lists
+  what was done, and each thing can still be opened.
 
 **How it is drawn.** By [MapLibre GL JS](https://maplibre.org), which is web code, inside an Expo
 DOM component (`'use dom'` at the top of `src/components/map-view.tsx`), the way the garden's

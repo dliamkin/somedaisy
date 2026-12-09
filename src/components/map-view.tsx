@@ -58,10 +58,14 @@ type Props = {
   lines?: MapLine[];
   /** A circle round a place, so many kilometres out: what counts as nearby. */
   circle?: MapCircle | null;
+  /** Where the group has done things, for the glow behind them on the map of where it has been. */
+  glow?: Point[];
   /** A place to go to. A new `turn` goes again, even to the same place. */
   goTo?: (Point & { zoom: number; turn: number }) | null;
   /** What a screen reader calls the map. */
   label: string;
+  /** What it calls the list of what is on the map, when that is not ideas. */
+  listLabel?: string;
   /** A pin was tapped (its idea's id), or the bare map was (null). */
   onSelect?: (id: string | null) => Promise<void>;
   /** The map could not be drawn at all: no WebGL here, or its tiles could not be reached. */
@@ -78,6 +82,7 @@ const IN_APP = Boolean(process.env.EXPO_DOM_HOST_OS);
 const NO_PADDING: MapPadding = { top: 0, bottom: 0, left: 0, right: 0 };
 const NO_QUIET: string[] = [];
 const NO_LINES: MapLine[] = [];
+const NO_GLOW: Point[] = [];
 // The app's heaviest font by the name expo-font gives it. It is one weight, so no weight is asked for.
 const FONT = 'Nunito_900Black, sans-serif';
 
@@ -98,9 +103,10 @@ export default function MapView(props: Props) {
   // The tags and counts on the pins are in the app's font. They are drawn in the browser's own until it has come.
   useFonts({ Nunito_900Black });
 
-  const { pins, quiet = NO_QUIET, selected, dark, look, still, interactive = true, padding = NO_PADDING, fit = 0, goTo = null, label, apart = false, lines = NO_LINES, circle = null } = props;
-  const { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow } = look;
+  const { pins, quiet = NO_QUIET, selected, dark, look, still, interactive = true, padding = NO_PADDING, fit = 0, goTo = null, label, listLabel = 'Ideas on the map', apart = false, lines = NO_LINES, circle = null, glow = NO_GLOW } = props;
+  const { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, done, onDone, shadow } = look;
   const circleAt = circle ? `${circle.lat},${circle.lng},${circle.km}` : '';
+  const glowAt = glow.map((spot) => `${spot.lat},${spot.lng}`).join(' ');
   const { top, bottom, left, right } = padding;
 
   useEffect(() => {
@@ -129,6 +135,7 @@ export default function MapView(props: Props) {
         apart: now.apart ?? false,
         lines: now.lines ?? NO_LINES,
         circle: now.circle ?? null,
+        glow: now.glow ?? NO_GLOW,
         fitIds: now.fitIds ?? null,
       },
     );
@@ -149,14 +156,18 @@ export default function MapView(props: Props) {
     // The circle is watched by what it says, since it is handed over as a new thing each time.
   }, [lines, circleAt]);
   useEffect(() => {
+    scene.current?.setGlow(latest.current.glow ?? NO_GLOW);
+    // Watched by what it says, like the circle.
+  }, [glowAt]);
+  useEffect(() => {
     scene.current?.select(selected);
   }, [selected]);
   useEffect(() => {
     scene.current?.setPadding({ top, bottom, left, right });
   }, [top, bottom, left, right]);
   useEffect(() => {
-    scene.current?.setLook(dark, { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow, font: FONT });
-  }, [dark, disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, shadow]);
+    scene.current?.setLook(dark, { disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, done, onDone, shadow, font: FONT });
+  }, [dark, disc, centre, ring, onRing, badge, onBadge, badgeEdge, card, ink, faint, done, onDone, shadow]);
   useEffect(() => {
     scene.current?.setStill(still);
   }, [still]);
@@ -193,7 +204,7 @@ export default function MapView(props: Props) {
           reader: each can be reached, and opens when pressed. A map that cannot be moved has no
           need of it: the page around it already says what it shows. */}
       {interactive ? (
-        <ul aria-label="Ideas on the map" style={{ ...unseen, listStyle: 'none' }}>
+        <ul aria-label={listLabel} style={{ ...unseen, listStyle: 'none' }}>
           {pins.map((pin) => (
             <li key={pin.id}>
               <button type="button" onClick={() => void props.onSelect?.(pin.id)}>

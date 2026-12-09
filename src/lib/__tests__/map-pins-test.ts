@@ -335,4 +335,15 @@ describe('gathering with one day on show', () => {
     const spots = gather(mixed, 5);
     expect(spots.map((s) => s.key).sort()).toEqual(['a', 'b', 'c+d']);
   });
+
+  it('gathers the things a group did like ideas: close together they are one pin with a count', () => {
+    const did = close.map((p) => ({ ...p, kind: 'done' as const }));
+    const spots = gather(did, 5);
+    expect(spots).toHaveLength(1);
+    expect(spots[0].pins).toHaveLength(3);
+    // The one that is open still stands by itself.
+    expect(gather(did, 5, 'b').map((s) => s.key).sort()).toEqual(['a+c', 'b']);
+    // And close in, each is its own.
+    expect(gather(did, 18)).toHaveLength(3);
+  });
 });

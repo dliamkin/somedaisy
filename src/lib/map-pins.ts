@@ -26,9 +26,10 @@ export type MapPin = Point & {
   /**
    * How it is drawn when one day is on show, where it is not a daisy: "stop" for one of that
    * day's plans, a numbered pin in the button colour, and "dot" for an idea that is not part of
-   * the day, a small faded dot in its list's colour.
+   * the day, a small faded dot in its list's colour. "done" is something the group did, on the
+   * map of where it has been: a green pin with a tick.
    */
-  kind?: 'stop' | 'dot';
+  kind?: 'stop' | 'dot' | 'done';
   /** A stop's number in the day, and its time, which is written beside it. */
   number?: number;
   time?: string | null;
@@ -144,7 +145,7 @@ function mostColor(pins: MapPin[]): string {
 /**
  * The pins as they are drawn at a zoom: those within reach of each other on the screen become
  * one spot. The pin of the idea that is open (`alone`) always stands by itself, so it is never
- * lost inside a count.
+ * lost inside a count. Things the group did gather the same way.
  *
  * The pins are taken in a fixed order, north to south, so the same pins at the same zoom always
  * gather the same way. With `apart`, nothing is gathered at all.
@@ -155,7 +156,7 @@ export function gather(pins: MapPin[], zoom: number, alone: string | null = null
   for (const pin of ordered) {
     const at = worldSpot(pin, zoom);
     // With one day on show nothing is gathered: a day's stops are each wanted by number, and the dots are small enough to sit side by side.
-    if (apart || pin.kind || pin.id === alone) {
+    if (apart || pin.kind === 'stop' || pin.kind === 'dot' || pin.id === alone) {
       groups.push({ ...at, pins: [pin], single: true });
       continue;
     }

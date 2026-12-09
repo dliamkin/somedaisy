@@ -8,6 +8,8 @@
 //   * It never asks where anyone is. The control that would is never added.
 //   * It draws no routes and no travel times. The dotted line through a day's stops is straight
 //     from one to the next: it says what order they come in, not how to get there.
+//   * The glow behind the things a group has done counts each of them the same. It is brighter
+//     where more was done, and says nothing else.
 //   * The map does not turn or tilt: north stays up, as on a paper map.
 //   * For people who have asked for less motion, it jumps where it would otherwise glide.
 
@@ -69,6 +71,8 @@ export type MapOptions = {
   /** The line through a day's stops, and the circle round a stop, if there are any to draw. */
   lines: MapLine[];
   circle: MapCircle | null;
+  /** Where the group has done things, for the glow behind them. Empty for no glow. */
+  glow: Point[];
   /** The pins to bring into view when the map first opens, when that is not all of them. */
   fitIds: string[] | null;
 };
@@ -82,6 +86,8 @@ export type MapScene = {
   setStill: (still: boolean) => void;
   /** What is drawn besides the pins: the line through a day's stops, and the circle round one. */
   setDrawings: (lines: MapLine[], circle: MapCircle | null) => void;
+  /** The glow behind the things a group has done: one spot for each, all counted the same. */
+  setGlow: (spots: Point[]) => void;
   /** Bring these pins into view, with the circle if there is one, or every pin when none are named. */
   fit: (ids: string[] | null) => void;
   /** Go to a place. */
@@ -98,10 +104,27 @@ const GLIDE = 450;
 /** How long the map is given to draw after something has gone wrong before it is called a failure. */
 const GIVE_UP_MS = 8000;
 
-// What the line and the circle are called inside the map's style.
+// What the line, the circle and the glow are called inside the map's style.
 const LINES = 'somedaisy-lines';
 const CIRCLE = 'somedaisy-circle';
-const LAYERS = ['somedaisy-circle-fill', 'somedaisy-circle-edge', 'somedaisy-line-faint', 'somedaisy-line'];
+const GLOW = 'somedaisy-glow';
+const LAYERS = ['somedaisy-circle-fill', 'somedaisy-circle-edge', 'somedaisy-line-faint', 'somedaisy-line', GLOW];
+
+/**
+ * How much one thing done adds to the glow, at a zoom. One by itself glows faintly, and a few
+ * together reach the bright heart. After that a spot is as bright as it gets, and what grows
+ * with more is how far the glow spreads. Close in, where things stand apart, each adds more, so
+ * one by itself can still be seen.
+ */
+const GLOW_STRENGTH = [5, 0.9, 12, 1.5];
+/** How far one thing's glow reaches, in dots, at a zoom: wider the closer in, so it stays soft at street level. */
+const GLOW_REACH = [2, 38, 7, 56, 12, 72, 16, 90];
+/** How see-through the glow is at its edge, its middle and its heart, and how much glow it takes to get to each. */
+const GLOW_STEPS = [
+  { at: 0.15, opacity: 0.3 },
+  { at: 0.5, opacity: 0.55 },
+  { at: 1, opacity: 0.85 },
+];
 
 const lngLat = (point: Point): [number, number] => [point.lng, point.lat];
 
@@ -110,6 +133,12 @@ async function styleFor(dark: boolean): Promise<StyleSpecification> {
   const response = await fetch(dark ? STYLE.dark : STYLE.light);
   if (!response.ok) throw new Error('The map style could not be fetched.');
   return recolor((await response.json()) as MapStyle, mapColors(dark)) as unknown as StyleSpecification;
+}
+
+/** A colour from the palette, made see-through. */
+function faded(colour: string, opacity: number): string {
+  const part = (at: number) => parseInt(colour.slice(at, at + 2), 16);
+  return `rgba(${part(1)}, ${part(3)}, ${part(5)}, ${opacity})`;
 }
 
 /** The edge of a circle as points on the ground. Near enough to round for a circle a short walk across. */
@@ -144,7 +173,7 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
   let failed = false;
   let giveUp: ReturnType<typeof setTimeout> | null = null;
   // The newest of what was asked for.
-  let { dark, look, pins, quiet, selected, padding, still, apart, lines, circle } = options;
+  let { dark, look, pins, quiet, selected, padding, still, apart, lines, circle, glow } = options;
   // The pins on the map now, by their spot's key, each with the line that says how it was drawn.
   const drawn = new Map<string, { marker: Marker; mark: string }>();
   let gatheredAt: number | null = null;
@@ -236,9 +265,17 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     }
   };
 
-  /** The line and the circle, as the map's style holds them. They are drawn under the pins, which are pieces of page over the map. */
+  /**
+   * The line, the circle and the glow, as the map's style holds them. They are drawn under the
+   * pins, which are pieces of page over the map. The glow goes over the land and the roads and
+   * under the names the map ends with, so a town can still be read through it.
+   */
   const sketch = () => {
     if (!map || !styled) return;
+    const glowData = {
+      type: 'FeatureCollection' as const,
+      features: glow.map((spot) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: lngLat(spot) } })),
+    };
     const lineData = {
       type: 'FeatureCollection' as const,
       features: lines.map((line) => ({ type: 'Feature' as const, properties: { faint: line.faint }, geometry: { type: 'LineString' as const, coordinates: [lngLat(line.from), lngLat(line.to)] } })),
@@ -251,21 +288,58 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     if (hadLines) {
       hadLines.setData(lineData);
       (map.getSource(CIRCLE) as GeoJSONSource | undefined)?.setData(circleData);
+      (map.getSource(GLOW) as GeoJSONSource | undefined)?.setData(glowData);
       return;
     }
     map.addSource(LINES, { type: 'geojson', data: lineData });
     map.addSource(CIRCLE, { type: 'geojson', data: circleData });
+    map.addSource(GLOW, { type: 'geojson', data: glowData });
+    const shades = mapColors(dark);
+    // The names a style ends with: whatever comes after the last thing in it that is not a name.
+    const styleLayers = map.getStyle().layers;
+    let lastDrawn = -1;
+    styleLayers.forEach((layer, at) => {
+      if (layer.type !== 'symbol') lastDrawn = at;
+    });
+    const names = styleLayers[lastDrawn + 1]?.id;
+    map.addLayer(
+      {
+        id: GLOW,
+        type: 'heatmap',
+        source: GLOW,
+        paint: {
+          // Every thing done counts the same.
+          'heatmap-weight': 1,
+          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], ...GLOW_STRENGTH],
+          'heatmap-radius': ['interpolate', ['linear'], ['zoom'], ...GLOW_REACH],
+          'heatmap-color': [
+            'interpolate',
+            ['linear'],
+            ['heatmap-density'],
+            0,
+            faded(shades.glowEdge, 0),
+            GLOW_STEPS[0].at,
+            faded(shades.glowEdge, GLOW_STEPS[0].opacity),
+            GLOW_STEPS[1].at,
+            faded(shades.glowMiddle, GLOW_STEPS[1].opacity),
+            GLOW_STEPS[2].at,
+            faded(shades.glowHeart, GLOW_STEPS[2].opacity),
+          ],
+        },
+      },
+      names,
+    );
     map.addLayer({ id: LAYERS[0], type: 'fill', source: CIRCLE, paint: { 'fill-color': look.ring, 'fill-opacity': 0.08 } });
     map.addLayer({ id: LAYERS[1], type: 'line', source: CIRCLE, paint: { 'line-color': look.ring, 'line-width': 2, 'line-dasharray': [3, 3] } });
     // Free time comes between the two ends of a faint stretch: nobody goes straight from one to the other.
     map.addLayer({ id: LAYERS[2], type: 'line', source: LINES, filter: ['==', ['get', 'faint'], true], layout: { 'line-cap': 'round' }, paint: { 'line-color': look.faint, 'line-width': 3, 'line-opacity': 0.7, 'line-dasharray': [0.2, 2.6] } });
     map.addLayer({ id: LAYERS[3], type: 'line', source: LINES, filter: ['==', ['get', 'faint'], false], layout: { 'line-cap': 'round' }, paint: { 'line-color': look.ring, 'line-width': 4, 'line-dasharray': [0.2, 2] } });
   };
-  /** Take the line and the circle out of the style, so they can be put back in new colours. */
+  /** Take the line, the circle and the glow out of the style, so they can be put back in new colours. */
   const unsketch = () => {
     if (!map || !styled) return;
     for (const layer of [...LAYERS].reverse()) if (map.getLayer(layer)) map.removeLayer(layer);
-    for (const source of [LINES, CIRCLE]) if (map.getSource(source)) map.removeSource(source);
+    for (const source of [LINES, CIRCLE, GLOW]) if (map.getSource(source)) map.removeSource(source);
   };
 
   /** Bring the chosen pin clear of whatever floats over the map. */
@@ -356,10 +430,13 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
 
   return {
     setPins: (next, nextQuiet, nextApart) => {
+      // A map that had nothing on it and was left where it opened is brought to its first pins.
+      const first = pins.length === 0 && next.length > 0 && !selected;
       pins = next;
       quiet = nextQuiet;
       apart = nextApart;
       draw();
+      if (first && fitted !== undefined) fitTo(pointsFor(fitted));
     },
     select: (id) => {
       if (id === selected) return;
@@ -411,6 +488,10 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
     setDrawings: (nextLines, nextCircle) => {
       lines = nextLines;
       circle = nextCircle;
+      sketch();
+    },
+    setGlow: (spots) => {
+      glow = spots;
       sketch();
     },
     fit: (ids) => {

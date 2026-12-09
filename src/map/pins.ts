@@ -17,6 +17,11 @@
 //     beside it. One whose time has gone by is fainter.
 //   * Any idea that is not part of the day: a small faded dot in its list's colour.
 //
+// And on the map of where a group has been (section 7):
+//
+//   * Something the group did: a green disc of 36 with a tick. Several close together are one
+//     disc with how many on a badge, and the one that is open is a disc of 48 with a ring.
+//
 // The colours that are not a list's come from the theme, handed in as `PinLook`, so the pins
 // follow light and dark mode like everything else drawn over the map.
 
@@ -39,6 +44,9 @@ export type PinLook = {
   ink: string;
   /** The faint stretch of a day's line, where free time comes between two stops. */
   faint: string;
+  /** The pin of something the group did, and the tick on it: the colours a thing marked as done has everywhere else. */
+  done: string;
+  onDone: string;
   /** The shadow under a pin. */
   shadow: string;
   /** The app's heaviest font, for the tag and the count. */
@@ -70,7 +78,8 @@ export function pinMark(spot: Spot, state: PinState): string {
     spot.pins.length,
     only?.tag ?? '',
     only?.planned ? 'p' : '',
-    only?.kind ?? '',
+    // Several together are drawn by what the first of them is: ideas as a daisy, things done as a tick.
+    spot.pins[0]?.kind ?? '',
     only?.number ?? '',
     only?.time ?? '',
     only?.faded ? 'f' : '',
@@ -126,6 +135,34 @@ function stopElement(number: number, time: string | null, faded: boolean, state:
   return pin;
 }
 
+/** The badge with how many are drawn as one, at the top right of a disc. */
+function countBadge(count: number, look: PinLook): HTMLDivElement {
+  const badge = document.createElement('div');
+  badge.style.cssText = `position:absolute;right:-8px;top:-8px;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:${look.badge};color:${look.onBadge};border:2px solid ${look.badgeEdge};font:12px/1 ${look.font};display:flex;align-items:center;justify-content:center`;
+  badge.textContent = String(count);
+  return badge;
+}
+
+/** Something the group did, or several of them close together: a tick on a green disc, with a point under it. */
+function doneElement(count: number, state: PinState, look: PinLook): HTMLDivElement {
+  const disc = state.chosen ? 48 : 36;
+  const tick = Math.round(disc * 0.53);
+  const pin = document.createElement('div');
+  pin.setAttribute('aria-hidden', 'true');
+  pin.style.cssText = `width:${disc}px;${tapStyle(state.tappable)}`;
+
+  const face = document.createElement('div');
+  face.style.cssText = `width:${disc}px;height:${disc}px;border-radius:50%;background:${look.done};display:flex;align-items:center;justify-content:center;position:relative;box-shadow:${state.chosen ? `0 0 0 4px ${look.ring}, 0 6px 14px ${look.shadow}` : `0 4px 10px ${look.shadow}`}`;
+  face.innerHTML = `<svg width="${tick}" height="${tick}" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="${look.onDone}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+  if (count > 1) face.appendChild(countBadge(count, look));
+  pin.appendChild(face);
+
+  const point = document.createElement('div');
+  point.style.cssText = `width:0;height:0;margin:-2px auto 0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid ${look.done}`;
+  pin.appendChild(point);
+  return pin;
+}
+
 /**
  * The piece of page for one spot. It is as wide as its disc, and its point ends at the bottom
  * middle, which is where the map pins it to the ground.
@@ -134,6 +171,7 @@ export function pinElement(spot: Spot, state: PinState, look: PinLook): HTMLDivE
   const many = spot.pins.length > 1;
   const only = many ? null : spot.pins[0];
   const petal = safeColor(spot.color, look.ring);
+  if (spot.pins[0]?.kind === 'done') return doneElement(spot.pins.length, state, look);
   if (only?.kind === 'dot') return dotElement(petal, state, look);
   if (only?.kind === 'stop' && only.number !== undefined) return stopElement(only.number, only.time ?? null, Boolean(only.faded), state, look);
 
@@ -154,12 +192,7 @@ export function pinElement(spot: Spot, state: PinState, look: PinLook): HTMLDivE
   face.innerHTML = daisy(flower, petal, look.centre);
   pin.appendChild(face);
 
-  if (many) {
-    const count = document.createElement('div');
-    count.style.cssText = `position:absolute;right:-8px;top:-8px;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:${look.badge};color:${look.onBadge};border:2px solid ${look.badgeEdge};font:12px/1 ${look.font};display:flex;align-items:center;justify-content:center`;
-    count.textContent = String(spot.pins.length);
-    face.appendChild(count);
-  }
+  if (many) face.appendChild(countBadge(spot.pins.length, look));
 
   // A quiet pin has no point: it is a dot beside the pin the map is about.
   if (!state.quiet) {

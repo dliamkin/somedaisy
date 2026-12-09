@@ -49,21 +49,58 @@ function Round({ label, onPress, size = 44, children }: { label: string; onPress
   );
 }
 
+/** Which side of the map is on show: the group's ideas, or the things it did. */
+export type MapSide = 'ideas' | 'done';
+
+/** The two-part switch at the top of the map: "Ideas" and "Things we did". The side on show is filled in the button colour. */
+function SideSwitch({ side, onSide }: { side: MapSide; onSide: (side: MapSide) => void }) {
+  const { colors } = useTheme();
+  const part = (key: MapSide, label: string) => {
+    const on = side === key;
+    return (
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: on }}
+        aria-selected={on}
+        onPress={() => onSide(key)}
+        // The switch's own edge is part of what can be tapped, so each side is as tall to the touch as the round buttons beside it.
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={({ pressed }) => ({ height: 36, borderRadius: 18, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 1, backgroundColor: on ? colors.button : 'transparent', opacity: pressed ? 0.8 : 1 })}>
+        <T size={14} weight="extra" color={on ? colors.onButton : colors.text} lines={1}>
+          {label}
+        </T>
+      </Pressable>
+    );
+  };
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel="What the map shows" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 24, flexShrink: 1, backgroundColor: colors.card, boxShadow: `0 6px 16px ${colors.shadowStrong}` }}>
+      {part('ideas', 'Ideas')}
+      {part('done', 'Things we did')}
+    </View>
+  );
+}
+
 /**
- * The top of the map: the way back and the button that shows everything again, and under them
- * whatever the screen puts there, which is the "when" row. `onHeight` hears how far down the
- * screen all this reaches, so the map can keep its pins clear of it.
+ * The top of the map: the way back, the switch between the group's ideas and the things it did,
+ * and the button that shows everything again. Under them is whatever the screen puts there,
+ * which is the "when" row. `onHeight` hears how far down the screen all this reaches, so the map
+ * can keep its pins clear of it.
  */
 export function MapTop({
   onBack,
   onFit,
   onHeight,
+  side,
+  onSide,
   children,
 }: {
   onBack: () => void;
   /** Left out when there is nothing on the map to show. */
   onFit?: () => void;
   onHeight: (height: number) => void;
+  side: MapSide;
+  onSide: (side: MapSide) => void;
   children?: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -71,16 +108,21 @@ export function MapTop({
   const top = insets.top + 16;
   return (
     <View pointerEvents="box-none" onLayout={(e) => onHeight(top + e.nativeEvent.layout.height)} style={{ position: 'absolute', left: EDGE, right: EDGE, top, gap: 10 }}>
-      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Round label="Back to the group" onPress={onBack}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Round label="Back" onPress={onBack}>
           <BackIcon />
         </Round>
+        <View pointerEvents="none" style={{ flex: 1 }} />
+        <SideSwitch side={side} onSide={onSide} />
         <View pointerEvents="none" style={{ flex: 1 }} />
         {onFit ? (
           <Round label="Show everything on the map" onPress={onFit}>
             <ActionIcon name="fit" size={22} color={colors.text} />
           </Round>
-        ) : null}
+        ) : (
+          // The room the button would take, so the switch stays in the middle without it.
+          <View pointerEvents="none" style={{ width: 44 }} />
+        )}
       </View>
       {children}
     </View>
@@ -144,7 +186,7 @@ export function MapSheet({ head, children, most, onHeight }: { head?: ReactNode;
 }
 
 /** A button on the sheet, as tall as the mocks draw it, filled or outlined, with a small picture before its words if it has one. */
-function SheetButton({ label, says, icon, filled, small, disabled, onPress }: { label: string; says?: string; icon?: ActionIconName; filled?: boolean; small?: boolean; disabled?: boolean; onPress: () => void }) {
+export function SheetButton({ label, says, icon, filled, small, disabled, onPress }: { label: string; says?: string; icon?: ActionIconName; filled?: boolean; small?: boolean; disabled?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   const ink = filled ? colors.onButton : colors.link;
   return (
@@ -464,6 +506,8 @@ export function useMapLook(): MapLook {
     card: colors.card,
     ink: colors.text,
     faint: colors.textMuted,
+    done: colors.done,
+    onDone: colors.onDone,
     shadow: colors.shadowStrong,
   };
 }

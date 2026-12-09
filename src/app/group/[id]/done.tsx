@@ -2,12 +2,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { ActionIcon } from '@/components/action-icons';
 import { Daisy } from '@/components/daisy';
 import { DeleteDoneDialog, DeleteDoneLink } from '@/components/delete-done';
 import { AgainChoice, PointsBar } from '@/components/together';
-import { Button, Card, Chip, ErrorNote, FlowerCard, Loading, Screen, SHOW_AT_ONCE, ShowMore, T, TopBar } from '@/components/ui';
+import { Button, Card, Chip, CircleButton, ErrorNote, FlowerCard, Loading, Screen, SHOW_AT_ONCE, ShowMore, T, TopBar } from '@/components/ui';
 import { fetchDone, fetchGroup, markChanged, restoreIdea, type DoneIdea, type GroupData } from '@/lib/data';
 import { boardOf } from '@/lib/board';
+import { hasPlaces } from '@/lib/map-pins';
 import { dayLabel } from '@/lib/plans';
 import { answersFor, myAnswer, onShelf, type DoAgainVote } from '@/lib/points';
 import { useSession } from '@/lib/session';
@@ -71,7 +73,19 @@ export default function ThingsWeDid() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <TopBar title="Things we did" subtitle={done.length ? (done.length === 1 ? '1 so far' : `${done.length} so far`) : undefined} backTo={`/group/${id}`} />
+        <TopBar
+          title="Things we did"
+          subtitle={done.length ? (done.length === 1 ? '1 so far' : `${done.length} so far`) : undefined}
+          backTo={`/group/${id}`}
+          // The map of where the group has been, once something it did has a place.
+          right={
+            hasPlaces(done) ? (
+              <CircleButton label="See where you have been on a map" onPress={() => router.push(`/group/${id}/map?did=1` as never)}>
+                <ActionIcon name="map" size={20} color={colors.link} />
+              </CircleButton>
+            ) : undefined
+          }
+        />
         <ErrorNote message={error} />
 
         {group && group.points !== null ? (

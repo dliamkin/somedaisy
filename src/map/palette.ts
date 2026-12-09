@@ -34,6 +34,14 @@ export type MapColors = {
   waterLabel: string;
   /** The soft edge round a name, so it reads over a road. */
   halo: string;
+  /**
+   * The glow behind the things a group has done, on the map of where it has been. It runs from
+   * its faint edge, through its middle, to its bright heart: the more done at a spot, the
+   * further along it gets. How see-through each is, is the map's to say (src/map/scene.ts).
+   */
+  glowEdge: string;
+  glowMiddle: string;
+  glowHeart: string;
 };
 
 export const MAP_LIGHT: MapColors = {
@@ -53,6 +61,9 @@ export const MAP_LIGHT: MapColors = {
   labelFaint: '#7A6C8F',
   waterLabel: '#3F64A3',
   halo: '#F6F0FB',
+  glowEdge: '#7B3FE4',
+  glowMiddle: '#E0489E',
+  glowHeart: '#F5A623',
 };
 
 export const MAP_DARK: MapColors = {
@@ -72,6 +83,9 @@ export const MAP_DARK: MapColors = {
   labelFaint: '#8C7CA3',
   waterLabel: '#6F8FCF',
   halo: '#1B142B',
+  glowEdge: '#8A4BE6',
+  glowMiddle: '#E678CE',
+  glowHeart: '#FFD25A',
 };
 
 /** The set for a mode. */
