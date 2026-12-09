@@ -17,8 +17,7 @@ import { STARTER_LISTS, useTheme } from '@/lib/theme';
 /**
  * The form that makes a group: its name, its cover and the lists it starts with. The cover is
  * chosen with the same picker the group's settings lead to (src/components/cover-picker.tsx), so
- * it can be colours or a photo from the start. Only the three colours of a group's own are left
- * for later, to keep the form short.
+ * everything a cover can be is offered from the start: colours, three of the group's own, or a photo.
  */
 export default function NewGroup() {
   const { colors } = useTheme();
@@ -86,11 +85,11 @@ export default function NewGroup() {
         <Cover cover={cover} place="picker" name={name.trim() || 'Your group'} earned={1} photo={pending ? { uri: pending.uri } : photoOf(cover)} style={{ borderRadius: 26 }} />
         <CoverCredit cover={cover} />
         <T size={14} color={colors.textMuted}>
-          Colours or a photo. You can change it later in the group&apos;s settings, and pick colours of your own there.
+          Colours or a photo. You can change it later in the group&apos;s settings.
         </T>
       </View>
       {/* The folder a photo is kept in is the group's, which has no name until the group is made: `coverIn` gives it one then. */}
-      <CoverPicker cover={cover} onChange={setCover} path="" own={false} pending={pending !== null} busy={busy} onFresh={setFresh} onFound={setFound} onChoosing={setChoosing} onError={setPhotoError} />
+      <CoverPicker cover={cover} onChange={setCover} path="" pending={pending !== null} busy={busy} onFresh={setFresh} onFound={setFound} onChoosing={setChoosing} onError={setPhotoError} />
       <ErrorNote message={photoError} />
       <View style={{ gap: 8 }}>
         <T size={16} weight="extra">

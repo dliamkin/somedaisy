@@ -50,6 +50,9 @@ const DRAWINGS = {
   ticked: ['M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z', 'M8 12.5l2.8 2.8L16 9.2'],
   // An arrow turning back on itself: take that back.
   undo: ['M8.5 5L4 9.5 8.5 14', 'M4 9.5h10.5a5.5 5.5 0 0 1 0 11H9'],
+  // A bell: this list is followed. And the same bell with a line through it: it is muted.
+  bell: ['M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21.5h4', 'M12 5V3.5'],
+  muted: ['M9.2 5.7A6 6 0 0 1 18 11v4.2M6 11.5V17l-1.5 2H16', 'M10 21.5h4', 'M4 4l16 16.5'],
   // A smiling face with a plus beside it.
   emoji: [dot(10.5, 13.5, 7.5), dot(8, 12, 0.4), dot(13, 12, 0.4), 'M7.5 15.5a3.6 3.6 0 0 0 6 0', 'M20 2.5v5M17.5 5h5'],
 } as const;

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -34,6 +34,9 @@ const OUTLINE = 2;
 const FILL = { flexGrow: 1 } as const;
 // How tall the line that says when a plan is. Words that do not fit on it are cut off under it.
 const WHEN_LINE = 18;
+
+/** The buttons of a card that the practice round can put its mark round (see `ring`). */
+export type CardButton = 'in' | 'plan' | 'finish';
 
 /**
  * One idea on a group's page.
@@ -102,6 +105,7 @@ export function IdeaCard({
   onAskDone,
   onDone,
   onNotYet,
+  ring,
 }: {
   idea: Idea;
   /** The list the idea is on, when it is known. */
@@ -153,8 +157,15 @@ export function IdeaCard({
   onAskDone: () => void;
   onDone: () => void;
   onNotYet: () => void;
+  /**
+   * For the practice round only (src/components/tour.tsx), which draws this very card and marks
+   * the one button to tap: it is handed "I'm in", "Plan it" or the button that finishes a plan,
+   * and gives back that button with its mark round it. A group's page never passes it.
+   */
+  ring?: (button: CardButton, drawn: ReactNode) => ReactNode;
 }) {
   const { colors } = useTheme();
+  const marked = (button: CardButton, drawn: ReactNode) => (ring ? ring(button, drawn) : drawn);
   // Remember the picture that failed, so a different one gets its own chance.
   const [broken, setBroken] = useState<string | null>(null);
   const shown = cardPicture(idea);
@@ -205,7 +216,7 @@ export function IdeaCard({
   // took more than half the card, with the button that finishes the plan on another line under it.
   // The two share one row, under the votes: when it is, at the left, and finishing it at the right.
   const planDate = planned ? <IconAction tip="start" icon="date" strong label={`Planned for ${planned}. Change date`} text={planned} onPress={onPlan} /> : null;
-  const planIt = !planned && canDate ? <Button label="Plan it" small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} /> : null;
+  const planIt = !planned && canDate ? marked('plan', <Button label="Plan it" small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} />) : null;
   // On a checklist the same place has "Mark as done", and "Undo" once it is. An idea with a date is
   // finished with "We did it!" further down instead, so it is not offered a second way.
   const tickIt = !onCheck ? null : done ? (
@@ -386,7 +397,7 @@ export function IdeaCard({
       <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: toDo ? 6 : 2, paddingHorizontal: 12, paddingVertical: 10 }, plan ? { paddingBottom: 0 } : null]}>
         {toDo ? (
           <>
-            <Chip soft small label={ups ? `I'm in · ${ups}` : "I'm in"} accessibilityLabel={`I'm in, ${ups}`} selected={mine('👍')} onPress={() => onReact('👍')} />
+            {marked('in', <Chip soft small label={ups ? `I'm in · ${ups}` : "I'm in"} accessibilityLabel={`I'm in, ${ups}`} selected={mine('👍')} onPress={() => onReact('👍')} />)}
             <Chip soft small label={downs ? `Eh · ${downs}` : 'Eh'} accessibilityLabel={`Eh, ${downs}`} selected={mine('👎')} onPress={() => onReact('👎')} />
             {extras.map((e) => (
               <Chip soft small key={e} before={<Emoji char={e} size={18} />} label={String(count(e))} accessibilityLabel={`${e}, ${count(e)}`} selected={mine(e)} onPress={() => onReact(e)} />
@@ -415,7 +426,7 @@ export function IdeaCard({
         {plan || planIt || tickIt ? (
           <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {tickIt}
-            {plan ? <FinishChip started={plan.started} confirming={confirming} onAskDone={onAskDone} onDone={onDone} /> : planIt}
+            {plan ? marked('finish', <FinishChip started={plan.started} confirming={confirming} onAskDone={onAskDone} onDone={onDone} />) : planIt}
           </View>
         ) : null}
       </View>

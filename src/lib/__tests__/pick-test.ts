@@ -93,6 +93,12 @@ describe('pickPool', () => {
     expect(ids(pickPool(group, { ...ANY, listId: 'trips' }))).toEqual(['day-out']);
   });
 
+  it('leaves out the lists the person picking has muted, unless one of them is asked for', () => {
+    const muted = new Set(['trips']);
+    expect(ids(pickPool(group, ANY, muted))).toEqual(['plain', 'quick-in', 'evening-out']);
+    expect(ids(pickPool(group, { ...ANY, listId: 'trips' }, muted))).toEqual(['day-out']);
+  });
+
   it('can take in ideas still waiting on someone, but never one somebody refused', () => {
     expect(ids(pickPool(group, { ...ANY, undecided: true }))).toEqual(['plain', 'quick-in', 'evening-out', 'day-out', 'half']);
   });

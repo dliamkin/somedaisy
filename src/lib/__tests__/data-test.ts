@@ -990,7 +990,30 @@ describe('fetchGroup', () => {
       asks: [],
       freeDays: [],
       checkIns: [],
+      mutedLists: [],
     });
+  });
+
+  it('reads the lists this person has muted', async () => {
+    const { calls } = fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      list_mutes: [{ data: [{ list_id: 'l2' }, { list_id: 'l5' }] }],
+    });
+    expect((await fetchGroup('g1'))?.mutedLists).toEqual(['l2', 'l5']);
+    expect(stepsFor(calls, 'list_mutes')[0]).toEqual([
+      ['select', 'list_id'],
+      ['eq', 'group_id', 'g1'],
+    ]);
+  });
+
+  it('still shows the group when muting a list is not set up, with no way to mute one', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      list_mutes: [{ error: { message: 'relation "list_mutes" does not exist' } }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.name).toBe('Friends');
+    expect(group?.mutedLists).toBeNull();
   });
 
   it('reads what the group is finding a day for, and the days and times each person is free', async () => {

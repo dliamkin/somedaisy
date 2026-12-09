@@ -116,6 +116,8 @@ export type GroupData = {
   freeDays: FreeDays[];
   /** Everyone's entries on the group's daily boards (see `src/lib/board.ts`). Null when boards are not set up in the database yet (update 035). */
   checkIns: CheckIn[] | null;
+  /** The lists the person looking has muted, by id (see `src/lib/list-mutes.ts`). Null when muting a list is not set up in the database yet (update 038). */
+  mutedLists: string[] | null;
 };
 
 type MemberProfile = { name: string; color: string; photo_url?: string | null };
@@ -177,7 +179,7 @@ export async function fetchGroups(): Promise<GroupSummary[]> {
 
 export async function fetchGroup(id: string): Promise<GroupData | null> {
   const client = db();
-  const [g, m, l, i, r, c, p, a, f, b] = await Promise.all([
+  const [g, m, l, i, r, c, p, a, f, b, u] = await Promise.all([
     // "*" again, for the same reason as the lists and ideas below: the cover's details came with update 018.
     client.from('groups').select('*').eq('id', id).maybeSingle(),
     client.from('group_members').select('user_id, profiles(*)').eq('group_id', id).order('joined_at'),
@@ -221,6 +223,8 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
       (from, to) => client.from('check_ins').select(CHECK_IN, COUNTED).eq('group_id', id).order('idea_id').order('day').order('user_id').range(from, to),
       (entry) => `${entry.idea_id} ${entry.user_id} ${entry.day}`,
     ),
+    // The lists this person has muted (update 038). The database only ever gives a person their own.
+    client.from('list_mutes').select('list_id').eq('group_id', id),
   ]);
   fail(g.error ?? m.error ?? l.error ?? i.error ?? r.error);
   if (!g.data) return null;
@@ -248,6 +252,8 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     freeDays: a.error || f.error ? [] : (f.data ?? []).map(answerOf),
     // And for daily boards: without them the group still shows, and no plan offers one.
     checkIns: b.error ? null : (b.data ?? []).map(toCheckIn),
+    // And for muting a list: without it the group still shows, with every list followed and no way to mute one.
+    mutedLists: u.error ? null : ((u.data ?? []) as { list_id: string }[]).map((row) => row.list_id),
   };
 }
 
@@ -355,6 +361,15 @@ export async function fetchMuted(groupId: string, userId: string): Promise<boole
 /** Mute or unmute a group for this person only. A muted group sends them no notifications. */
 export async function setGroupMuted(groupId: string, muted: boolean): Promise<void> {
   const { error } = await db().rpc('set_group_muted', { p_group: groupId, p_muted: muted });
+  fail(error);
+}
+
+/**
+ * Mute or unmute a list for this person only (update 038). What that changes for them is in
+ * `src/lib/list-mutes.ts`. Nobody else is affected, or can tell.
+ */
+export async function setListMuted(listId: string, muted: boolean): Promise<void> {
+  const { error } = await db().rpc('set_list_muted', { p_list: listId, p_muted: muted });
   fail(error);
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { mutedLast } from '@/lib/list-mutes';
 import { arrowTo, FINGER_QUERY, moreEachWay } from '@/lib/sideways';
 import { useTheme } from '@/lib/theme';
 
@@ -65,12 +66,17 @@ export function useFinger(): boolean {
  * A list's own menu (edit it, remove it) is on its tab, so it takes no room of its own: the tab of
  * the list on show has three small dots and opens the menu when tapped again, and holding a
  * finger on any list's tab opens that list's menu. "Newest" is not a list and has no menu.
+ *
+ * A list the person has muted (`muted`, see `src/lib/list-mutes.ts`) keeps its tab, so it can be
+ * opened and unmuted. Its tab comes after the lists they follow, fainter, with a bell with a line
+ * through it where the count was.
  */
 export function ListStrip({
   lists,
   counts,
   total,
   activeId,
+  muted,
   onPick,
   onNew,
   onMenu,
@@ -78,8 +84,10 @@ export function ListStrip({
   lists: { id: string; name: string }[];
   /** How many ideas each list holds, by list id. */
   counts: Record<string, number>;
-  /** How many ideas there are in all, for "Newest". */
+  /** How many ideas "Newest" shows, for its tab to say. */
   total: number;
+  /** The lists the person looking has muted. */
+  muted?: ReadonlySet<string>;
   /** The list on show. Null is "Newest". */
   activeId: string | null;
   onPick: (listId: string | null) => void;
@@ -137,7 +145,11 @@ export function ListStrip({
 
   if (lists.length === 0) return null;
 
-  const all = [{ key: NEWEST, label: 'Newest', id: null as string | null, count: undefined as number | undefined }, ...lists.map((l) => ({ key: l.id, label: l.name, id: l.id as string | null, count: counts[l.id] ?? 0 }))];
+  const none: ReadonlySet<string> = muted ?? new Set<string>();
+  const all = [
+    { key: NEWEST, label: 'Newest', id: null as string | null, count: undefined as number | undefined, muted: false },
+    ...mutedLast(lists, none).map((l) => ({ key: l.id, label: l.name, id: l.id as string | null, count: counts[l.id] ?? 0, muted: none.has(l.id) })),
+  ];
 
   return (
     <View>
@@ -174,12 +186,25 @@ export function ListStrip({
               }}>
               <Chip
                 label={tab.label}
-                count={tab.count}
+                // A muted list says so where its count would be.
+                count={tab.muted ? undefined : tab.count}
+                before={tab.muted ? <ActionIcon name="muted" size={16} color={on ? colors.onTabOn : colors.textMuted} /> : undefined}
+                quiet={tab.muted}
                 dark
                 selected={on}
                 // Three dots on the tab of the list on show: tapping it again opens the list's menu.
                 after={on && listId ? <ActionIcon name="more" size={18} color={colors.onTabOn} /> : undefined}
-                accessibilityLabel={listId === null ? `${tab.label}, all ${total} ideas` : on ? `${tab.label}, ${ideas}. Open this list's menu: edit, remove` : `${tab.label}, ${ideas}`}
+                accessibilityLabel={
+                  listId === null
+                    ? `${tab.label}, all ${total} ideas`
+                    : tab.muted
+                      ? on
+                        ? `${tab.label}, muted, ${ideas}. Open this list's menu: unmute, edit, remove`
+                        : `${tab.label}, muted, ${ideas}`
+                      : on
+                        ? `${tab.label}, ${ideas}. Open this list's menu: edit, remove`
+                        : `${tab.label}, ${ideas}`
+                }
                 onPress={() => (on && listId ? onMenu(listId) : onPick(listId))}
                 holdFor={HOLD_MS}
                 onLongPress={

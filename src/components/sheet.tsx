@@ -93,8 +93,8 @@ export function Sheet({ title, onClose, children }: { title?: string; onClose: (
   );
 }
 
-/** One thing to do, as a row on a sheet: a small picture, then what it does. */
-export function SheetRow({ icon, label, onPress }: { icon: ReactNode; label: string; onPress: () => void }) {
+/** One thing to do, as a row on a sheet: a small picture, then what it does. `about` is a line under that, for when the words alone would not say enough. */
+export function SheetRow({ icon, label, about, onPress }: { icon: ReactNode; label: string; about?: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -103,9 +103,20 @@ export function SheetRow({ icon, label, onPress }: { icon: ReactNode; label: str
       onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 12, borderRadius: 16, backgroundColor: pressed ? colors.background : 'transparent' })}>
       {icon}
-      <T size={16} weight="extra">
-        {label}
-      </T>
+      {about ? (
+        <View style={{ flex: 1, minWidth: 0, paddingVertical: 8 }}>
+          <T size={16} weight="extra">
+            {label}
+          </T>
+          <T size={13} color={colors.textMuted}>
+            {about}
+          </T>
+        </View>
+      ) : (
+        <T size={16} weight="extra">
+          {label}
+        </T>
+      )}
     </Pressable>
   );
 }

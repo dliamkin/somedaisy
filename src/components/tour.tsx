@@ -1,10 +1,9 @@
 import { router, usePathname } from 'expo-router';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LOOKS } from '@/lib/covers';
-import { formatPlan, WEEKDAYS } from '@/lib/plans';
 import { useSession } from '@/lib/session';
 import { avatarColors, useTheme } from '@/lib/theme';
 import {
@@ -14,11 +13,12 @@ import {
   ENDINGS,
   KEEP_GOING,
   PRACTICE_BUTTONS,
-  PRACTICE_COMMENT,
   PRACTICE_IDEAS,
+  PRACTICE_ME,
   PRACTICE_RECAP,
   PRACTICE_START,
   practiceAfter,
+  practiceCard,
   practiceCompletion,
   practiceDays,
   practiceFriends,
@@ -36,12 +36,14 @@ import {
 
 import { AvatarStack } from './avatar-stack';
 import { PopIn, SlideIn, useReducedMotion } from './celebrate';
+import { ComingUp } from './coming-up';
 import { Cover } from './cover';
 import { SeamPill } from './cover-page';
 import { BackIcon, CheckIcon, Daisy } from './daisy';
+import { IdeaCard, type CardButton } from './idea-card';
 import { ListTile } from './list-tile';
 import { YouDidIt } from './together';
-import { Avatar, Button, Card, Chip, CircleButton, FlowerCard, GUTTER, T } from './ui';
+import { Button, Card, Chip, CircleButton, GUTTER, T } from './ui';
 
 // The pretend group's garden is the real garden, whose drawing code is large. It is fetched when
 // the round reaches it, and not with the first page of the website.
@@ -60,6 +62,15 @@ const RING_ROOM = (RING_OFF + RING) * 2;
 // A screen shorter than this gets smaller words and tighter cards, so the button to tap is on it
 // without scrolling. That is a small phone, and most phones' browsers with their bars showing.
 const SHORT = 700;
+
+/** A box on the screen that can be asked where it is. */
+type Spot = ComponentRef<typeof View>;
+
+/**
+ * How a button that glows asks the step it is on to bring it into view (see `show` in the round).
+ * Outside a step that scrolls, such as under the garden, it asks nobody.
+ */
+const ShowContext = createContext<(button: Spot | null) => void>(() => {});
 
 /** Someone in the pretend group: the newcomer, or one of the two pretend friends. */
 type Person = { user_id: string; name: string; color: string; photo: string | null };
@@ -84,7 +95,8 @@ export function Tour() {
  * The round itself. The words at the top say what the step is and name the one button to tap.
  * That button glows, and tapping it is what moves the round on: there is no "Next". The buttons
  * are the app's own, with the words they have in a real group, so what is learned here is found
- * again there. "Skip" at the top leaves from any step, as does the Escape key. The back arrow
+ * again there. The idea is on the app's own card too (`IdeaCard`), and its plan is under the
+ * app's own "Coming up", so the round looks like a group's page whatever that comes to look like. "Skip" at the top leaves from any step, as does the Escape key. The back arrow
  * beside it, which is the app's own, goes to the step before, from every step but the first, and
  * from the last page too. The phone's back button does the same, and leaves from the first step.
  *
@@ -152,15 +164,57 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
 
   const { at } = practice;
 
-  // Each step starts at its top. Where even a tightened step is taller than the screen (very
-  // large text), the days, which come last on theirs, are brought into view.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (at === 'day') page.current?.scrollToEnd({ animated: false });
-      else page.current?.scrollTo({ y: 0, animated: false });
-    });
-    return () => cancelAnimationFrame(frame);
+  // Each step starts at its top. Where a step is taller than the screen (a small phone, or very
+  // large text), the button to tap can be below the bottom edge: the idea's card is the app's own,
+  // and as tall as it is in a group. The button that glows asks to be shown (`Glow`), and the step
+  // is moved up by just enough for it, so as much as possible of the words above stays in view.
+  const frame = useRef<Spot>(null);
+  const scrolledTo = useRef(0);
+  const movedTo = useRef(0);
+  // The buttons that have asked on this step, and which step that is, so an answer that comes
+  // back after the round has moved on is not acted on.
+  const asking = useRef(new Set<Spot>());
+  const turn = useRef(0);
+  useLayoutEffect(() => {
+    turn.current += 1;
+    asking.current = new Set();
+    scrolledTo.current = 0;
+    movedTo.current = 0;
+    page.current?.scrollTo({ y: 0, animated: false });
   }, [at]);
+  const bringUp = useCallback((button: Spot) => {
+    const within = frame.current;
+    const asked = turn.current;
+    if (!within) return;
+    try {
+      within.measureInWindow((_x, top, _wide, tall) => {
+        button.measureInWindow((_bx, buttonTop, _bw, buttonTall) => {
+          if (asked !== turn.current || !tall || !buttonTall) return;
+          // The ring and its echo reach past the button, and are to be seen whole.
+          const under = buttonTop + buttonTall + RING_OFF + RING + RING_SPREAD - (top + tall);
+          const to = scrolledTo.current + under;
+          // Several buttons can glow at once, and each asks. The lowest of them decides.
+          if (under <= 0 || to <= movedTo.current) return;
+          movedTo.current = to;
+          scrolledTo.current = to;
+          page.current?.scrollTo({ y: to, animated: false });
+        });
+      });
+    } catch {
+      // Not being able to measure leaves the step where it is, and it can still be scrolled by hand.
+    }
+  }, []);
+  const show = useCallback(
+    (button: Spot | null) => {
+      if (!button) return;
+      asking.current.add(button);
+      bringUp(button);
+    },
+    [bringUp],
+  );
+  // What is on the step can change height after it is first drawn (the words' font arriving, a
+  // button moving to a line of its own), which moves a button without it being placed afresh.
+  const settled = useCallback(() => asking.current.forEach(bringUp), [bringUp]);
   const finished = stepsDone(at);
   const end = at === 'end';
   const ending = ENDINGS[endingFor(asked, path)];
@@ -171,13 +225,14 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
   };
 
   // The pretend group: the newcomer as they just made themselves, and two friends in other colours.
-  const me: Person = { user_id: 'me', name: profile?.name ?? 'You', color: profile?.color ?? avatarColors[0], photo: profile?.photo_url ?? null };
+  const me: Person = { user_id: PRACTICE_ME, name: profile?.name ?? 'You', color: profile?.color ?? avatarColors[0], photo: profile?.photo_url ?? null };
   const spare = avatarColors.filter((color) => color !== me.color);
   const names = practiceFriends(profile?.name);
   const friends: Person[] = names.map((name, i) => ({ user_id: name, name, color: spare[i % spare.length], photo: null }));
   const says = practiceSays(practice, names);
-  // The idea's card stays put while it is voted on and planned, so it is one scene. The words over it change.
-  const scene = at === 'add' ? 'add' : at === 'done' || at === 'cheer' ? 'plan' : at === 'garden' ? 'door' : 'idea';
+  // The idea's card stays put while it is voted on, so that is one scene. The words over it change.
+  // Picking the day is another, as it is another page in a real group, and the plan a third.
+  const scene = at === 'add' ? 'add' : at === 'day' ? 'day' : at === 'done' || at === 'cheer' ? 'plan' : at === 'garden' ? 'door' : 'idea';
   const yard = at === 'yard';
 
   // The words arrive afresh at every step, and are read out as they do.
@@ -252,7 +307,17 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
           </View>
         ) : (
         // On a short screen the step scrolls, so its button can always be reached.
-        <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: compact ? 10 : 14, paddingBottom: 16, gap: compact ? 14 : 18 }}>
+        <View ref={frame} style={{ flex: 1 }}>
+        <ShowContext.Provider value={show}>
+        <ScrollView
+          ref={page}
+          style={{ flex: 1 }}
+          scrollEventThrottle={32}
+          onContentSizeChange={settled}
+          onScroll={(event) => {
+            scrolledTo.current = event.nativeEvent.contentOffset.y;
+          }}
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: compact ? 10 : 14, paddingBottom: 16, gap: compact ? 14 : 18 }}>
           {words}
 
           {end ? (
@@ -283,25 +348,26 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
               </View>
               <SlideIn key={scene} style={{ gap: compact ? 10 : 14 }}>
                 {scene === 'add' ? <AddScene compact={compact} onAdd={(idea) => move({ do: 'add', idea })} /> : null}
-                {scene === 'idea' && practice.idea ? (
-                  <IdeaScene
-                    idea={practice.idea}
-                    at={at}
-                    commenter={friends[0]}
+                {scene === 'idea' || scene === 'plan' ? (
+                  <CardScene
+                    practice={practice}
+                    people={[me, ...friends]}
                     nudged={nudged}
                     now={now}
                     onIn={() => move({ do: 'in' })}
                     onEh={() => setNudged(at === 'in')}
                     onPlan={() => move({ do: 'plan' })}
-                    onDay={(when) => move({ do: 'day', when })}
+                    onDone={() => move({ do: 'done' })}
                   />
                 ) : null}
-                {scene === 'plan' && practice.idea && practice.when ? <PlanScene title={practice.idea.title} when={practice.when} now={now} onDone={() => move({ do: 'done' })} /> : null}
-                {scene === 'door' ? <DoorScene onGarden={() => move({ do: 'garden' })} /> : null}
+                {scene === 'day' && practice.idea ? <DayScene title={practice.idea.title} now={now} onDay={(when) => move({ do: 'day', when })} /> : null}
+                {scene === 'door' ? <DoorScene people={[me, ...friends]} onGarden={() => move({ do: 'garden' })} /> : null}
               </SlideIn>
             </>
           )}
         </ScrollView>
+        </ShowContext.Provider>
+        </View>
         )}
 
         <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 8 }}>
@@ -393,171 +459,155 @@ function AddScene({ compact, onAdd }: { /** Tighter cards, for a short screen. *
   );
 }
 
+// A tap on a part of the card the round does not use: the menu, the comments, an emoji.
+const nothing = () => {};
+
+// The room a marked button keeps from the one beside it on the card, so its ring touches nothing.
+// The card's own buttons are closer together than the ring is wide.
+const RING_GAP = RING_OFF + RING + 1;
+const ROOM: Record<CardButton, { marginLeft?: number; marginRight?: number }> = { in: { marginRight: RING_GAP }, plan: { marginLeft: RING_GAP }, finish: { marginLeft: RING_GAP } };
+
 /**
- * The idea on its card, the way a real group shows one: its list's icon, the votes, "Plan it",
- * and the newest comment at its foot. It stays put from "I'm in" to "Plan it", and only the
- * button that glows changes. Once "Plan it" has been tapped the card keeps only what the idea is,
- * and the days to choose between come up under it, so they are the only buttons on the screen.
+ * The idea on the app's own card (`IdeaCard`), drawn from pretend people and pretend votes, so it
+ * is the card a real group has and changes whenever that one does. It stays put from "I'm in" to
+ * "Plan it", and only the button that glows changes. Once a day has been picked it is a plan: the
+ * same card, the way it is drawn under "Coming up" at the top of a group's page, under that heading.
+ *
+ * The buttons the round does not ask for are there, as they are in a group, and do nothing here.
+ * "Eh" is answered with a line under the card. Finishing the plan takes one tap, where a real
+ * group is asked to be sure first: the round is one tap a step.
  */
-function IdeaScene({
-  idea,
-  at,
-  commenter,
+function CardScene({
+  practice,
+  people,
   nudged,
   now,
   onIn,
   onEh,
   onPlan,
-  onDay,
+  onDone,
 }: {
-  idea: PracticeIdea;
-  at: Practice['at'];
-  commenter: Person;
+  practice: Practice;
+  /** The pretend group: the newcomer first, then the two friends. */
+  people: Person[];
   nudged: boolean;
   now: Date;
   onIn: () => void;
   onEh: () => void;
   onPlan: () => void;
-  onDay: (when: Date) => void;
+  onDone: () => void;
 }) {
   const { colors } = useTheme();
-  const look = practiceLook(idea);
-  const waiting = at === 'in';
-  const picking = at === 'day';
-  // The two friends said yes before the newcomer did. Their own yes makes three.
-  const ins = waiting ? 2 : 3;
+  const chosen = practice.idea;
+  const card = practiceCard(practice, [people[1].name, people[2].name], now);
+  if (!chosen || !card) return null;
+  const plan = card.idea.planned_for !== null;
+  // The one button this step asks for.
+  const asked: CardButton = practice.at === 'in' ? 'in' : plan ? 'finish' : 'plan';
+  const drawn = (
+    <IdeaCard
+      idea={card.idea}
+      listName={chosen.list}
+      look={practiceLook(chosen)}
+      members={people}
+      reactions={card.reactions}
+      userId={PRACTICE_ME}
+      now={card.now}
+      toDo
+      // "Plan it" comes once everyone is in, which is when the round asks for it.
+      canDate={card.allIn}
+      comingUp={plan}
+      allIn={card.allIn}
+      comments={1}
+      latest={card.latest}
+      pickerOpen={false}
+      confirming={false}
+      onReact={(emoji) => (emoji === '👍' ? onIn() : emoji === '👎' ? onEh() : undefined)}
+      onPickEmoji={nothing}
+      onPlan={onPlan}
+      onComments={nothing}
+      onAddComment={nothing}
+      onMore={nothing}
+      onOpenLink={nothing}
+      onAskDone={onDone}
+      onDone={onDone}
+      onNotYet={nothing}
+      ring={(button, shown) =>
+        button === asked ? (
+          <View style={ROOM[button]}>
+            <Glow>{shown}</Glow>
+          </View>
+        ) : (
+          shown
+        )
+      }
+    />
+  );
+  if (plan) {
+    return (
+      <ComingUp count={1} onCalendar={nothing}>
+        {drawn}
+      </ComingUp>
+    );
+  }
   return (
     <>
-      <Card style={{ padding: 0, gap: 0, borderRadius: 26 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 14, paddingHorizontal: 14, paddingBottom: picking ? 14 : 2 }}>
-          <ListTile icon={look.icon} color={look.color} />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <T size={17} weight="extra" style={{ lineHeight: 21 }}>
-              {idea.title}
-            </T>
-            <T size={13} color={colors.textMuted}>
-              {idea.list} · Added by you
-            </T>
-            {waiting ? null : (
-              <View style={{ flexDirection: 'row', paddingTop: 4 }}>
-                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: colors.mint }}>
-                  <T size={12} weight="extra" color={colors.mintText} lines={1}>
-                    Everyone&apos;s in
-                  </T>
-                </View>
-              </View>
-            )}
-          </View>
-        </View>
-        {picking ? null : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: RING_ROOM, paddingHorizontal: 14, paddingVertical: 12 }}>
-          <Glow on={waiting}>
-            <Chip soft small label={`${PRACTICE_BUTTONS.in} · ${ins}`} accessibilityLabel={`${PRACTICE_BUTTONS.in}, ${ins}`} selected={!waiting} onPress={onIn} />
-          </Glow>
-          <Chip soft small label={PRACTICE_BUTTONS.eh} onPress={onEh} />
-          {/* "Plan it" comes once everyone is in, which is when the round asks for it. */}
-          {waiting ? null : (
-            <View style={{ marginLeft: 'auto' }}>
-              <Glow on={at === 'plan'}>
-                <Button label={PRACTICE_BUTTONS.plan} small onPress={onPlan} style={{ height: 40, paddingHorizontal: 16 }} />
-              </Glow>
-            </View>
-          )}
-        </View>
-        )}
-        {waiting ? (
-          <T size={13} color={colors.textMuted} style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-            Waiting on you
-          </T>
-        ) : null}
-        {picking ? null : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 2, borderColor: colors.background }}>
-          <Avatar name={commenter.name} color={commenter.color} size={26} />
-          <T size={14} lines={1} style={{ flex: 1, minWidth: 0 }}>
-            <T size={14} weight="extra">
-              {commenter.name}:{' '}
-            </T>
-            {PRACTICE_COMMENT}
-          </T>
-        </View>
-        )}
-      </Card>
+      {drawn}
       {nudged ? (
         <T size={14} weight="medium" color={colors.textMuted}>
           In a real group, {PRACTICE_BUTTONS.eh} is a fine answer too. For this practice, tap {PRACTICE_BUTTONS.in}.
         </T>
       ) : null}
-      {picking ? (
-        // The words at the top already ask which day, so the days need no heading of their own.
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: RING_ROOM, paddingLeft: RING_OFF, paddingTop: RING_OFF }}>
-          {practiceDays(now).map((day) => (
-            <Glow key={day.label}>
-              <Chip label={day.label} onPress={() => onDay(day.when)} />
-            </Glow>
-          ))}
-        </View>
-      ) : null}
     </>
   );
 }
 
-/** The idea once it has a day: the card a plan gets at the top of a real group, with the button that finishes it. */
-function PlanScene({ title, when, now, onDone }: { title: string; when: string; now: Date; onDone: () => void }) {
-  const { colors } = useTheme();
-  const day = new Date(when);
+/**
+ * Picking the day: the top of the page "Plan it" opens in a real group, with the idea's name and
+ * the days that are one tap there. The words at the top already ask which day, so the days need
+ * no heading of their own. They are the only buttons on the screen, and any of them will do.
+ */
+function DayScene({ title, now, onDay }: { title: string; now: Date; onDay: (when: Date) => void }) {
   return (
-    <>
-      <T size={15} weight="black">
-        Coming up
+    <Card style={{ gap: 12 }}>
+      <T size={17} weight="extra">
+        {title}
       </T>
-      <FlowerCard>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' }}>
-            <T size={12} weight="extra" color={colors.accentText} style={{ lineHeight: 14 }}>
-              {WEEKDAYS[day.getDay()].toUpperCase()}
-            </T>
-            <T size={22} weight="black" style={{ lineHeight: 25 }}>
-              {day.getDate()}
-            </T>
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T size={17} weight="extra">
-              {title}
-            </T>
-            <T size={13} color={colors.textMuted}>
-              {formatPlan(when, now)}
-            </T>
-          </View>
-          {/* The round pretends the day has come, which is when a real plan reads "Now". */}
-          <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.mint }}>
-            <T size={13} weight="extra" color={colors.mintText} lines={1}>
-              Now
-            </T>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingRight: RING_OFF, paddingBottom: RING_OFF }}>
-          <Glow>
-            <Button label={PRACTICE_BUTTONS.done} small onPress={onDone} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: RING_ROOM, padding: RING_OFF }}>
+        {practiceDays(now).map((day) => (
+          <Glow key={day.label}>
+            <Chip outlined label={day.label} onPress={() => onDay(day.when)} />
           </Glow>
-        </View>
-      </FlowerCard>
-    </>
+        ))}
+      </View>
+    </Card>
   );
 }
 
 /**
  * The way into the garden: the top of a group's page as the pretend group would have it, its
  * cover with the daisy on it, and the Garden button hanging on the cover's bottom edge, which is
- * where a real group's is. The words say the daisy opens the garden too, so a tap on the cover
- * does here, though only the button glows and only the button is read out.
+ * where a real group's is, and under the name who is in the group, as a real group's cover has.
+ * The words say the daisy opens the garden too, so a tap on the cover does here, though only the
+ * button glows and only the button is read out.
  */
-function DoorScene({ onGarden }: { onGarden: () => void }) {
+function DoorScene({ people, onGarden }: { people: Person[]; onGarden: () => void }) {
+  const { colors } = useTheme();
   return (
     // The button hangs half off the cover, so the room under the cover is part of the scene.
     <View style={{ paddingBottom: 22 }}>
       <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onGarden}>
         {/* A short name, so it ends before the button that hangs over the cover's corner. */}
-        <Cover cover={{ kind: 'look', ...DOOR_LOOK, pattern: true }} place="picker" name="Pretend group" earned={1} style={{ borderRadius: 26 }} />
+        <Cover cover={{ kind: 'look', ...DOOR_LOOK, pattern: true }} place="picker" name="Pretend group" earned={1} style={{ borderRadius: 26 }}>
+          {(ink, shade) => (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AvatarStack members={people} size={28} ring={colors.white} ink={ink} />
+              <T size={14} weight="extra" color={ink} style={shade}>
+                {people.length} people
+              </T>
+            </View>
+          )}
+        </Cover>
       </Pressable>
       <View style={{ position: 'absolute', right: 14 + RING_OFF, bottom: RING_OFF }}>
         <Glow>
@@ -582,6 +632,8 @@ function Glow({ children, on = true }: { children: ReactNode; on?: boolean }) {
   const reduced = useReducedMotion();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [echo] = useState(() => new Animated.Value(0));
+  const box = useRef<Spot>(null);
+  const show = useContext(ShowContext);
 
   useEffect(() => {
     if (!on || reduced !== false) return;
@@ -596,9 +648,12 @@ function Glow({ children, on = true }: { children: ReactNode; on?: boolean }) {
   const round = { position: 'absolute' as const, left: -RING_OFF, top: -RING_OFF, width: wide, height: tall, borderRadius: tall / 2, borderWidth: RING, borderColor: colors.accent };
   return (
     <View
+      ref={box}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         if (size?.width !== width || size?.height !== height) setSize({ width, height });
+        // Each time it is placed, the button to tap makes sure it can be seen.
+        if (on) show(box.current);
       }}>
       {children}
       {on && size ? (

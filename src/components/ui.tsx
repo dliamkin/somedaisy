@@ -427,6 +427,7 @@ export function Chip({
   outlined,
   soft,
   small,
+  quiet,
   before,
   after,
   count,
@@ -449,6 +450,8 @@ export function Chip({
   soft?: boolean;
   /** Shorter and with smaller words, for a row of votes on a card. It can still be tapped a little outside its edge. */
   small?: boolean;
+  /** Fainter than the chips beside it until it is chosen, for something that has been set aside, such as a muted list. */
+  quiet?: boolean;
   /** A small picture before the words, such as an emoji. */
   before?: ReactNode;
   /** A number after the words, smaller and fainter: how many things the chip stands for. */
@@ -483,6 +486,7 @@ export function Chip({
         borderStyle: dashed ? 'dashed' : 'solid',
         borderColor: dashed ? colors.outline : hairline ? colors.line : active && soft ? colors.button : active && !dark ? colors.accent : outlined ? colors.outline : 'transparent',
         backgroundColor: dashed ? 'transparent' : active ? (dark ? colors.tabOn : soft ? colors.voteOn : colors.selected) : colors.card,
+        opacity: quiet && !active ? 0.6 : 1,
         },
       ]}>
       {before}

@@ -1,5 +1,7 @@
 import { guessIcon } from '../looks';
+import { finishable, planPill, plannedIdeas, shortSpan } from '../plans';
 import { breakdown } from '../points';
+import { somedayLabel } from '../someday';
 import { STARTER_LISTS } from '../theme';
 import {
   BACK_A_STEP,
@@ -14,9 +16,11 @@ import {
   PRACTICE_BUTTONS,
   PRACTICE_COMMENT,
   PRACTICE_IDEAS,
+  PRACTICE_ME,
   PRACTICE_RECAP,
   PRACTICE_START,
   practiceAfter,
+  practiceCard,
   practiceCompletion,
   practiceDays,
   practiceFlowers,
@@ -321,6 +325,76 @@ describe('the days to choose between', () => {
         last = day.when.getTime();
       }
     }
+  });
+});
+
+describe("the practice idea, as the app's own card is given it", () => {
+  const FRIENDS: [string, string] = ['Maya', 'Sam'];
+  const ins = (stage: Stage) => practiceCard(roundAt(stage), FRIENDS, NOW)?.reactions.map((r) => r.user_id);
+
+  it('is not there until an idea has been added', () => {
+    expect(practiceCard(PRACTICE_START, FRIENDS, NOW)).toBeNull();
+  });
+
+  it('is the idea that was added, by the newcomer, with nothing a real idea would lack', () => {
+    const card = practiceCard(roundAt('in'), FRIENDS, NOW);
+    expect(card?.idea).toEqual({ id: 'practice-tacos', list_id: 'practice', title: TACOS.title, link: null, note: null, added_by: PRACTICE_ME, planned_for: null, created_at: NOW.toISOString() });
+    // Added today, so the card says nothing about how long it has waited.
+    expect(somedayLabel(card!.idea.created_at, card!.now)).toBeNull();
+  });
+
+  it('has the two friends in, and the newcomer too once they have said so', () => {
+    expect(ins('in')).toEqual(['Maya', 'Sam']);
+    expect(practiceCard(roundAt('in'), FRIENDS, NOW)?.allIn).toBe(false);
+    for (const stage of ['plan', 'day', 'done', 'cheer'] as const) {
+      expect(ins(stage)).toEqual(['Maya', 'Sam', PRACTICE_ME]);
+      expect(practiceCard(roundAt(stage), FRIENDS, NOW)?.allIn).toBe(true);
+    }
+  });
+
+  it('counts every vote as an "I\'m in", on this idea', () => {
+    const card = practiceCard(roundAt('plan'), FRIENDS, NOW);
+    expect(card?.reactions.every((r) => r.emoji === '👍' && r.idea_id === card.idea.id)).toBe(true);
+  });
+
+  it('has what the first friend said under it', () => {
+    const card = practiceCard(roundAt('in'), ['Leo', 'Sam'], NOW);
+    expect(card?.latest.user_id).toBe('Leo');
+    expect(card?.latest.body).toBe(PRACTICE_COMMENT);
+    expect(card?.latest.idea_id).toBe(card?.idea.id);
+  });
+
+  it('has no date until a day is picked, and is shown as it is today', () => {
+    for (const stage of ['in', 'plan', 'day'] as const) {
+      const card = practiceCard(roundAt(stage), FRIENDS, NOW);
+      expect(card?.idea.planned_for).toBeNull();
+      expect(card?.now).toBe(NOW);
+      expect(plannedIdeas([card!.idea])).toHaveLength(0);
+    }
+  });
+
+  it('is a plan once a day is picked, which is what puts it under "Coming up"', () => {
+    for (const stage of ['done', 'cheer'] as const) {
+      const card = practiceCard(roundAt(stage), FRIENDS, NOW);
+      expect(card?.idea.planned_for).toBe(SATURDAY.toISOString());
+      expect(plannedIdeas([card!.idea])).toHaveLength(1);
+    }
+  });
+
+  it('is shown as if the day had come, so its button reads "We did it!" and it says "Now"', () => {
+    const card = practiceCard(roundAt('done'), FRIENDS, NOW)!;
+    expect(card.now.getTime()).toBe(SATURDAY.getTime());
+    // What the card works out for itself from the idea and the moment it is given.
+    expect(finishable(card.idea.planned_for!, null, card.now)).toBe(true);
+    expect(planPill(card.idea.planned_for!, null, card.now)).toEqual({ words: 'Now', live: true });
+    expect(shortSpan(card.idea.planned_for!, null, card.now)).toBe('Today, 7 PM');
+    // Shown as it really is, four days ahead, the button would be the quiet "Did it early".
+    expect(finishable(card.idea.planned_for!, null, NOW)).toBe(false);
+  });
+
+  it('is a different idea for each one that can be added', () => {
+    const ids = PRACTICE_IDEAS.map((idea) => practiceCard({ at: 'in', idea, when: null }, FRIENDS, NOW)?.idea.id);
+    expect(new Set(ids).size).toBe(PRACTICE_IDEAS.length);
   });
 });
 

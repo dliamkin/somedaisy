@@ -13,6 +13,7 @@ import { IdeaCard } from '@/components/idea-card';
 import { IDEAS_REACH, IdeasHeading } from '@/components/ideas-heading';
 import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/together';
 import { SlideIn } from '@/components/celebrate';
+import { MutedNote } from '@/components/list-mute';
 import { ListStrip } from '@/components/list-strip';
 import { ListIcon } from '@/components/list-tile';
 import { PeopleButton, PeopleCard, usePeopleCard } from '@/components/people-card';
@@ -20,7 +21,7 @@ import { RemovePlanDialog } from '@/components/remove-plan';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
-import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
+import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setListMuted, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
 import { boardSummary } from '@/lib/board';
 import { doneLast, progressLine, withCheck } from '@/lib/checklist';
 import { useCoverPhotos } from '@/lib/cover-addresses';
@@ -31,6 +32,7 @@ import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
 import { canReport } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
+import { followed, MUTE_ABOUT, mutedIds, mutedLine, withMute } from '@/lib/list-mutes';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
 import { levelFor, levelUp, TITLES, type Completion, type Level } from '@/lib/points';
@@ -84,6 +86,8 @@ export default function GroupScreen() {
   const finishingRef = useRef(false);
   // The ideas on a checklist whose mark is being saved right now, for the same reason.
   const tickingRef = useRef(new Set<string>());
+  // And the lists being muted or unmuted right now.
+  const mutingRef = useRef(new Set<string>());
   // Who is signed in, for `load` to read without being rebuilt when it becomes known. Rebuilding
   // `load` would restart the live-updates channel below, and a channel restarted at once can go quiet.
   const userRef = useRef(userId);
@@ -104,9 +108,11 @@ export default function GroupScreen() {
         // Nothing is celebrated on the first load, and nothing for an idea that arrives already
         // agreed on (one brought back to be done again): those got there before this visit.
         // Only for things to go and do. A thumbs up from everyone on a list that is just for keeping
-        // things, such as names for a band, is not a plan coming together.
+        // things, such as names for a band, is not a plan coming together. Nor is one on a list this
+        // person has muted, which is not theirs to celebrate.
         const before = allInRef.current;
-        const next = newlyAllIn({ ...g, ideas: g.ideas.filter((i) => isToDo(g.lists.find((l) => l.id === i.list_id), i.planned_for)) }, before);
+        const quiet = mutedIds(g.mutedLists);
+        const next = newlyAllIn({ ...g, ideas: g.ideas.filter((i) => !quiet.has(i.list_id) && isToDo(g.lists.find((l) => l.id === i.list_id), i.planned_for)) }, before);
         allInRef.current = new Set(g.ideas.filter((i) => !everyoneIn(i.id, g.members, g.reactions)).map((i) => i.id));
         if (before && next) setCelebrate(next);
         // The same for points: notice when they carry the group past a new title.
@@ -269,6 +275,25 @@ export default function GroupScreen() {
     }
   };
 
+  // Mute a list for this person, or unmute it (see `src/lib/list-mutes.ts`). The page answers at
+  // once and the choice is saved behind that. Nobody else is told: nothing changes for them.
+  const muteList = async (listId: string, on: boolean) => {
+    if (mutingRef.current.has(listId)) return;
+    mutingRef.current.add(listId);
+    setError(null);
+    setGroup((current) => (current && current.mutedLists ? { ...current, mutedLists: withMute(current.mutedLists, listId, on) } : current));
+    try {
+      await setListMuted(listId, on);
+      await load();
+    } catch (e) {
+      // Back to what the database has, and then why it could not be saved.
+      await load();
+      setError(e instanceof Error ? e.message : on ? 'Could not mute the list.' : 'Could not unmute the list.');
+    } finally {
+      mutingRef.current.delete(listId);
+    }
+  };
+
   const finish = async (idea: Idea) => {
     // The confirmation stays as it is while this is saved: the card goes when the idea is done,
     // and the "You did it" screen takes over. Turning the buttons back first would only flicker.
@@ -377,8 +402,14 @@ export default function GroupScreen() {
     }
   };
 
-  const plans = plannedIdeas(group.ideas);
-  const newestFirst = [...group.ideas].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  // The lists this person has muted. Their ideas stay out of "Newest" and "Coming up" for them,
+  // except while one of those lists is the one they have opened: opening it is asking to see it.
+  // Lists can only be muted once the database has update 038.
+  const muted = mutedIds(group.mutedLists);
+  const canMute = group.mutedLists !== null;
+  const mine = followed(group.ideas, muted, activeList?.id ?? null);
+  const plans = plannedIdeas(mine);
+  const newestFirst = [...mine].sort((a, b) => b.created_at.localeCompare(a.created_at));
   // What is marked as done on a checklist goes under everything still to do. A checklist on its own
   // also turns round, so whatever has waited longest is at its top. "Newest" stays newest first.
   const ticks = Boolean(activeList && isChecklist(activeList));
@@ -393,6 +424,9 @@ export default function GroupScreen() {
   const searching = findWords(find).length > 0;
   const ideas = searching ? findIdeas(find, onList, group.lists) : undated;
   const elsewhere = searching && activeList ? findIdeas(find, newestFirst, group.lists).length - ideas.length : 0;
+  // On "Newest": what is being left out because its list is muted, and how much of that a search would have found.
+  const leftOut = activeList ? null : mutedLine(group.lists, group.ideas, muted);
+  const mutedFound = searching && !activeList ? findIdeas(find, group.ideas.filter((i) => muted.has(i.list_id)), group.lists).length : 0;
   // A long list shows its first few. "Show more" brings the next few.
   const shown = ideas.slice(0, most);
   // Whether the ideas on a list can be given a date. A list such as "Song titles" may say no.
@@ -412,6 +446,7 @@ export default function GroupScreen() {
   // The same for a list: its menu, and the question before it is removed, go when the list does.
   const menuList = group.lists.find((l) => l.id === listMenu) ?? null;
   const removingList = group.lists.find((l) => l.id === removing) ?? null;
+  const menuMuted = menuList ? muted.has(menuList.id) : false;
 
   // What an idea's card is given, wherever it is drawn: among the ideas, or for an idea with a date as
   // a plan under "Coming up" (`comingUp`), where the same card has the date and the buttons a plan
@@ -555,7 +590,16 @@ export default function GroupScreen() {
               listsLabel={group.lists.length === 1 ? 'All lists, and new list' : `All ${group.lists.length} lists, and new list`}
               onLists={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
             />
-            <ListStrip lists={group.lists} counts={counts} total={group.ideas.length} activeId={activeList?.id ?? null} onPick={pickList} onNew={openNewList} onMenu={setListMenu} />
+            <ListStrip
+              lists={group.lists}
+              counts={counts}
+              total={followed(group.ideas, muted).length}
+              activeId={activeList?.id ?? null}
+              muted={muted}
+              onPick={pickList}
+              onNew={openNewList}
+              onMenu={setListMenu}
+            />
           </View>
         ) : null}
 
@@ -575,6 +619,8 @@ export default function GroupScreen() {
 
         {/* The ideas slide in afresh each time a different list is picked, from the side that list's tab is on. */}
         <SlideIn key={activeList?.id ?? 'newest'} from={slideFrom} style={{ gap: 14 }}>
+          {/* A muted list that has been opened says so first, with the way to unmute it. */}
+          {activeList && muted.has(activeList.id) ? <MutedNote name={activeList.name} onUnmute={() => void muteList(activeList.id, false)} /> : null}
           {searching && ideas.length > 0 ? (
             <T size={13} weight="extra" color={colors.textMuted}>
               {foundLine(ideas.length)}
@@ -610,7 +656,19 @@ export default function GroupScreen() {
             </View>
           ) : null}
 
-          {!searching && group.lists.length > 0 && ideas.length === 0 && dated === 0 ? (
+          {/* Everything the group has is on lists this person muted, so "Newest" has nothing of its own to show. */}
+          {!searching && ideas.length === 0 && dated === 0 && leftOut ? (
+            <View style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
+              <T size={20} weight="black" center>
+                Nothing but muted lists
+              </T>
+              <T weight="medium" color={colors.textMuted} center>
+                {leftOut} Open it from its tab to see it or unmute it.
+              </T>
+            </View>
+          ) : null}
+
+          {!searching && group.lists.length > 0 && ideas.length === 0 && dated === 0 && !leftOut ? (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 32 }}>
               <Daisy size={64} petal={colors.today} />
               <T size={22} weight="black" center>
@@ -626,6 +684,17 @@ export default function GroupScreen() {
             <IdeaCard key={idea.id} {...cardProps(idea, false)} onCheck={(done) => void tick(idea, done)} onReact={(emoji) => void react(idea, emoji)} onDone={() => void finish(idea)} />
           ))}
           <ShowMore shown={shown.length} total={ideas.length} onMore={() => setMost(most + SHOW_AT_ONCE)} />
+          {/* At the foot of "Newest", so nobody wonders where a muted list's ideas went. A search says how much of what it looked for is there. */}
+          {searching && mutedFound > 0 ? (
+            <T size={13} color={colors.textMuted} center>
+              {mutedFound === 1 ? '1 more is on a list you muted.' : `${mutedFound} more are on lists you muted.`} Open the list from its tab to see {mutedFound === 1 ? 'it' : 'them'}.
+            </T>
+          ) : null}
+          {!searching && leftOut && shown.length >= ideas.length && ideas.length > 0 ? (
+            <T size={13} color={colors.textMuted} center>
+              {leftOut}
+            </T>
+          ) : null}
           {/* What the search also found on other lists, which "Newest" shows together. */}
           {elsewhere > 0 ? (
             <Button
@@ -720,6 +789,18 @@ export default function GroupScreen() {
       {menuList ? (
         <Sheet title={menuList.name} onClose={() => setListMenu(null)}>
           <View style={{ gap: 2 }}>
+            {/* First, since it is the one thing here that is for this person alone. */}
+            {canMute ? (
+              <SheetRow
+                icon={<ActionIcon name={menuMuted ? 'bell' : 'muted'} />}
+                label={menuMuted ? 'Unmute' : 'Mute for me'}
+                about={menuMuted ? 'Its ideas come back to your Newest and Coming up, and so do its notifications.' : MUTE_ABOUT}
+                onPress={() => {
+                  setListMenu(null);
+                  void muteList(menuList.id, !menuMuted);
+                }}
+              />
+            ) : null}
             <SheetRow
               icon={<ActionIcon name="edit" />}
               label="Edit list"
