@@ -50,6 +50,46 @@ export type PollVote = { poll_id: string; user_id: string };
 /** What a person chose: `place` is 1 for a first choice and 2 for a second. */
 export type PollPick = { poll_id: string; user_id: string; idea_id: string; place: number };
 
+/**
+ * Everything about a group's polls, as it is read along with the group. `picks` has only what the
+ * person looking may see: the database gives the picks of a poll to someone who has voted in it,
+ * and to everyone in the group once it is closed.
+ */
+export type GroupPolls = { polls: Poll[]; options: PollOption[]; votes: PollVote[]; picks: PollPick[] };
+
+export const NO_GROUP_POLLS: GroupPolls = { polls: [], options: [], votes: [], picks: [] };
+
+/** Whether a poll holds an idea, so it shows in the poll and not among the group's ideas. */
+export function isHeld(idea: { poll_id?: string | null }): boolean {
+  return Boolean(idea.poll_id);
+}
+
+/** A poll's options in the order they were added. */
+export function optionsOf(options: readonly PollOption[], pollId: string): PollOption[] {
+  return options.filter((option) => option.poll_id === pollId).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.idea_id.localeCompare(b.idea_id));
+}
+
+/** The picks made in one poll, of those the person looking may see. */
+export function picksOf(picks: readonly PollPick[], pollId: string): PollPick[] {
+  return picks.filter((pick) => pick.poll_id === pollId);
+}
+
+/** Whether a person has voted in a poll. */
+export function hasVoted(votes: readonly PollVote[], pollId: string, userId: string | null | undefined): boolean {
+  return Boolean(userId) && votes.some((vote) => vote.poll_id === pollId && vote.user_id === userId);
+}
+
+/** The poll that holds an idea, if one does and it is among those given. */
+export function pollHolding<P extends Pick<Poll, 'id'>>(polls: readonly P[], idea: { poll_id?: string | null } | null | undefined): P | null {
+  if (!idea?.poll_id) return null;
+  return polls.find((poll) => poll.id === idea.poll_id) ?? null;
+}
+
+/** The poll an idea won, for its "Group pick" label to open. The last one closed, if it won more than one. Null when that poll has been deleted. */
+export function pollWonBy<P extends Pick<Poll, 'id' | 'closed_at' | 'winner_idea'>>(polls: readonly P[], ideaId: string): P | null {
+  return closedPolls(polls).find((poll) => poll.winner_idea === ideaId) ?? null;
+}
+
 /** How many options each person chooses in a poll, whatever the database happened to send. */
 export function eachOf(poll: Pick<Poll, 'picks'>): Each {
   return poll.picks === 2 ? 2 : 1;

@@ -467,12 +467,18 @@ begin
       update ideas set image_url = null where id = made_id;
     end if;
 
-    insert into poll_options (poll_id, idea_id, group_id, made, added_by)
-    values (into_poll.id, made_id, into_poll.group_id, true, me);
+    -- The clock's own time, not the time this call began, so options keep the order they came in.
+    insert into poll_options (poll_id, idea_id, group_id, made, added_by, created_at)
+    values (into_poll.id, made_id, into_poll.group_id, true, me, clock_timestamp());
     added := added + 1;
   end loop;
 
-  for lent in select distinct b from unnest(coalesce(p_borrowed, '{}'::uuid[])) as b where b is not null
+  -- In the order they were given, each once.
+  for lent in
+    select b from unnest(coalesce(p_borrowed, '{}'::uuid[])) with ordinality as given (b, at)
+     where b is not null
+     group by b
+     order by min(at)
   loop
     select i.title, i.group_id, i.planned_for, i.done_at, i.poll_id, to_jsonb(i) ->> 'checked_at' as checked
       into lent_idea
@@ -500,8 +506,8 @@ begin
     end if;
 
     update ideas set poll_id = into_poll.id where id = lent;
-    insert into poll_options (poll_id, idea_id, group_id, made, added_by)
-    values (into_poll.id, lent, into_poll.group_id, false, me)
+    insert into poll_options (poll_id, idea_id, group_id, made, added_by, created_at)
+    values (into_poll.id, lent, into_poll.group_id, false, me, clock_timestamp())
     on conflict (poll_id, idea_id) do nothing;
     added := added + 1;
   end loop;

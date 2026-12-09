@@ -2043,6 +2043,89 @@ that themselves. The shades are the theme's button colour laid over the card, so
 light and dark mode, and `src/lib/__tests__/free-days-test.ts` checks that a day's number can be
 read on every one of them. The database's side is tested in `supabase/tests/find-a-day.test.mjs`.
 
+### Polls
+
+For when a group has to choose one thing out of many. A group planning a trip has a "Barcelona"
+list of fifteen things to do, and twenty-five places to stay to choose between. Those
+twenty-five must not flood the list, and the one that wins should end up on it. So the group
+puts them to a vote: everyone picks a first choice, and a second if the poll asks for two.
+
+The whole of it comes down to five lines:
+
+1. A poll is a question, a set of options, and each person's vote.
+2. **Every option is an idea**, with its own page, picture, link, note and comments.
+3. **While an idea is an option in an open poll, the poll holds it.** It shows in the poll and
+   nowhere else: not under "Ideas", not in the counts on the tabs, not in search, "Pick for us",
+   the garden or the map.
+4. **When the poll is closed, the winner goes on a list** as an ordinary idea, marked "Group
+   pick".
+5. The rest go where they came from, and nobody is asked. An option that was **made for the
+   poll** stays with the closed poll, off every list, until someone puts it on one. An idea that
+   was **borrowed from a list** goes back to its own list.
+
+It is the rule the app already has for plans: an idea with a date is shown once, under "Coming
+up", and not among the ideas further down. There are no lists inside lists and no setting that
+hides things.
+
+On screen, "vote" belongs to polls. In the database and the code, what a person chose in a poll
+are their picks.
+
+**An idea that a poll holds.** One place decides what is listed, counted and searched:
+`fetchGroup` in `src/lib/data.ts` keeps the held ideas apart from the rest (`held` beside
+`ideas`), so no screen has to remember to leave them out. A held idea's own page still opens,
+from the poll. It says "An option in the poll: Where do we stay?" at the top, which goes to the
+poll, and everything else about it works: comments, the link, the picture, the note, the place
+and "Edit". Its list cannot be changed while it is held. It has no "I'm in", no "Eh" and no "Plan
+it": those are on an idea's card on a list, and it gets them when it lands on one. Once its poll
+is closed and it did not win, its page has "Put on a list", which asks which list and makes it
+an ordinary idea.
+
+An idea is in one open poll at a time. An idea with a date, one that is done or ticked off, and
+one the group is finding a day for cannot go in a poll, and an idea a poll holds cannot be given
+a date or marked as done. A list with held ideas on it cannot be removed, and neither can the
+list an open poll puts its winner on. The message says a poll is why.
+
+**The database decides.** It needs `supabase/updates/042-polls.sql`, which needs update 041 and
+everything before it, and 016 for a vote to show on other people's screens as it is saved
+(without it, within 20 seconds). The app never writes the poll tables. Each thing a person can
+do is one database function that takes the person from who is signed in and checks they are in
+the group: `start_poll`, `add_poll_options`, `remove_poll_option`, `rename_poll`,
+`save_poll_picks`, `clear_poll_picks`, `close_poll`, `reopen_poll`, `delete_poll`,
+`release_poll_option` and `nudge_poll`. Starting a poll makes the poll, its new ideas and its
+borrowed ones in one call, and closing one names the winner, lets the borrowed ideas go and
+tells the group in one call, so neither can be half done. The app's side of each is one function
+in `src/lib/poll-data.ts`.
+
+- **Who can see what people chose.** Before someone has voted they can see who has voted and who
+  has not, and not what anyone chose. After they vote, and for everyone once the poll is closed,
+  every vote is on show. The database keeps that, not the screen: who has voted is one table
+  (`poll_votes`, which the whole group can read) and what they chose is another (`poll_picks`,
+  which a person can read for a poll only once they have a vote of their own in it or it is
+  closed).
+- **Scores.** With one pick each, an option's score is how many people picked it ("3 votes").
+  With two, a first choice counts 2 and a second counts 1 ("8 points"). Highest score first.
+  Level on score, the one with more first choices is ahead. Still level, they share a place. The
+  rule is written twice, in `src/lib/polls.ts` for the screens and in the database for closing,
+  and both are checked against the same cases (`supabase/tests/poll-cases.json`), so the two
+  cannot drift apart.
+- **The limits.** A question has 80 characters at most. A poll starts with 2 to 30 options.
+  Closing can be undone for 10 minutes.
+- **People who go.** Someone who leaves the group takes their votes with them, and so does
+  someone who is removed. Deleting an account removes its votes. Polls a person started stay,
+  with no name on them, as ideas do. A guest who signs in to an account keeps their polls and
+  their votes, except where the account has already voted in the same poll.
+- **A poll earns no points.**
+
+The update re-issues four database functions, each the same as before with one addition: the one
+that moves a guest into an account (from update 041), and the three behind reporting (from
+update 030), so that a poll's question can be reported. If update 030, 038 or 041 is ever run
+again, run 042 again after it. Its tests are in `supabase/tests/polls.test.mjs`.
+
+Without the update the app works as before, with no polls and nothing that offers to start one.
+**A copy of the app from before this update** does not know that a poll holds an idea. It shows
+a poll's options among the group's ideas, and shows no polls. Trying to give one of those ideas
+a date there, or to mark it as done, is refused with a sentence that says why.
+
 ### The garden
 
 Another way to look at a group's ideas, reached from the Garden pill on the group's page, or by

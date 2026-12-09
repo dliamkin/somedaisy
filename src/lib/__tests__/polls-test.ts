@@ -4,6 +4,8 @@ import {
   closedPolls,
   eachOf,
   firstsWords,
+  hasVoted,
+  isHeld,
   isTie,
   leaders,
   marksAmong,
@@ -14,6 +16,10 @@ import {
   NO_MARKS,
   openPolls,
   optionsLine,
+  optionsOf,
+  picksOf,
+  pollHolding,
+  pollWonBy,
   pointsFor,
   ruleWords,
   sameMarks,
@@ -32,13 +38,13 @@ import {
 type Case = { name: string; picks: number; options: string[]; votes: string[][]; standing: [string, number, number, number][]; leaders: string[] };
 
 // Each voter's choices as picks: the first is their first choice, the second their second.
-const picksOf = (votes: string[][]): PollPick[] =>
+const asPicks = (votes: string[][]): PollPick[] =>
   votes.flatMap((chosen, voter) => chosen.map((idea_id, at) => ({ poll_id: 'poll', user_id: `voter-${voter}`, idea_id, place: at + 1 })));
 
 describe('standing, against the cases the database is checked with too', () => {
   for (const c of cases as Case[]) {
     it(c.name, () => {
-      const rows = standing(c.options, picksOf(c.votes), c.picks as Each);
+      const rows = standing(c.options, asPicks(c.votes), c.picks as Each);
       expect(rows.map((row) => [row.ideaId, row.score, row.firsts, row.place])).toEqual(c.standing);
       expect(leaders(rows).map((row) => row.ideaId)).toEqual(c.leaders);
       expect(isTie(rows)).toBe(c.leaders.length > 1);
@@ -53,7 +59,7 @@ describe('standing', () => {
   });
 
   it('says who picked each option, first choices before second ones', () => {
-    const rows = standing(['a', 'b'], picksOf([['b', 'a'], ['a', 'b'], ['a']]), 2);
+    const rows = standing(['a', 'b'], asPicks([['b', 'a'], ['a', 'b'], ['a']]), 2);
     expect(rows[0].pickers).toEqual([
       { userId: 'voter-1', place: 1 },
       { userId: 'voter-2', place: 1 },
@@ -145,7 +151,7 @@ describe('marking a vote', () => {
   });
 
   it('reads the marks a person saved, and nobody else', () => {
-    const picks = picksOf([['a', 'b'], ['c']]);
+    const picks = asPicks([['a', 'b'], ['c']]);
     expect(marksFrom(picks, 'voter-0')).toEqual({ first: 'a', second: 'b' });
     expect(marksFrom(picks, 'voter-1')).toEqual({ first: 'c', second: null });
     expect(marksFrom(picks, 'nobody')).toEqual(NO_MARKS);
@@ -190,6 +196,60 @@ describe('who has voted', () => {
   it('counts only people who are still in the group', () => {
     expect(votedCount(members, votes, 'stay')).toBe(1);
     expect(votedCount(members, votes, 'nothing')).toBe(0);
+  });
+});
+
+describe('what a poll holds', () => {
+  it('holds an idea that names a poll, and no other', () => {
+    expect(isHeld({ poll_id: 'p1' })).toBe(true);
+    expect(isHeld({ poll_id: null })).toBe(false);
+    // An idea read from a database without update 042 says nothing of polls.
+    expect(isHeld({})).toBe(false);
+  });
+
+  it('finds the poll that holds an idea', () => {
+    const polls = [{ id: 'p1' }, { id: 'p2' }];
+    expect(pollHolding(polls, { poll_id: 'p2' })).toEqual({ id: 'p2' });
+    expect(pollHolding(polls, { poll_id: 'gone' })).toBeNull();
+    expect(pollHolding(polls, { poll_id: null })).toBeNull();
+    expect(pollHolding(polls, null)).toBeNull();
+  });
+
+  it('has a poll\'s options in the order they were added', () => {
+    const option = (poll_id: string, idea_id: string, created_at: string) => ({ poll_id, idea_id, made: true, added_by: null, created_at });
+    const options = [
+      option('p1', 'c', '2026-12-09T10:00:00.000300+00:00'),
+      option('p2', 'x', '2026-12-09T09:00:00.000000+00:00'),
+      option('p1', 'b', '2026-12-09T10:00:00.000100+00:00'),
+      option('p1', 'a', '2026-12-09T10:00:00.000100+00:00'),
+    ];
+    expect(optionsOf(options, 'p1').map((o) => o.idea_id)).toEqual(['a', 'b', 'c']);
+    expect(optionsOf(options, 'none')).toEqual([]);
+  });
+
+  it('has the picks of one poll, and whether a person has voted in it', () => {
+    const picks = [
+      { poll_id: 'p1', user_id: 'ann', idea_id: 'a', place: 1 },
+      { poll_id: 'p2', user_id: 'ann', idea_id: 'x', place: 1 },
+    ];
+    expect(picksOf(picks, 'p1')).toEqual([picks[0]]);
+    const votes = [{ poll_id: 'p1', user_id: 'ann' }];
+    expect(hasVoted(votes, 'p1', 'ann')).toBe(true);
+    expect(hasVoted(votes, 'p2', 'ann')).toBe(false);
+    expect(hasVoted(votes, 'p1', 'bo')).toBe(false);
+    expect(hasVoted(votes, 'p1', null)).toBe(false);
+  });
+
+  it('finds the poll an idea won, the last one closed if it won twice', () => {
+    const polls = [
+      { id: 'first', closed_at: '2026-12-01T10:00:00Z', winner_idea: 'i1' },
+      { id: 'second', closed_at: '2026-12-05T10:00:00Z', winner_idea: 'i1' },
+      { id: 'other', closed_at: '2026-12-06T10:00:00Z', winner_idea: 'i2' },
+      { id: 'open', closed_at: null, winner_idea: null },
+    ];
+    expect(pollWonBy(polls, 'i1')?.id).toBe('second');
+    expect(pollWonBy(polls, 'i2')?.id).toBe('other');
+    expect(pollWonBy(polls, 'i3')).toBeNull();
   });
 });
 

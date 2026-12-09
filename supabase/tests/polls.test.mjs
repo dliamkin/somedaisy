@@ -180,6 +180,14 @@ await check('a poll starts with options made for it and ideas borrowed from list
   eq(await w.idea(w.sagrada), { list: 'Barcelona', poll_id: null, pick: false }, 'an idea that was not asked for is left alone');
 });
 
+await check('options keep the order they were added in', async () => {
+  const w = await world();
+  const poll = await w.start(w.ann, { fresh: ['Zebra', 'Apple', 'Mango'], borrowed: [w.tapas, w.alcazar, w.tapas] });
+  await w.more(w.bo, poll, { fresh: ['Last'], borrowed: [w.sagrada] });
+  const order = await rows(w.db, `select i.title from poll_options o join ideas i on i.id = o.idea_id where o.poll_id = $1 order by o.created_at, o.idea_id`, [poll]);
+  eq(order.map((r) => r.title), ['Zebra', 'Apple', 'Mango', 'Tapas tour', 'Royal Alcazar', 'Last', 'Sagrada Familia']);
+});
+
 await check('what cannot start a poll, and nothing is left behind when it is refused', async () => {
   const w = await world();
   const ideas = await w.count('ideas');
