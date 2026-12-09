@@ -301,3 +301,84 @@ describe('preview, for a result shared from Google', () => {
     expect(await preview('https://example.org/search?q=tacos', fetcher)).toEqual({ image: null, title: 'Taco Spot' });
   });
 });
+
+describe('where a link ended up, for a short link shared from a maps app', () => {
+  type Followed = { image: string | null; title: string | null; at: string | null };
+  const more = helper as unknown as {
+    landedAt: (asked: URL, at: URL) => string | undefined;
+    followed: (input: unknown, fetcher: (url: string, init?: unknown) => Promise<Response>) => Promise<Followed>;
+  };
+  const html = (body: string) => new Response(body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
+  const SHORT = 'https://maps.app.goo.gl/AbCdEf123';
+  const FULL = 'https://www.google.com/maps/place/Park+G%C3%BCell/@41.4144948,2.1505121,17z/data=!3m1!4b1!4m6!3m5!8m2!3d41.4144948!4d2.1526945';
+
+  it('is nothing for an address that led nowhere else', () => {
+    expect(more.landedAt(new URL('https://example.org/a'), new URL('https://example.org/a'))).toBeUndefined();
+  });
+
+  it('is the full address a short link was sent on to', () => {
+    expect(more.landedAt(new URL(SHORT), new URL(FULL))).toBe(FULL);
+  });
+
+  it("is the real address behind Google's page about cookies", () => {
+    const consent = new URL(`https://consent.google.com/m?continue=${encodeURIComponent(FULL)}&gl=ES&hl=en`);
+    expect(more.landedAt(new URL(SHORT), consent)).toBe(FULL);
+  });
+
+  it('does not unwrap an address the helper would not fetch, or any other site that says "continue"', () => {
+    const inward = new URL('https://consent.google.com/m?continue=http%3A%2F%2F127.0.0.1%2Fadmin');
+    expect(more.landedAt(new URL(SHORT), inward)).toBe(inward.toString());
+    const other = new URL(`https://example.org/go?continue=${encodeURIComponent(FULL)}`);
+    expect(more.landedAt(new URL(SHORT), other)).toBe(other.toString());
+  });
+
+  it('is not passed on when it is too long to be an address worth keeping', () => {
+    expect(more.landedAt(new URL(SHORT), new URL(`https://example.org/${'a'.repeat(2100)}`))).toBeUndefined();
+  });
+
+  it('follows a short link and says where it led, with whatever the page there gives', async () => {
+    const fetcher = jest.fn(async (url: string) => (url === SHORT ? redirect(FULL) : html(page('<title>Google Maps</title>'))));
+    expect(await more.followed(SHORT, fetcher)).toEqual({ image: null, title: null, at: FULL });
+  });
+
+  it('says where it led even when the site there turns the helper away', async () => {
+    const fetcher = jest.fn(async (url: string) => (url === SHORT ? redirect(FULL) : new Response('no', { status: 403, headers: { 'content-type': 'text/html' } })));
+    expect(await more.followed(SHORT, fetcher)).toEqual({ image: null, title: null, at: FULL });
+  });
+
+  it('says nothing of where for a link that went nowhere else, or one it will not follow', async () => {
+    const fetcher = jest.fn(async () => html(page('<title>Taco Spot</title>')));
+    expect(await more.followed('https://example.org/menu', fetcher)).toEqual({ image: null, title: 'Taco Spot', at: null });
+    expect(await more.followed('http://localhost/', fetcher)).toEqual({ image: null, title: null, at: null });
+    const inward = jest.fn(async () => redirect('http://127.0.0.1/admin'));
+    expect(await more.followed(SHORT, inward)).toEqual({ image: null, title: null, at: null });
+  });
+
+  describe('in the answer the app gets', () => {
+    const realFetch = globalThis.fetch;
+    let logged: jest.SpyInstance;
+    beforeEach(() => {
+      logged = jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      globalThis.fetch = realFetch;
+      logged.mockRestore();
+    });
+    const call = (url: string) => helper.default.fetch(new Request('https://project.example.org/functions/v1/link-preview', { method: 'POST', body: JSON.stringify({ url }) }));
+
+    it('is there for a link that led somewhere else, and left out for one that did not', async () => {
+      globalThis.fetch = jest.fn(async (url: string) => (url === SHORT ? redirect(FULL) : html(page('<title>Taco Spot</title>')))) as never;
+      expect(await (await call(SHORT)).json()).toEqual({ image: null, title: null, at: FULL });
+      expect(await (await call('https://example.org/menu')).json()).toEqual({ image: null, title: 'Taco Spot' });
+    });
+
+    it('is never in the log, which names only the site that was asked for', async () => {
+      globalThis.fetch = jest.fn(async (url: string) => (url === SHORT ? redirect(FULL) : html(page('<title>Google Maps</title>')))) as never;
+      await call(SHORT);
+      const said = logged.mock.calls.map((line) => line.join(' ')).join('\n');
+      expect(said).toContain('maps.app.goo.gl');
+      expect(said).not.toMatch(/41\.41|2\.15|Park|AbCdEf123/);
+    });
+  });
+});

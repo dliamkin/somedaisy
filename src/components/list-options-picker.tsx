@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 
-import { KIND_NAMES, kindOf, withKind, type ListKind, type ListOptions } from '@/lib/list-options';
+import { KIND_NAMES, kindOf, showsPlaces, withKind, type ListKind, type ListOptions } from '@/lib/list-options';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
@@ -22,11 +22,14 @@ const EXTRAS: { key: 'links' | 'notes'; title: string; on: string; off: string }
 /**
  * Choose what a list is for. First its kind: things to go and do, which can be given a date; a
  * checklist, whose things are marked as done where they are; or just a list, which has neither.
- * Then whether its ideas also have a link and a note. An idea's name is always needed.
+ * Then whether its ideas also have a place, a link and a note. An idea's name is always needed.
  *
  * `fresh` is for a list that is being made: picking a kind also sets the link and the note to
  * what that kind usually wants (both for things to do, neither for the other two), and they can
  * then be changed. For a list that exists, picking a kind leaves them alone.
+ *
+ * The place goes with the kind until someone switches it by hand: things to do have one, and the
+ * other two do not (see `showsPlaces`).
  */
 export function ListOptionsPicker({ value, onChange, fresh }: { value: ListOptions; onChange: (next: ListOptions) => void; fresh?: boolean }) {
   const { colors } = useTheme();
@@ -85,6 +88,23 @@ export function ListOptionsPicker({ value, onChange, fresh }: { value: ListOptio
           <T size={13} color={colors.textMuted}>
             Every idea has a name. Anything turned off here is left off the form for a new idea.
           </T>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <T size={15} weight="extra">
+              A place
+            </T>
+            <T size={13} color={colors.textMuted}>
+              {showsPlaces(value) ? 'Where it is, to open in a maps app.' : 'New ideas here have no place box.'}
+            </T>
+          </View>
+          <Switch
+            accessibilityLabel="A place"
+            value={showsPlaces(value)}
+            onValueChange={(next) => onChange({ ...value, places: next })}
+            trackColor={{ true: colors.button, false: colors.textDisabled }}
+            thumbColor={colors.white}
+          />
         </View>
         {EXTRAS.map((row) => (
           <View key={row.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

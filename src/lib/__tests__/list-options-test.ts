@@ -1,4 +1,4 @@
-import { ALL_ON, CHECKLIST, formShows, isChecklist, isToDo, KIND_NAMES, kindOf, NAME_ONLY, optionsLine, optionsOf, sameOptions, withKind, type ListOptions } from '../list-options';
+import { ALL_ON, CHECKLIST, formShows, isChecklist, isToDo, KIND_NAMES, kindOf, NAME_ONLY, optionsLine, optionsOf, sameOptions, showsPlaces, withKind, type ListOptions } from '../list-options';
 
 /** A list's choices, said in full: not a checklist unless `checks` says so. */
 const options = (dates: boolean, links: boolean, notes: boolean, checks = false): ListOptions => ({ dates, checks, links, notes });
@@ -46,18 +46,19 @@ describe('formShows', () => {
   const empty = { link: false, note: false };
 
   it('shows every box for an ordinary list', () => {
-    expect(formShows({}, empty)).toEqual({ link: true, note: true, tags: true, countMeIn: true });
+    expect(formShows({}, empty)).toEqual({ link: true, note: true, place: true, tags: true, countMeIn: true });
   });
 
   it('leaves out what the list has turned off', () => {
-    expect(formShows({ dates: false, links: false, notes: false }, empty)).toEqual({ link: false, note: false, tags: false, countMeIn: false });
-    expect(formShows({ notes: false }, empty)).toEqual({ link: true, note: false, tags: true, countMeIn: true });
+    expect(formShows({ dates: false, links: false, notes: false }, empty)).toEqual({ link: false, note: false, place: false, tags: false, countMeIn: false });
+    expect(formShows({ notes: false }, empty)).toEqual({ link: true, note: false, place: true, tags: true, countMeIn: true });
   });
 
   it('still shows a box that has something in it', () => {
     const nameOnly = { dates: false, links: false, notes: false };
-    expect(formShows(nameOnly, { link: true, note: false })).toEqual({ link: true, note: false, tags: false, countMeIn: false });
-    expect(formShows(nameOnly, { link: false, note: true })).toEqual({ link: false, note: true, tags: false, countMeIn: false });
+    expect(formShows(nameOnly, { link: true, note: false })).toEqual({ link: true, note: false, place: false, tags: false, countMeIn: false });
+    expect(formShows(nameOnly, { link: false, note: true })).toEqual({ link: false, note: true, place: false, tags: false, countMeIn: false });
+    expect(formShows(nameOnly, { link: false, note: false, place: true })).toEqual({ link: false, note: false, place: true, tags: false, countMeIn: false });
   });
 
   it('shows the tags only where ideas can have dates', () => {
@@ -71,7 +72,58 @@ describe('formShows', () => {
   });
 
   it('treats a checklist like any other list without dates', () => {
-    expect(formShows({ dates: false, checks: true, links: false, notes: true }, empty)).toEqual({ link: false, note: true, tags: false, countMeIn: false });
+    expect(formShows({ dates: false, checks: true, links: false, notes: true }, empty)).toEqual({ link: false, note: true, place: false, tags: false, countMeIn: false });
+  });
+
+  it('shows the place box where the list says to, whatever its kind', () => {
+    expect(formShows({ dates: false, places: true }, empty).place).toBe(true);
+    expect(formShows({ dates: true, places: false }, empty).place).toBe(false);
+    expect(formShows({ dates: true, places: false }, { ...empty, place: true }).place).toBe(true);
+  });
+});
+
+describe('the place box', () => {
+  it('follows the kind of list until someone chooses: on for things to do, off for the other two', () => {
+    expect(showsPlaces(ALL_ON)).toBe(true);
+    expect(showsPlaces(CHECKLIST)).toBe(false);
+    expect(showsPlaces(NAME_ONLY)).toBe(false);
+    expect(showsPlaces(optionsOf({}))).toBe(true);
+    expect(showsPlaces(optionsOf({ dates: false, places: null }))).toBe(false);
+    expect(showsPlaces(optionsOf(null))).toBe(true);
+  });
+
+  it('is what the list says once someone has chosen', () => {
+    expect(showsPlaces(optionsOf({ dates: false, places: true }))).toBe(true);
+    expect(showsPlaces(optionsOf({ dates: true, places: false }))).toBe(false);
+    expect(showsPlaces(optionsOf({ dates: false, checks: true, places: true }))).toBe(true);
+  });
+
+  it("is only said in a list's choices when the list says it", () => {
+    expect(optionsOf({})).not.toHaveProperty('places');
+    expect(optionsOf({ places: null })).not.toHaveProperty('places');
+    expect(optionsOf({ places: false })).toHaveProperty('places', false);
+    expect(optionsOf({ places: true })).toEqual({ ...ALL_ON, places: true });
+  });
+
+  it('counts when two sets of choices are compared', () => {
+    expect(sameOptions(ALL_ON, { ...ALL_ON, places: true })).toBe(false);
+    expect(sameOptions({ ...ALL_ON, places: false }, { ...ALL_ON, places: true })).toBe(false);
+    expect(sameOptions({ ...ALL_ON, places: true }, { ...ALL_ON, places: true })).toBe(true);
+  });
+
+  it('goes with the kind when a list that follows its kind changes kind', () => {
+    expect(showsPlaces(withKind(ALL_ON, 'keep', false))).toBe(false);
+    expect(showsPlaces(withKind(optionsOf({ dates: false }), 'todo', false))).toBe(true);
+    expect(showsPlaces(withKind(ALL_ON, 'check', true))).toBe(false);
+  });
+
+  it('stays as it was switched by hand when a list that exists changes kind, and starts again on one being made', () => {
+    const on = optionsOf({ dates: false, places: true });
+    expect(withKind(on, 'todo', false).places).toBe(true);
+    expect(showsPlaces(withKind(optionsOf({ dates: true, places: false }), 'keep', false))).toBe(false);
+    expect(showsPlaces(withKind(optionsOf({ dates: true, places: false }), 'check', false))).toBe(false);
+    expect(withKind(optionsOf({ dates: true, places: false }), 'keep', true)).toEqual(NAME_ONLY);
+    expect(withKind(on, 'todo', true)).toEqual(ALL_ON);
   });
 });
 
@@ -166,7 +218,9 @@ describe('withKind', () => {
 
 describe('optionsLine', () => {
   it('names what is on', () => {
-    expect(optionsLine(ALL_ON)).toBe('Dates, links, notes');
+    expect(optionsLine(ALL_ON)).toBe('Dates, links, notes, places');
+    expect(optionsLine({ ...ALL_ON, places: false })).toBe('Dates, links, notes');
+    expect(optionsLine({ ...NAME_ONLY, places: true })).toBe('Places');
     expect(optionsLine(options(false, true, false))).toBe('Links');
     expect(optionsLine(NAME_ONLY)).toBe('Name only');
     expect(optionsLine(CHECKLIST)).toBe('Ticks');

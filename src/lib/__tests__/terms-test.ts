@@ -38,6 +38,12 @@ describe('the terms of service', () => {
     expect(words).toContain('suspend or close the account');
   });
 
+  it('says where the map and its places come from, and that neither they nor the distances are promised', () => {
+    expect(words).toContain('come from OpenStreetMap by way of OpenFreeMap and Geoapify');
+    expect(words).toContain('A place can be out of date or in the wrong spot');
+    expect(words).toContain('the distances the app shows are straight lines, not routes');
+  });
+
   it('points to the privacy policy and to where an account is deleted', () => {
     expect(words).toContain('somedaisy.com/privacy');
     expect(words).toContain('somedaisy.com/account');

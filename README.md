@@ -17,6 +17,9 @@ And comments: every idea has a conversation any member of the group can add to, 
 be reacted to with an emoji, and you can change or delete your own.
 And finding a day: one person asks the group when it is free for an idea, everyone says when
 they are, day by day, and a calendar shades each day by how many people can make it together.
+And places and the map: an idea can say where it is, a group's ideas are pins on a map, a day's
+plans are stops joined in order, and the things the group did show where it has been. The app
+never asks where anyone is.
 
 ## First-time setup
 
@@ -328,6 +331,8 @@ things, and without either the app simply shows no pictures:
 
 The helper only answers signed-in people, only reads ordinary web addresses (never addresses
 inside Supabase's own network), and returns nothing but a picture's address and the page's title.
+When the address led somewhere else, it also says where it ended up, which is how a short link
+shared from a maps app gives up its place (see "Places" below).
 The title is what fills in the name when an idea is started from a pasted link ("Paste a link" on
 the New idea screen). A helper deployed before it learned to read titles still works: the picture
 shows and the name is left for the person to type. To get titles, deploy the current file again. Its rules are
@@ -593,6 +598,389 @@ were found, never what was searched for. Searches are wide photos only, with Uns
 filter on what they show. What each search found is kept for the session, so the same words are
 not asked for twice, and the photos in the results are not kept on the device. The helper's rules
 are tested in `src/lib/__tests__/photo-search-helper-test.ts`.
+
+### Places
+
+An idea can say where it is. "Park Güell" is then not only a name on a list: it is somewhere,
+and one tap opens it in the phone's maps app. This is the first part of the map work in
+`docs/MAPS.md`, and is useful by itself. The map that shows those places is the next section.
+
+Five rules run through all of it:
+
+- **A place is looked up once, then kept.** It is searched for when it is added to an idea and
+  saved as a name and two numbers. Distances and everything else are sums done on the device
+  from what is saved. Nothing is looked up when a place is shown.
+- **No paid services, and no key in the app.** Place search is free, and its key lives in a
+  Supabase secret, never in app code or an `EXPO_PUBLIC_` value.
+- **Places of ideas, never of people.** The app does not ask for or use anyone's location, and
+  has no location package or permission.
+- **Directions are the phone's job.** The app hands a place to a maps app by a link. It draws no
+  routes and gives no travel times.
+- **Every distance is a straight line,** and the app says so wherever it shows one.
+
+**What a place is.** A name, an area (one line saying roughly where, which can be empty), a
+latitude and a longitude kept to five decimal places, and how it was set: found by search, a
+pin dropped on the map, or read from a pasted map link. It is kept on the idea in a `place`
+column (`supabase/updates/039-idea-places.sql`), and the database checks its shape and that the
+numbers are on the earth. An idea has one place or none. A place is not a link, and an idea can
+have both. A done idea keeps its place. One that is deleted loses it with everything else. The
+rules are in `src/lib/places.ts` (`placeOf`, `makePlace`).
+
+**Setting it up, once.** Until the first step is done the app works as it did, and says which
+update is missing if a place is saved (`NO_PLACES`). Until the second and third are done, the
+place box says place search is not set up, and a place can still come from a dropped pin or a
+pasted map link:
+
+1. **Database.** Run `supabase/updates/039-idea-places.sql`.
+2. **A key from Geoapify.** Make a free account at geoapify.com, make a project there, and copy
+   its API key. In the Supabase dashboard open **Edge Functions**, then **Secrets**, and add a
+   secret named exactly `GEOAPIFY_API_KEY` with that key as its value. The key goes nowhere
+   else.
+3. **Server-side helper.** In **Edge Functions**, choose **Deploy a new function**, then **Via
+   Editor**. Name it exactly `place-search`, replace the sample code with the whole of
+   `supabase/functions/place-search/index.ts`, and press **Deploy function**.
+4. **A share for each person.** Run `supabase/updates/040-place-search-limit.sql`. Without it
+   search works, with nothing to stop one person using up the day. The order of steps 3 and 4
+   does not matter.
+5. **Map links.** Deploy `supabase/functions/link-preview/index.ts` again (paste the new version
+   and press **Deploy updates**), so that a short link shared from a maps app can be followed to
+   its place. With the older copy, only a link that carries its coordinates itself is read.
+
+**The place box.** On the forms for a new idea and for editing one, "Where? (optional)" sits
+under "Which list?" and above the link (`PlaceBox` in `src/components/place-box.tsx`). Search
+starts after three letters and a pause in the typing of about a third of a second. Only the
+answer to the newest search is shown. Up to five places come back, each with its name and its
+area. Choosing one swaps the box for a card with the place on it. On the card, "Change" goes
+back to the box, the cross takes the place off, and "Call it something else" changes its name:
+what a map calls a place is not always what friends call it.
+
+Places near the group's other ideas come first. The app tells the search where to look: the
+middle of the places already on the list the idea is going on, or failing that the middle of
+every place the group has (`searchHint`). A trip keeps a list for each city, so a search for
+"cathedral" on the Seville list finds Seville's. The hint is rounded to about a kilometre, and
+it is never where anyone is.
+
+**Drop a pin.** For a place no search knows, such as a friend's house or a bend in a trail.
+"Not here? Drop a pin" is under the results, and "Drop a pin on the map" is under the box when
+there are none, since it needs no search: it is there before anything is typed, and when search
+is not set up or cannot be reached. It opens a map over the whole screen with a pin fixed over
+it (`PinDrop` in `src/components/pin-drop.tsx`). The person moves the map until the pin is on
+the place, types what to call it, and taps "Use this place". The place is that name and the spot
+under the pin, with no area, and nothing is looked up for it (`pinPlace`).
+
+- The map opens on the place the idea had, if it had one, and otherwise near the places the
+  group already has (`pinStart`). It never asks where anyone is.
+- The name starts as whatever was typed in the search box, which is most likely what the place
+  is called.
+- The pin can only be dropped once the map is close enough for the spot under it to be one place
+  and not a whole town (`canDropPin`, from zoom 12). Until then the button waits and a line says
+  to move in. A group with no places yet starts from the whole world.
+- The group's other ideas are drawn on that map to find the way by. They cannot be tapped there.
+- The spot is the middle of the part of the map that nothing covers, which is where the pin
+  stands. The map is told how much of it the bar at the top and the panel at the bottom cover
+  (`held` in `src/map/scene.ts`), so the two always agree.
+
+**Where the places come from.** [Geoapify](https://www.geoapify.com), which works from
+OpenStreetMap. It was chosen over Photon's public server, which is for "very occasional
+searches" and not for search while typing, and over the public Nominatim server, which forbids
+it. Google's place search is not used: its results come with rules about what map they may be
+shown on and how long they may be kept. Geoapify's rules, and where each is followed:
+
+- **Both are credited wherever results show:** "Places from OpenStreetMap, powered by Geoapify",
+  each a link, under the results (`CREDIT` in `src/lib/place-search.ts`).
+- **Results may be kept,** which is what an idea's place is.
+- **The free plan allows 3,000 searches a day and 5 a second,** across everyone using the app. A
+  search for the same words from the same part of town is only made once in a session.
+
+So that one person cannot use up that day, each person has a share: 60 searches an hour. Before
+it calls Geoapify, the helper asks the database, as that person, whether they are still within
+it (`take_place_search`). Past it, the app says "You have searched for a lot of places in the
+last hour" and Geoapify is not called. The database keeps who asked and when, never the words,
+and removes each row once it is over an hour old. This is separate from the share of photo
+search. To change the number, do it in a new update that replaces `take_place_search`. If the
+count cannot be kept (the update is not run, or the database cannot be reached) search carries
+on without one.
+
+The helper only answers signed-in people (someone using the app without an email is signed in
+too), only talks to Geoapify, passes on a name, an area and coordinates for each place and
+nothing else, and its log says how many places were found, never what was searched for. Its
+rules are tested in `src/lib/__tests__/place-search-helper-test.ts`, the app's side of it in
+`src/lib/__tests__/place-search-test.ts`, and the database's in
+`supabase/tests/place-search-limit.test.mjs`.
+
+**A pasted map link.** Many links copied from a maps app carry coordinates in their address.
+When one is put in the link box, or given to "Paste a link", the place is read from it and the
+place card fills in (`placeFromLink` and `placeForLink`). It reads Google's exact note of a
+place (`!3d...!4d...`), two numbers after `q=`, `query=`, `ll=` and their like, coordinates
+after an `@`, and the forms OpenStreetMap, Apple Maps, Bing and Waze use. Only a link to a map
+is read, whatever numbers another link has in it. The place is named by the link when the link
+names it, and after the idea otherwise. A short share link says nothing until it is followed,
+so the link-preview helper also says where a link ended up. This is a bonus: when nothing can
+be read, the link is saved as a link and nothing is said. In the form for editing an idea, a
+place is only read from a link that is new to the idea.
+
+**On a card and on an idea's page.** A card shows one line above the votes: a pin, where the
+idea is, cut short if it is long, and "Map" at the right, which opens the group's map on that
+idea (`PlaceLine` in `src/components/place-card.tsx`). A place named after its idea would only
+say the name twice, so then the line says its area instead (`placeLine`). It is a line of words
+and never a map: a page of cards must not hold a page of maps. The idea's page has a card with
+a small map, the place's name, its area, **Open in Maps** and "See what's nearby"
+(`PlaceCard`). Where other ideas are within 1.5 km, a line under it says how many.
+
+**Open in Maps** needs no key and costs nothing. The links are built in one function
+(`mapsLinks`), each from the coordinates, with the place's name as its label wherever the
+format has room for one:
+
+- **The Android app:** `geo:0,0?q=41.4145,2.1527(Park Güell)`, which the phone's own maps app
+  opens with the name under the pin. If the phone has no maps app, Google's web link below.
+- **An iPhone or iPad,** in a browser: `https://maps.apple.com/place?coordinate=...&name=...`.
+- **Anywhere else:** Google's universal link, `https://www.google.com/maps/search/?api=1&query=`
+  with the coordinates. Google's format has no way to put a name beside coordinates, and
+  searching by the name instead could open the wrong place.
+
+**Whether a list asks for a place.** Each list says whether its form shows the place box, like
+the link and the note (`showsPlaces` in `src/lib/list-options.ts`). Until someone chooses, a
+list follows its kind: "Things to do" shows the box, and "Checklist" and "Just a list" do not.
+The switch is "A place" under the kind, when adding or editing a list. The choice is kept in a
+`places` column on lists, added by update 039, which starts empty. Where the box is off, the
+form shows "+ Add a place" beside "+ Add a link" and "+ Add a note", for that one idea. Once an
+idea has a place, its box stays on show whichever list it is moved to. Without update 039 the
+choice cannot be kept: the list forms say so (`NO_LIST_PLACES`), and the rest of what the list
+asks for is still saved.
+
+**The sums** are in `src/lib/places.ts`, with tests in `src/lib/__tests__/places-test.ts`:
+straight-line distance (`distanceKm`), the middle of a set of places (`middleOf`), what is
+within a short walk (`nearby`, 1.5 km to begin with), and how a distance is said
+(`distanceWords`: "0.6 km", or miles where the device's region uses them). The search hint, the
+idea's page and the map's timetable all use them.
+
+**What it sends where.** The search words go from the server to Geoapify, with the rounded
+hint. A maps app is handed a place when "Open in Maps" is tapped. When a map is shown, the
+device fetches its pieces from OpenFreeMap, which sees the device's internet address and which
+part of the map was asked for, and nothing about the ideas on it. All three are in the privacy
+policy (`src/lib/privacy.ts`).
+
+### The map
+
+A group gets a map of its ideas (`src/app/group/[id]/map.tsx`). Every idea that has a place is a
+daisy where that place is, with its petals in the colour of its list. It sits beside the list on
+the group's page and replaces nothing. It also knows when things are planned for: see "The map
+and time" below. A switch at the top turns it to the things the group did: see "Where we've
+been" below.
+
+It keeps the five rules under "Places". In particular: nothing is looked up when a map is
+viewed, it never asks where anyone is (the control that would is never added, and the app has no
+location permission), and it draws no routes.
+
+**It needs nothing set up.** There is no key, no account and no database update. Without the
+internet, or on a device that cannot draw it, the screen says "The map couldn't load" and its
+sheet still works.
+
+**Getting to it.** Once a group has an idea with a place, the "Ideas" heading has a third round
+button, a folded map, filled in the button colour (`IdeasHeading`). The line on a card that says
+where its idea is ends in "Map" and opens the map on that idea, and so do "See what's nearby"
+and the line about ideas a short walk away on the idea's page. "Things we did" has a map button
+at its top once something the group did has a place, which opens the map on that side.
+
+**On the map.** Tapping a daisy brings up that idea's sheet: its picture or its list's tile, its
+list, its name, where it is and who added it, the "I'm in" and "Eh" votes (which work, as on the
+garden's sheet), **Open in Maps**, **Plan it** (or its date with "Change date"), and "Open the
+idea". The pin of the open idea is bigger and ringed, and the map moves to keep it clear of the
+sheet. A planned idea has a ring and a tag with its day: "Today 7 PM", "Tomorrow", "Thu 10"
+(`planTag`). Ideas too close together to tell apart are one daisy with a count, in the colour of
+the list most of them belong to. Tapping it moves in until they come apart. The idea that is
+open is never lost inside a count.
+
+With nothing chosen the sheet says how many ideas are on the map and how many have no place.
+"Add places" lists the ones without, and tapping one opens its form with the place box ready to
+type in. "See them as a list" is every idea on the map by name, for when a list is easier than a
+map and for when the map could not be drawn.
+
+The small button at the left of the "when" row chooses which lists are on the map. A list the person has muted
+starts left off, as it is left out of "Newest", "Coming up" and "Pick for us", and can be
+ticked to see it. The map listens for changes the way the garden does (`listenToGroup`), so a
+place or a plan added by someone else appears without leaving it.
+
+**The map and time.** A group can have thirty ideas of which a few are planned for today, a few
+for tomorrow, and the rest for no day at all. One flat map of all of them answers no question, so
+under the back arrow is a row of chips for "when" (`WhenRow` in `src/components/map-days.tsx`).
+The rules are in `src/lib/map-days.ts`, with no map and no screen in them, and their tests are in
+`src/lib/__tests__/map-days-test.ts`.
+
+- **The row.** "All", then each day that has a plan ("Today", "Tomorrow", "Thu 10"), then
+  "Someday" for ideas with no date. Each but "All" has a count, and a chip that would hold
+  nothing is left out (`whenChips`). A day gets a chip when a plan starts on it. Today and
+  tomorrow also get one while a plan of several days runs through them. The days in the middle
+  of a long plan do not each get one, or a challenge that lasts a year would fill the row. The
+  row slides sideways by the rules of the list tabs (`src/lib/sideways.ts`). The small button at
+  its left chooses which lists are on the map.
+- **All.** Every idea. Planned ones carry their ring and their tag. The sheet has a row for each
+  day with plans, with a count and a few words such as "9 AM, then 7 PM to late" (`dayWords`).
+  Tapping a row is the same as tapping its chip.
+- **Someday.** Only the ideas with no date, with no tags and no numbers.
+- **One day.** That day's plans are numbered in order of time and drawn as numbered pins in the
+  button colour, each with its time beside it. Every other idea shrinks to a small faded dot in
+  its list's colour, and stays on the map so that free time can be filled from it. The stops are
+  joined in order by a dotted line. It is a straight line from each to the next: it says what
+  order they come in, not how to get there. The map moves in to fit the day's stops.
+
+The sheet is the day as a timetable (`DayTimetable`, from `planDay`):
+
+- Its heading is the day and the town its stops share, "Today in Barcelona". When they are in two
+  towns, or have no area to go by, the town is left off (`sharedPlace`).
+- The plans are grouped by part of the day: before noon, noon to 5 PM, and from 5 PM. For today
+  the headings are "This morning", "This afternoon" and "Tonight".
+- Each row has its number, its time, its name, and under the name how far the next stop is in a
+  straight line. The last stop of a group says where it is instead.
+- **How long a plan lasts** is a guess from its "Good for" tag, since a plan has a start and no
+  end: an hour or so is 1 hour, a few hours is 3, most of a day is 6, and with no tag it is 2
+  (`tookMinutes`).
+- **Free time** is two hours or more between when one plan is taken to end and when the next
+  starts, counted only between 8 AM and 11 PM (`freeBetween`). It is a dashed row, "Free from 11
+  AM to 7 PM". On the map, the stretch of line across free time is faint and grey: nobody goes
+  straight from a 9 AM stop to a 7 PM one.
+- **Open in Maps** opens a run of stops, the ones with no free time between them, as one route
+  in the maps app, in order of time (`routeLink` in `src/lib/places.ts`). With one run in the day
+  the button says "Open the day in Maps". With more, it names the run it opens ("Open tonight in
+  Maps"), and each earlier run has "Open in Maps" beside its heading. The route is Google's
+  directions link, which needs no key. It starts at the first stop and ends at the last, so it
+  is the way between the stops and says nothing of where anyone is. A link carries five stops in
+  a phone's browser and eleven anywhere else, and a longer run says that it opens the first of
+  them. A run of one stop opens as a place.
+- Under the button: "Distances are straight lines. Your maps app gives real travel times."
+
+**Filling free time.** Where ideas with no date are within 1.5 km of the stop before a stretch
+of free time, its row says so ("3 someday ideas are near your morning stop") and offers "Show
+them" (`nearbySomeday`). That draws a dashed circle of that distance round the stop, rings those
+ideas on the map, and changes the sheet to a list of them, nearest first and five at most: the
+name, how far, its "Good for" tag, and how many are in. "Plan it" opens the date page with that
+day chosen and the time set to the start of the free time. Any idea someone has said "Eh" to is
+left out, as "Pick for us" leaves it out, and so is one on a list that gives no dates.
+
+**The edges.**
+
+- A plan of several days is on every day it covers. Its row says "Day 2 of 3". Only its first
+  day has its time.
+- A plan with no time of day (one that starts "Anytime", or any day of a long plan after its
+  first) is a daisy with a ring and no number, sits at the top of the timetable under "Anytime",
+  and is not part of the line.
+- A plan with no place cannot be on the map. It is still in the timetable, in its place in the
+  order, with "No place yet" and "Add a place", and it has no number.
+- Two plans at the same time keep the order the app already gives them, and each has its own
+  number.
+- A plan whose time has gone by today stays, fainter, until it is marked as done.
+- Days and times are the device's own, as everywhere else in the app.
+
+**From an idea's page.** An idea with a date has, in place of "See what's nearby", a line such
+as "Fri 11 Dec, 8:30 PM · 2nd of 3 plans that day" (`placeInDay`) and the button "See Fri 11 on
+map", which opens the map on that day with this stop chosen. Its small map shows that day's
+stops, numbered and joined.
+
+**Where we've been.** The switch at the top of the map has two sides, "Ideas" and "Things we
+did" (`SideSwitch` in `src/components/map-chrome.tsx`). The second is everything the group did
+that has a place. Its rules are in `src/lib/map-done.ts`, with no map and no screen in them,
+their tests are in `src/lib/__tests__/map-done-test.ts`, and what its sheet holds is in
+`src/components/map-done.tsx`.
+
+- **What it is drawn from.** A done idea keeps its place, and that is all. The things done are
+  read when that side is first looked at (`fetchDone`), not before. A done thing that was deleted
+  is not shown and not counted: its idea is gone, and its place went with it. It needs no
+  database update of its own.
+- **Pins.** Each is a green disc with a tick, in the colours a thing marked as done has
+  everywhere else (`done` and `onDone` in the theme). Ones close together are one pin with a
+  count, and tapping it moves in, as with daisies.
+- **The glow.** Behind the pins is a soft glow that is brighter where more was done. It is
+  MapLibre's heatmap layer, with every thing done counted the same. Its three colours are in
+  `src/map/palette.ts`, and how strong and how wide it is are at the top of `src/map/scene.ts`.
+  It is drawn over the land and the roads and under the names of towns.
+- **No "when" row,** and no choosing of lists. It is everything, whenever it was done and
+  whatever list it was on, as on "Things we did".
+- **The sheet** says "11 things done in 3 cities" (`doneWords`), then the three most recent,
+  each with its town and the day it was done, then "Open Things we did". When some things done
+  have no place it says how many, since they are not on the map.
+- **Cities** are counted from the areas the places keep (`townsOf`). The town is the part of an
+  area before its country. A place that is itself the town the others are in counts as that
+  town. A place with no area, such as a dropped pin, takes the town of the nearest place that
+  has one, when that is within 5 km. When the town of any one thing cannot be worked out, the
+  heading says only "11 things done". When there is one town it is named: "4 things done in
+  Barcelona".
+- **Tapping a pin, or a row of the sheet,** brings up that thing: its picture or its list's
+  tile, its list, its name, where it was, "Done Sat 12 Jun", its note, **Open in Maps** and
+  **Share as a picture**, which opens the card "Things we did" opens.
+- With no map behind it (no internet, or a device that cannot draw one) the sheet still lists
+  what was done, and each thing can still be opened.
+
+**How it is drawn.** By [MapLibre GL JS](https://maplibre.org), which is web code, inside an Expo
+DOM component (`'use dom'` at the top of `src/components/map-view.tsx`), the way the garden's
+scene is held. On the website it is drawn straight into the page. In the phone app Expo puts it
+in a web view of its own. That gives one map for both, with no native map package and no map key
+in the Android build. `maplibre-gl` is plain JavaScript, so adding it needed no new build beyond
+the usual one. The screen passes plain values (the pins, which is chosen, how much room the
+sheet takes) and hears back through functions (a pin was tapped). The map's code is its own
+piece of the website, fetched only when a map is first opened.
+
+- `src/map/scene.ts` is the map itself. It does not turn or tilt, and for people who have asked
+  for less motion it jumps where it would glide.
+- `src/map/pins.ts` draws the pins. They are the app's own drawing, not the map style's icons.
+- `src/lib/map-pins.ts` has the rules, with no map in them: which ideas are on it, each pin's
+  colour and tag, which pins are drawn as one at a zoom (`gather`), how much room a fit asks for
+  (`roomToAsk`), and the sheet's words. Its tests are in `src/lib/__tests__/map-pins-test.ts`.
+- `src/components/map-chrome.tsx` is everything that floats over the map: the buttons at the
+  top, the credit and the sheets.
+
+**Fitting, and the room the map keeps clear.** When a pin is chosen the map is moved with the
+room the top buttons and the sheet take, and MapLibre keeps that room from then on. A fit counts
+the room the map keeps on top of the room the fit itself asks for. So a fit made after a pin had
+been chosen counted the sheet twice: "Show everything" stopped far too far out, or did nothing at
+all on a phone-sized screen. `roomToAsk` takes what the map keeps off what is asked for, so the
+two always come to what should be clear (`fitTo` in `src/map/scene.ts`).
+
+**The pinned version, and the copy of the worker.** `maplibre-gl` is held at version 5. Two
+things about it are worth knowing before changing that:
+
+- Version 6 is made a different way (ES modules only, and it finds its helper from its own
+  file's address). It has not been tried here. Version 5 is still kept up to date by MapLibre.
+- MapLibre draws its tiles with a helper that runs beside the page. Its usual file makes that
+  helper by copying part of its own code as text. In the phone app the map's page is rewritten
+  for older web views on the way, and the copied text then breaks: the helper stops with "y is
+  not defined" and the map never draws. The website is not rewritten that way, so only the phone
+  broke. So the app uses MapLibre's other pair of files, the map without a built-in helper and
+  the helper as a file of its own, and keeps the helper as plain text in `src/map/worker.json`,
+  which nothing rewrites (`src/map/engine.ts`).
+
+After changing the version of `maplibre-gl`, run `node ./scripts/make-map-worker.js` to copy the
+helper again. A test fails until it has been (`src/map/__tests__/worker-test.ts`).
+
+**The tiles** are [OpenFreeMap](https://openfreemap.org)'s: free, with no key, no sign-up and no
+stated limit. It is offered as-is with no guarantee, so its two addresses and its credit are in
+one file, `src/map/provider.ts`, which is the one place to change the provider. The credit,
+"OpenFreeMap © OpenMapTiles Data from OpenStreetMap", is shown wherever a map is, each name a
+link (`MapCredit`). The app draws it itself, just above the sheet, in place of the map's own
+corner control, which the sheet would cover.
+
+**Its colours.** OpenFreeMap's styles are greys. Each layer is given a colour of the map's own
+before it is drawn (`recolor` in `src/map/style.ts`), by what the layer draws and not by what the
+provider calls it. Those colours are all in `src/map/palette.ts`, a light set and a dark one with
+the same names, tinted towards the app's violet. A map is the one thing besides the garden with
+colours that are not theme tokens, and a test checks that no other file in `src/map` has one
+(`src/map/__tests__/style-test.ts`). Everything drawn over the map, pins included, uses the
+theme.
+
+**The small maps.** The place card on the forms for an idea, and the card on an idea's page, have
+a small map that does not move (`SmallMap` in `src/components/small-map.tsx`). On the idea's page
+it also shows the other ideas within a short walk as small pins, and moves out just far enough
+to hold them (`zoomToShow`). A small map lets touches through to the page, is only kept while
+its screen is the one in view, and takes up no room if it cannot be drawn. There is only ever
+one map that can be moved on screen: the group's own, or the one a pin is dropped on, which
+opens over everything else.
+
+**Looking at it without a phone.** `docs/tour-pictures/look-map.mjs` runs the built website in
+Chrome with real tiles and checks the map and every way into it. `look-map-phone.mjs` opens the
+phone app's own copy of the map's page, as a file, the way the Android web view does. That is
+how the broken helper was found. It is the nearest thing to the phone that can be run on a
+computer, and it is not the phone. Most of what they try is tried in dark mode. `LIGHT=1` runs
+either of them in light mode from start to finish, and `DID=1` gives `look-map-phone.mjs` the
+green pins and the glow of "Things we did".
 
 ### The admin page
 
@@ -923,6 +1311,9 @@ where table_schema = 'public' and table_name = 'lists' order by 1;
 A box the list leaves off can still be added to one idea: the forms for a new idea and for
 editing one show "+ Add a link" and "+ Add a note" for whatever is not on show. That changes the
 idea only, not the list.
+
+A list also says whether its form shows the place box. That one follows the kind of list until
+someone switches it by hand, and is kept by update 039: see "Places".
 
 ### Checklists
 
@@ -1796,6 +2187,17 @@ private browser window or on another device.
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |
 | `src/lib/picture-crop.ts`, `src/components/picture-crop.tsx` | Choosing which part of a photo an idea shows: the sums, and the frame to drag it behind |
 | `src/lib/idea-photos.ts` | A photo found by search as an idea's picture: only its address and credit are kept |
+| `src/lib/places.ts` | Where an idea is: what a place is, the sums done with it (distance, the middle, what is nearby), reading a place from a map link, and the link that opens it in a maps app |
+| `src/lib/place-search.ts`, `src/components/place-box.tsx` | Looking a place up while it is typed: the app's side of the search, and the box on the forms for an idea |
+| `src/components/place-card.tsx` | The line on a card that says where an idea is, and the card on its page with "Open in Maps" |
+| `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are, a day's plans as stops in order, and the things the group did |
+| `src/map/` | The map's own code, drawn with MapLibre GL JS. Web code, shown through `src/components/map-view.tsx`. Its provider, its colours and the copy of its worker are here |
+| `src/lib/map-pins.ts` | Which ideas are on the map, what each pin looks like, which pins are drawn as one, and the words on the map's sheet |
+| `src/lib/map-days.ts`, `src/components/map-days.tsx` | The map and time: which days get a chip, a day's order, parts, free time and runs, the someday ideas near a stop, and the row, timetable and lists drawn from them |
+| `src/lib/map-done.ts`, `src/components/map-done.tsx` | Where we've been: which done things are on the map, how their towns are counted, the words on the sheet, and the sheet's summary and the card for one thing done |
+| `src/components/map-chrome.tsx`, `src/components/small-map.tsx` | What floats over the map (buttons, the Ideas and Things we did switch, credit, sheets), and the small map that shows one place |
+| `src/components/pin-drop.tsx` | Dropping a pin: a map to move under a fixed pin, for a place no search knows |
+| `scripts/make-map-worker.js` | Copies the map's worker out of the maplibre-gl package. Run it after changing that package's version |
 | `src/lib/every-row.ts` | Reading past the 1,000 rows one request gives |
 | `src/lib/free-days.ts` | Finding a day: a day's blocks of time, who is free together when, the days that suit the most people, and how deep each day is shaded |
 | `src/lib/group-files.ts` | Clearing out a group's idea pictures before the group is deleted, and deleting a group |
@@ -1809,7 +2211,7 @@ private browser window or on another device.
 | `src/lib/garden-house.ts` | Inside the house: which finished ideas hang on which wall, the picture in each frame, and the words on a card |
 | `src/lib/postcard.ts`, `src/lib/garden-sound.ts` | Sharing a postcard of the garden or a finished idea's card, and whether the garden's sounds are on |
 | `supabase/schema.sql` | Tables, access rules and functions |
-| `supabase/functions/` | Server-side helpers that run on Supabase (link previews, photo search) |
+| `supabase/functions/` | Server-side helpers that run on Supabase (link previews, photo search, place search) |
 
 ## Checks
 
@@ -1830,6 +2232,11 @@ The one exception is the garden. Its scene is a picture of a place, with greens,
 its own that follow the time of day, not the mode. Those are all in `src/garden/palette.ts`, and a
 test checks the ones it shares with the brand against the theme. The buttons and sheets over the
 garden use the theme like everything else.
+
+The map is the other. Its land, water and roads have colours of their own, and so does the glow
+behind the things a group did: a light set and a dark one, all in `src/map/palette.ts`. A test
+checks that the map's names can be read on its land and its water in both
+(`src/map/__tests__/style-test.ts`). The pins, the buttons and the sheets over it use the theme.
 
 The mode is chosen under **Appearance** on the account screen: Auto (follow the phone or browser),
 Light or Dark. The choice is kept on the device, not the account, so guests have it too. Two things

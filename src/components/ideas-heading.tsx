@@ -19,8 +19,8 @@ const CIRCLE = 36;
 const BOX = 48;
 
 /**
- * The words over a group's ideas: "Ideas", and at the right a button that opens search and one
- * for the page of every list.
+ * The words over a group's ideas: "Ideas", and at the right a button that opens search, one for
+ * the map of the group's ideas, and one for the page of every list.
  *
  * Search opens in place. The whole row turns into the box to type in, with the keyboard up and
  * "Cancel" at its right, the way the bar at the top of most phone apps does. "Cancel" empties
@@ -29,6 +29,9 @@ const BOX = 48;
  *
  * `find` is what is typed, kept by the page, which does the looking. Without `onFind` there is no
  * search button: a group with only a few ideas has nothing to search.
+ *
+ * Without `onMap` there is no map button: it is there once the group has an idea with a place.
+ * It is filled in the button colour, where its neighbours are plain, so that it is found.
  */
 export function IdeasHeading({
   find,
@@ -37,6 +40,7 @@ export function IdeasHeading({
   maxLength,
   listsLabel,
   onLists,
+  onMap,
 }: {
   find: string;
   onFind?: (typed: string) => void;
@@ -46,6 +50,8 @@ export function IdeasHeading({
   /** What the button for the page of every list says to a screen reader. */
   listsLabel: string;
   onLists: () => void;
+  /** Open the map of the group's ideas. */
+  onMap?: () => void;
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -82,6 +88,7 @@ export function IdeasHeading({
       {/* The circles are smaller than their tap targets, so the row is pulled out until the last circle's edge is on the page's own. */}
       <View style={{ flexDirection: 'row', marginRight: -(TAP - CIRCLE) / 2 }}>
         {onFind ? <RoundIcon icon="search" size={17} label={searchLabel} onPress={() => setOpen(true)} /> : null}
+        {onMap ? <RoundIcon icon="map" size={18} label="See ideas on a map" filled onPress={onMap} /> : null}
         <RoundIcon icon="lists" size={18} label={listsLabel} onPress={onLists} />
       </View>
     </View>
@@ -89,12 +96,12 @@ export function IdeasHeading({
 }
 
 /** A small round button with an icon on it, raised off the page like a card, in a tap target bigger than itself. */
-function RoundIcon({ icon, size, label, onPress }: { icon: ActionIconName; size: number; label: string; onPress: () => void }) {
+function RoundIcon({ icon, size, label, filled, onPress }: { icon: ActionIconName; size: number; label: string; filled?: boolean; onPress: () => void }) {
   const { colors, shadow } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
-      <View style={[{ width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }, shadow]}>
-        <ActionIcon name={icon} size={size} color={colors.link} />
+      <View style={[{ width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? colors.button : colors.card }, shadow]}>
+        <ActionIcon name={icon} size={size} color={filled ? colors.onButton : colors.link} />
       </View>
     </Pressable>
   );

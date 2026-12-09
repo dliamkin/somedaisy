@@ -32,6 +32,7 @@ import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
 import { canReport } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
+import { hasPlaces } from '@/lib/map-pins';
 import { followed, MUTE_ABOUT, mutedIds, mutedLine, withMute } from '@/lib/list-mutes';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
@@ -489,6 +490,8 @@ export default function GroupScreen() {
       onOpenLink: () => idea.link && openLink(idea.link),
       onAskDone: () => setConfirmDone(asking),
       onNotYet: () => setConfirmDone(null),
+      // The line that says where an idea is opens the map on it.
+      onMap: () => go(`map?idea=${idea.id}`),
     };
   };
 
@@ -589,6 +592,8 @@ export default function GroupScreen() {
               maxLength={FIND_MAX}
               listsLabel={group.lists.length === 1 ? 'All lists, and new list' : `All ${group.lists.length} lists, and new list`}
               onLists={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
+              // The map is offered once there is something to put on it.
+              onMap={hasPlaces(group.ideas) ? () => go('map') : undefined}
             />
             <ListStrip
               lists={group.lists}

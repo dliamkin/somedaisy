@@ -18,11 +18,21 @@ export function usablePicture(value: unknown): string | null {
 export type LinkPreview =
   | { state: 'none' } // no link, or not a web address yet
   | { state: 'looking' }
-  | { state: 'found'; link: string; picture: string; title: string | null }
-  | { state: 'missing'; link: string; title: string | null }; // the page has no picture, or could not be read
+  | { state: 'found'; link: string; picture: string; title: string | null; at?: string }
+  | { state: 'missing'; link: string; title: string | null; at?: string }; // the page has no picture, or could not be read
 
-/** A link, and the picture and page title found for it. Null picture: looked, and there is none. */
-export type Looked = { link: string; picture: string | null; title?: string | null };
+/**
+ * A link, and the picture and page title found for it. Null picture: looked, and there is none.
+ * `at` is where the link ended up, when that is somewhere else: the full address behind a short
+ * link, which is where a link shared from a maps app keeps its place (see `placeFromLink` in
+ * `src/lib/places.ts`).
+ */
+export type Looked = { link: string; picture: string | null; title?: string | null; at?: string | null };
+
+/** Where a link ended up, if it is a web address of a sensible length. */
+export function usableAddress(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= 2000 && /^https?:\/\/\S+$/i.test(value) ? value : null;
+}
 
 /** A page's title as one line of plain text, or null if there is nothing usable. */
 export function usableTitle(value: unknown): string | null {
@@ -55,20 +65,24 @@ export function previewState(link: string | null, looked: Looked | null): LinkPr
   if (!looked || looked.link !== link) return { state: 'looking' };
   const picture = usablePicture(looked.picture);
   const title = usableTitle(looked.title);
-  return picture ? { state: 'found', link, picture, title } : { state: 'missing', link, title };
+  const at = usableAddress(looked.at);
+  const landed = at ? { at } : null;
+  return picture ? { state: 'found', link, picture, title, ...landed } : { state: 'missing', link, title, ...landed };
 }
 
 /**
  * Ask the helper for a page's preview picture and its title. Either is null when the page has
  * none, could not be read, or the helper is not there. A helper from before it learned to read
- * titles simply gives none.
+ * titles simply gives none. `at` is only there when the link led somewhere else, and only from
+ * a helper new enough to say so.
  */
-export async function fetchPreview(link: string): Promise<{ picture: string | null; title: string | null }> {
+export async function fetchPreview(link: string): Promise<{ picture: string | null; title: string | null; at?: string }> {
   try {
     const { data, error } = await db().functions.invoke('link-preview', { body: { url: link } });
     if (error) return { picture: null, title: null };
-    const found = data as { image?: unknown; title?: unknown } | null;
-    return { picture: usablePicture(found?.image), title: usableTitle(found?.title) };
+    const found = data as { image?: unknown; title?: unknown; at?: unknown } | null;
+    const at = usableAddress(found?.at);
+    return { picture: usablePicture(found?.image), title: usableTitle(found?.title), ...(at ? { at } : null) };
   } catch {
     return { picture: null, title: null };
   }

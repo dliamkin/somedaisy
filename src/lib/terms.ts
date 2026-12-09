@@ -6,7 +6,7 @@
 
 import { CONTACT, type Section } from './privacy';
 
-export const UPDATED = '2 December 2026';
+export const UPDATED = '9 December 2026';
 
 export const INTRO: string[] = [
   'These are the terms for using SomeDaisy: the app, and the website at somedaisy.com. By using SomeDaisy you agree to them. If you do not agree, please do not use it.',
@@ -78,6 +78,7 @@ export const SECTIONS: Section[] = [
         'Anyone who has a group\'s invite link can join the group. Share it only with people you want there.',
         'Ideas can link to other websites, and a preview picture comes from the website it lives on. We do not run those websites and are not responsible for what is on them.',
         'Photos found by search come from Unsplash. They belong to the people who took them, and are used under Unsplash\'s licence.',
+        'The map, and the places found by search, come from OpenStreetMap by way of OpenFreeMap and Geoapify. A place can be out of date or in the wrong spot, and the distances the app shows are straight lines, not routes. Check before you set off.',
         'The plans you make are between you and your friends. Where you go, what you do and who you go with are your own choices, made at your own risk.',
       ],
     ],

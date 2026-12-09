@@ -7,6 +7,7 @@ import { NO_GARDEN_LOOK, type GardenLook } from './garden-look';
 import { NO_IDEA_PHOTOS, type IdeaPhoto } from './idea-photos';
 import { ALL_ON, sameOptions, type ListOptions } from './list-options';
 import { NO_PICTURES } from './pictures';
+import { NO_PLACES, type Place } from './places';
 import { db } from './supabase';
 import { DEFAULT_AVATAR } from './theme';
 
@@ -33,6 +34,8 @@ export type GroupSummary = {
  * `icon` and `color` need supabase/updates/012-list-looks.sql, and `dates`, `links` and `notes`
  * need 015-list-options.sql, and `checks` needs 033-checklists.sql; without those updates they are
  * simply absent. See `optionsOf` in `src/lib/list-options.ts` for what an absent choice means.
+ * `places` needs 039-idea-places.sql. It is empty until someone chooses, and the list then
+ * follows its kind.
  */
 export type List = {
   id: string;
@@ -44,6 +47,7 @@ export type List = {
   checks?: boolean | null;
   links?: boolean | null;
   notes?: boolean | null;
+  places?: boolean | null;
 };
 export type Idea = {
   id: string;
@@ -60,6 +64,8 @@ export type Idea = {
   picture?: string | null;
   /** A photo found by search (read it with `ideaPhoto` in `src/lib/idea-photos.ts`). Absent until update 022 has been run. */
   photo?: unknown;
+  /** Where the idea is (read it with `placeOf` in `src/lib/places.ts`). Absent until update 039 has been run. */
+  place?: unknown;
   /** How long it takes: "short", "medium" or "long". Absent until update 014 has been run. */
   takes?: string | null;
   /** "in" for staying in, "out" for going out. Absent until update 014 has been run. */
@@ -391,6 +397,9 @@ export async function resetInviteCode(groupId: string): Promise<string> {
 /** The database saying it has no such column: the update that adds it has not been run. */
 const noSuchColumn = (error: unknown) => ['PGRST204', '42703'].includes((error as { code?: string } | null)?.code ?? '');
 
+/** Whether the database's complaint names this column, for when a change touched more than one that may be missing. */
+const namesColumn = (error: unknown, column: string) => new RegExp(`['"]${column}['"]`).test((error as { message?: string } | null)?.message ?? '');
+
 /**
  * Said when a list's kind or boxes cannot be saved because the database does not have update 015.
  * It names the update on purpose: only whoever looks after the database can put this right.
@@ -415,6 +424,22 @@ export function keepsChecklists(lists: List[]): boolean | null {
   return lists.some((l) => typeof l.checks === 'boolean');
 }
 
+/**
+ * Said beside the switch for a list's place box when the database does not have update 039, so
+ * the choice cannot be kept. It names the update for the same reason.
+ */
+export const NO_LIST_PLACES = 'Whether a list asks for a place cannot be saved yet. The database is missing update 039 (idea places).';
+
+/**
+ * Whether the database keeps places (update 039). A list read from one that does always says
+ * something for its place box, even if that is "nothing chosen". Null when there is no list to
+ * tell from.
+ */
+export function keepsPlaces(lists: List[]): boolean | null {
+  if (lists.length === 0) return null;
+  return lists.some((l) => l.places !== undefined);
+}
+
 /** Lists in order of name, as people look for them: capitals and small letters together, and "List 2" before "List 10". */
 export function listsByName<T extends { name: string }>(lists: T[]): T[] {
   return [...lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
@@ -429,6 +454,10 @@ export type ListLookChoice = { icon: string | null; color: string | null };
  * list" that quietly became a list of things to do would be the wrong list. Without that update
  * the list is not made at all, and the person is told why. The same goes for a checklist, which
  * needs update 033 as well.
+ *
+ * Whether the list shows the place box (update 039) is the one choice that can be left behind.
+ * Without that update nothing about a place can be saved anyway, and the form has already said
+ * so (`NO_LIST_PLACES`), so the list is made without that choice and follows its kind.
  */
 export async function addList(groupId: string, name: string, position: number, look?: ListLookChoice, options?: ListOptions): Promise<void> {
   const row = { group_id: groupId, name, position };
@@ -437,7 +466,14 @@ export async function addList(groupId: string, name: string, position: number, l
   // "Not a checklist" is never said at all, so the other kinds are made as they were before update 033.
   const asked =
     options && !sameOptions(options, ALL_ON) ? { dates: options.dates, links: options.links, notes: options.notes, ...(options.checks ? { checks: true } : null) } : null;
-  const tries = [{ ...row, ...chosen, ...asked }, ...(chosen ? [{ ...row, ...asked }] : [])];
+  // Only said once someone has switched it by hand.
+  const placed = asked && options?.places !== undefined ? { places: options.places } : null;
+  const tries = [
+    ...(placed ? [{ ...row, ...chosen, ...asked, ...placed }] : []),
+    { ...row, ...chosen, ...asked },
+    ...(placed && chosen ? [{ ...row, ...asked, ...placed }] : []),
+    ...(chosen ? [{ ...row, ...asked }] : []),
+  ];
   for (const [i, attempt] of tries.entries()) {
     const { error } = await db().from('lists').insert(attempt);
     if (noSuchColumn(error)) {
@@ -449,10 +485,16 @@ export async function addList(groupId: string, name: string, position: number, l
   }
 }
 
-/** Change what a list asks for (update 015), and whether it is a checklist (update 033). */
+/**
+ * Change what a list asks for (update 015), and whether it is a checklist (update 033). Whether it
+ * shows the place box (update 039) is saved with them once someone has chosen, and left behind
+ * without that update: see `addList`.
+ */
 export async function setListOptions(listId: string, options: ListOptions): Promise<void> {
   const row = { dates: options.dates, links: options.links, notes: options.notes };
-  let { error } = await db().from('lists').update({ ...row, checks: options.checks }).eq('id', listId);
+  const placed = options.places !== undefined ? { places: options.places } : null;
+  let { error } = await db().from('lists').update({ ...row, checks: options.checks, ...placed }).eq('id', listId);
+  if (placed && noSuchColumn(error)) ({ error } = await db().from('lists').update({ ...row, checks: options.checks }).eq('id', listId));
   if (noSuchColumn(error)) {
     // Before update 033 no list is a checklist, so there is nothing to turn off: the rest is
     // saved as it always was. Turning one on is never dropped quietly.
@@ -483,6 +525,8 @@ export async function addIdea(input: {
   picture?: string | null;
   /** A photo found by search, if one was chosen. */
   photo?: IdeaPhoto | null;
+  /** Where the idea is, if a place was chosen. */
+  place?: Place | null;
 }): Promise<string> {
   const client = db();
   const row = {
@@ -494,15 +538,20 @@ export async function addIdea(input: {
     added_by: input.userId,
     ...(input.picture ? { picture: input.picture } : {}),
     ...(input.photo ? { photo: input.photo } : {}),
+    ...(input.place ? { place: input.place } : {}),
   };
   const tags = input.tags && (input.tags.takes || input.tags.setting) ? input.tags : null;
   let { data, error } = await client.from('ideas').insert(tags ? { ...row, ...tags } : row).select('id').single();
   // Before update 014 an idea cannot keep tags. The idea itself still gets added.
   if (tags && noSuchColumn(error)) ({ data, error } = await client.from('ideas').insert(row).select('id').single());
-  // A picture is never dropped like that: the person chose it, and would not see it was gone.
+  // A place is never dropped like that: the person chose it, and would not see it was gone. It
+  // is asked about first when the database says it is the place it has nowhere to keep.
+  if (input.place && noSuchColumn(error) && namesColumn(error, 'place')) throw new Error(NO_PLACES);
+  // Nor is a picture, for the same reason.
   if (input.picture && noSuchColumn(error)) throw new Error(NO_PICTURES);
-  // Nor is a found photo, for the same reason.
+  // Nor is a found photo.
   if (input.photo && noSuchColumn(error)) throw new Error(NO_IDEA_PHOTOS);
+  if (input.place && noSuchColumn(error)) throw new Error(NO_PLACES);
   fail(error);
   if (input.thumbsUp && data) {
     const res = await client
@@ -549,11 +598,11 @@ export async function setReaction(
 /**
  * Change an idea's words or move it to another list. Its reactions, comments and date stay.
  * `picture` is only given when the idea's own picture changes: a new place, or null to take it off.
- * `photo` is the same for a photo found by search.
+ * `photo` is the same for a photo found by search, and `place` for where the idea is.
  */
 export async function updateIdea(
   ideaId: string,
-  change: { title: string; link: string | null; note: string | null; listId: string; tags?: IdeaTags; picture?: string | null; photo?: IdeaPhoto | null },
+  change: { title: string; link: string | null; note: string | null; listId: string; tags?: IdeaTags; picture?: string | null; photo?: IdeaPhoto | null; place?: Place | null },
 ): Promise<void> {
   const row = {
     title: change.title,
@@ -562,13 +611,17 @@ export async function updateIdea(
     list_id: change.listId,
     ...(change.picture !== undefined ? { picture: change.picture } : {}),
     ...(change.photo !== undefined ? { photo: change.photo } : {}),
+    ...(change.place !== undefined ? { place: change.place } : {}),
   };
   let { error } = await db().from('ideas').update(change.tags ? { ...row, ...change.tags } : row).eq('id', ideaId);
   // Before update 014 an idea cannot keep tags. The rest of the change is still saved.
   if (change.tags && noSuchColumn(error)) ({ error } = await db().from('ideas').update(row).eq('id', ideaId));
+  if (change.place && noSuchColumn(error) && namesColumn(error, 'place')) throw new Error(NO_PLACES);
   if (change.picture !== undefined && noSuchColumn(error)) throw new Error(NO_PICTURES);
   // Taking a found photo off an idea that cannot have one is nothing to complain about.
   if (change.photo && noSuchColumn(error)) throw new Error(NO_IDEA_PHOTOS);
+  // The same goes for a place.
+  if (change.place && noSuchColumn(error)) throw new Error(NO_PLACES);
   fail(error);
 }
 
