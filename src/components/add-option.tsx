@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { LINK_MAX, NOTE_MAX, siteName, tidyLink } from '@/lib/links';
 import type { NewOption } from '@/lib/poll-data';
@@ -26,6 +26,26 @@ const MODES: { key: Mode; label: string }[] = [
 // Room for every link of a full poll, pasted at once.
 const PASTE_MAX = LINK_MAX * 10;
 
+// Roughly how tall the rest of the sheet is: its heading, the switch and the buttons under the form.
+const AROUND_FORM = 372;
+
+/**
+ * How tall the keyboard is while it is up, so the form can give way to it and the sheet's heading
+ * stays on the screen. Always nothing on the website, where the page itself gets shorter.
+ */
+function useKeyboardHeight(): number {
+  const [tall, setTall] = useState(0);
+  useEffect(() => {
+    const up = Keyboard.addListener('keyboardDidShow', (event) => setTall(event.endCoordinates.height));
+    const down = Keyboard.addListener('keyboardDidHide', () => setTall(0));
+    return () => {
+      up.remove();
+      down.remove();
+    };
+  }, []);
+  return tall;
+}
+
 /**
  * "Add an option": a sheet for adding options to a poll, one after another, without leaving the
  * page the poll is on.
@@ -46,6 +66,7 @@ const PASTE_MAX = LINK_MAX * 10;
 export function AddOptionSheet({ room, onAdd, onClose }: { room: number; onAdd: (options: NewOption[]) => Promise<number> | number; onClose: () => void }) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
+  const keyboard = useKeyboardHeight();
   const [mode, setMode] = useState<Mode>('paste');
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
@@ -167,7 +188,7 @@ export function AddOptionSheet({ room, onAdd, onClose }: { room: number; onAdd: 
     <Sheet title="Add an option" onClose={onClose}>
       <Segmented label="How to add the option" options={MODES} value={mode} onChange={changeMode} flat />
       {/* The form scrolls inside the sheet, so the buttons under it stay on the screen with the keyboard up. */}
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: Math.max(160, height * 0.42) }} contentContainerStyle={{ gap: 12, paddingBottom: 2 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: Math.max(132, Math.min(height * 0.42, height - keyboard - AROUND_FORM)) }} contentContainerStyle={{ gap: 12, paddingBottom: 2 }}>
         {full ? (
           <T size={14} weight="medium" color={colors.textMuted}>
             {`This poll has ${OPTIONS_MAX} options, which is the most it can have.`}

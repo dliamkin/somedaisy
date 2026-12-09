@@ -104,7 +104,8 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
 export default function IdeaComments() {
   const { colors } = useTheme();
   // `write` is there when "Add a comment" was tapped on the idea's card: the box is then ready to type in.
-  const { id, idea: ideaId, write } = useLocalSearchParams<{ id: string; idea?: string; write?: string }>();
+  // `from` is "poll" when the page was opened from the poll the idea is an option in, which is then one step back.
+  const { id, idea: ideaId, write, from } = useLocalSearchParams<{ id: string; idea?: string; write?: string; from?: string }>();
   const { userId } = useSession();
   const [thread, setThread] = useState<Thread | undefined>(undefined);
   const [now, setNow] = useState(() => new Date());
@@ -398,7 +399,7 @@ export default function IdeaComments() {
             accessibilityRole="link"
             accessibilityLabel={poll ? `An option in the poll: ${poll.question}. Open the poll.` : 'An option in a poll'}
             disabled={!poll}
-            onPress={() => (poll ? router.push(`/group/${id}/poll?poll=${poll.id}` as never) : undefined)}
+            onPress={() => (!poll ? undefined : from === 'poll' && router.canGoBack() ? router.back() : router.push(`/group/${id}/poll?poll=${poll.id}` as never))}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, opacity: pressed ? 0.7 : 1 })}>
             <ActionIcon name="poll" size={22} color={colors.accentText} />
             <T size={15} weight="medium" style={{ flex: 1, minWidth: 0 }}>

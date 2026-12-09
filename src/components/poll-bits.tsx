@@ -1,15 +1,16 @@
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import type { List } from '@/lib/data';
+import type { Each } from '@/lib/polls';
 import { lookFor } from '@/lib/looks';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
 import { CheckIcon } from './daisy';
 import { ListIcon, ListTile } from './list-tile';
-import { T } from './ui';
+import { Avatar, T } from './ui';
 
 // Small pieces the pages of a poll share (src/lib/polls.ts): an option's picture, the labels on
 // a poll's card and on its winner, and the row an option is drawn as.
@@ -199,6 +200,218 @@ export function DashedButton({ label, icon, onPress, disabled }: { label: string
       <T size={14} weight="extra" color={colors.link} lines={1}>
         {label}
       </T>
+    </Pressable>
+  );
+}
+
+// ---------- Voting ----------
+
+/**
+ * The round mark at the end of an option's row while voting: "1st" in the button colour, "2nd"
+ * in the accent colour, a tick where the poll asks for one pick, and a dashed ring for no mark.
+ */
+export function MarkCircle({ mark, each }: { mark: 1 | 2 | null; each: Each }) {
+  const { colors, dark } = useTheme();
+  if (!mark) return <View style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.outline }} />;
+  // On the accent colour, dark words in dark mode and white ones in light mode, where it is deeper.
+  const ink = mark === 1 ? colors.onButton : dark ? colors.ink : colors.white;
+  return (
+    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mark === 1 ? colors.button : colors.accent }}>
+      {each === 1 ? (
+        <CheckIcon color={ink} size={18} />
+      ) : (
+        <T size={15} weight="black" color={ink}>
+          {mark === 1 ? '1st' : '2nd'}
+        </T>
+      )}
+    </View>
+  );
+}
+
+/**
+ * One option on a poll's page while voting: its picture, its name on up to two lines, one line
+ * about it, "Open the idea", and its mark at the end. Tapping anywhere on the row marks it.
+ * `onMore` opens the option's own menu.
+ */
+export function VoteRow({
+  picture,
+  name,
+  about,
+  mark,
+  each,
+  onTap,
+  onOpen,
+  onMore,
+}: {
+  picture: ReactNode;
+  name: string;
+  about?: string | null;
+  mark: 1 | 2 | null;
+  each: Each;
+  onTap: () => void;
+  onOpen: () => void;
+  onMore?: () => void;
+}) {
+  const { colors } = useTheme();
+  const says = mark === null ? `${name}. Not chosen. Tap to choose it.` : `${name}. ${each === 1 ? 'Your choice' : mark === 1 ? 'Your first choice' : 'Your second choice'}. Tap to clear it.`;
+  return (
+    // Tapping anywhere on the row marks it. A screen reader is given the mark at the end instead.
+    <Pressable
+      accessible={false}
+      focusable={false}
+      tabIndex={-1}
+      onPress={onTap}
+      style={[
+        { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 22, borderWidth: 2, borderColor: mark === 1 ? colors.button : mark === 2 ? colors.accent : 'transparent', backgroundColor: colors.card },
+        Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+      ]}>
+      {picture}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T size={16} weight="extra" lines={2}>
+          {name}
+        </T>
+        {about ? (
+          <T size={13} color={colors.textMuted} lines={1}>
+            {about}
+          </T>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`Open the idea: ${name}`} onPress={onOpen} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <T size={13} weight="extra" color={colors.link} style={{ textDecorationLine: 'underline' }}>
+              Open the idea
+            </T>
+          </Pressable>
+          {onMore ? <MoreDots label={`More about ${name}`} onPress={onMore} /> : null}
+        </View>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={says} accessibilityState={{ selected: mark !== null }} onPress={onTap} hitSlop={6}>
+        <MarkCircle mark={mark} each={each} />
+      </Pressable>
+    </Pressable>
+  );
+}
+
+/** The three dots that open a menu about one row. */
+export function MoreDots({ label, onPress }: { label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => ({ width: 28, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <ActionIcon name="more" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+// ---------- How it stands ----------
+
+/** Someone who picked an option: their circle, with a small 1 or 2 for a first or second choice. */
+export type Picker = { key: string; name: string; color: string; photo: string | null; place: number };
+
+/**
+ * One option in the standings: its place, picture, name and score, a bar, and the circles of the
+ * people who picked it. The one ahead has an edge in the button colour. With `onOpen` the row
+ * opens the option's idea.
+ */
+export function StandingRow({
+  place,
+  picture,
+  name,
+  score,
+  part,
+  pickers,
+  ahead,
+  each,
+  onOpen,
+  onMore,
+}: {
+  place: number;
+  picture: ReactNode;
+  name: string;
+  /** The score in two parts, drawn in two sizes: "6" and "points". */
+  score: { count: string; word: string };
+  /** How much of the bar is filled, from 0 to 1. */
+  part: number;
+  pickers: Picker[];
+  ahead: boolean;
+  each: Each;
+  onOpen?: () => void;
+  onMore?: () => void;
+}) {
+  const { colors, dark } = useTheme();
+  const who = pickers.length === 0 ? 'Nobody yet' : pickers.map((p) => (each === 2 ? `${p.name}, ${p.place === 1 ? 'first' : 'second'} choice` : p.name)).join('. ');
+  return (
+    <Pressable
+      accessible={false}
+      focusable={false}
+      tabIndex={-1}
+      disabled={!onOpen}
+      onPress={onOpen}
+      style={[{ borderRadius: 20, backgroundColor: colors.card, borderWidth: 2, borderColor: ahead ? colors.button : 'transparent', padding: 12, gap: 8 }, onOpen && Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <T size={18} weight="black" center style={{ width: 26 }}>
+          {place}
+        </T>
+        {picture}
+        <Pressable
+          accessibilityRole={onOpen ? 'button' : 'text'}
+          accessibilityLabel={`Place ${place}. ${name}. ${score.count} ${score.word}. ${who}.${onOpen ? ' Open the idea.' : ''}`}
+          disabled={!onOpen}
+          onPress={onOpen}
+          style={{ flex: 1, minWidth: 0 }}>
+          <T size={15} weight="extra" lines={1}>
+            {name}
+          </T>
+        </Pressable>
+        <T size={15} weight="black" lines={1}>
+          {score.count}{' '}
+          <T size={12} color={colors.textMuted}>
+            {score.word}
+          </T>
+        </T>
+        {onMore ? <MoreDots label={`More about ${name}`} onPress={onMore} /> : null}
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.today }}>
+        <View style={{ width: `${Math.round(part * 100)}%`, height: 8, borderRadius: 4, backgroundColor: ahead ? colors.button : colors.accent }} />
+      </View>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', minHeight: 30, rowGap: 6 }}>
+        {pickers.length === 0 ? (
+          <T size={12} color={colors.textMuted}>
+            Nobody yet
+          </T>
+        ) : (
+          pickers.map((picker) => (
+            <View key={picker.key} style={{ marginRight: each === 2 ? 10 : 6 }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: colors.white, overflow: 'hidden' }}>
+                <Avatar name={picker.name} color={picker.color} photo={picker.photo} size={24} />
+              </View>
+              {each === 2 ? (
+                <View
+                  style={{
+                    position: 'absolute',
+                    right: -8,
+                    bottom: -4,
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    borderWidth: 2,
+                    borderColor: colors.card,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: picker.place === 1 ? colors.button : colors.accent,
+                  }}>
+                  <T size={10} weight="black" color={picker.place === 1 ? colors.onButton : dark ? colors.ink : colors.white}>
+                    {picker.place}
+                  </T>
+                </View>
+              ) : null}
+            </View>
+          ))
+        )}
+      </View>
     </Pressable>
   );
 }

@@ -4,10 +4,10 @@ import { AppState, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
 import { AvatarStack } from '@/components/avatar-stack';
-import { ComingUp, ComingUpRow } from '@/components/coming-up';
+import { ComingUp, ComingUpRow, HeadedRow, RowAction, RowHeading } from '@/components/coming-up';
 import { DidItCard } from '@/components/did-it-card';
 import { CoverPage, SeamPill } from '@/components/cover-page';
-import { Daisy } from '@/components/daisy';
+import { Daisy, PlusIcon } from '@/components/daisy';
 import { Dialog } from '@/components/dialog';
 import { IdeaCard } from '@/components/idea-card';
 import { IDEAS_REACH, IdeasHeading } from '@/components/ideas-heading';
@@ -17,11 +17,12 @@ import { MutedNote } from '@/components/list-mute';
 import { ListStrip } from '@/components/list-strip';
 import { ListIcon } from '@/components/list-tile';
 import { PeopleButton, PeopleCard, usePeopleCard } from '@/components/people-card';
+import { PollCard } from '@/components/poll-card';
 import { RemovePlanDialog } from '@/components/remove-plan';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
 import { Button, Card, ErrorNote, Loading, Screen, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
-import { everyoneIn, fetchGroup, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setListMuted, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
+import { everyoneIn, fetchGroup, LIST_HAS_OPTIONS, LIST_HAS_POLL, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setListMuted, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
 import { boardSummary } from '@/lib/board';
 import { doneLast, progressLine, withCheck } from '@/lib/checklist';
 import { useCoverPhotos } from '@/lib/cover-addresses';
@@ -30,6 +31,8 @@ import { coverOf } from '@/lib/covers';
 import { askSummary } from '@/lib/free-days';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
+import { openPollViews, type PollView } from '@/lib/poll-page';
+import { closedPolls, openPolls } from '@/lib/polls';
 import { blockAfterReport } from '@/lib/blocks';
 import { canReport, type Reporting } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
@@ -429,6 +432,10 @@ export default function GroupScreen() {
   // On "Newest": what is being left out because its list is muted, and how much of that a search would have found.
   const leftOut = activeList ? null : mutedLine(group.lists, group.ideas, muted);
   const mutedFound = searching && !activeList ? findIdeas(find, group.ideas.filter((i) => muted.has(i.list_id)), group.lists).length : 0;
+  // The ideas an open poll holds are in the poll and not here. A search says how many of them it would have found.
+  const pollsOpen = new Set(openPolls(group.polls?.polls ?? []).map((p) => p.id));
+  const inPolls = group.held.filter((i) => i.poll_id && pollsOpen.has(i.poll_id) && (!activeList || i.list_id === activeList.id));
+  const pollFound = searching ? findIdeas(find, inPolls, group.lists).length : 0;
   // A long list shows its first few. "Show more" brings the next few.
   const shown = ideas.slice(0, most);
   // Whether the ideas on a list can be given a date. A list such as "Song titles" may say no.
@@ -441,6 +448,17 @@ export default function GroupScreen() {
   const counts: Record<string, number> = {};
   for (const idea of group.ideas) counts[idea.list_id] = (counts[idea.list_id] ?? 0) + 1;
   const go = (page: string) => router.push(`/group/${group.id}/${page}` as never);
+  // The group's polls: each open one as a card, newest first, and how many are closed.
+  const pollViews = openPollViews(group, userId);
+  const pastPolls = closedPolls(group.polls?.polls ?? []).length;
+  // The winner's list starts on the list that is showing.
+  const newPoll = () => go(`new-poll${activeList ? `?list=${activeList.id}` : ''}`);
+  const pollCard = (view: PollView) => (
+    <PollCard key={view.poll.id} poll={view.poll} options={view.options} all={group.lists} voted={view.voted} votedCount={view.votedCount} of={view.of} onOpen={() => go(`poll?poll=${view.poll.id}`)} />
+  );
+  // Why the list being removed cannot be: a poll holds ideas on it, or an open poll puts its winner on it.
+  const pollKeeps = (listId: string) =>
+    group.held.some((i) => i.list_id === listId) ? LIST_HAS_OPTIONS : (group.polls?.polls ?? []).some((p) => !p.closed_at && p.list_id === listId) ? LIST_HAS_POLL : null;
   // The plan being deleted, and the idea whose "..." was tapped. Each goes when its idea does.
   const planGoing = plans.find((plan) => plan.id === removingPlan) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
@@ -568,6 +586,38 @@ export default function GroupScreen() {
             </ComingUpRow>
           )}
         </ComingUp>
+
+        {/* The group's polls, between what is coming up and the ideas. Open ones are cards in a row like the
+            plans' row. With none open there is one quiet line, with the way to the polls that are closed.
+            A group that has never had a poll has nothing here: its way in is on "Pick for us". */}
+        {pollViews.length > 0 || pastPolls > 0 ? (
+          <HeadedRow
+            heading={
+              <RowHeading
+                title="Polls"
+                none="No open polls"
+                count={pollViews.length}
+                countSays={pollViews.length === 1 ? '1 open poll' : `${pollViews.length} open polls`}
+                action={
+                  pollViews.length > 0
+                    ? { label: 'New poll', icon: <PlusIcon size={14} color={colors.link} />, onPress: newPoll }
+                    : { label: 'Past polls', says: `Past polls, ${pastPolls}`, count: pastPolls, forward: true, onPress: () => go('polls') }
+                }
+              />
+            }>
+            {pollViews.length === 0 ? null : (
+              <View>
+                {pollViews.length === 1 ? pollCard(pollViews[0]) : <ComingUpRow>{pollViews.map(pollCard)}</ComingUpRow>}
+                {/* With polls open, the closed ones are still a tap away. */}
+                {pastPolls > 0 ? (
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <RowAction label="Past polls" says={`Past polls, ${pastPolls}`} count={pastPolls} forward onPress={() => go('polls')} />
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </HeadedRow>
+        ) : null}
 
         {/* Something the group did that this person has not said whether they would do again. It comes
             after what is coming up, which is the more pressing, and can be put off until the next visit. */}
@@ -697,6 +747,12 @@ export default function GroupScreen() {
           {searching && mutedFound > 0 ? (
             <T size={13} color={colors.textMuted} center>
               {mutedFound === 1 ? '1 more is on a list you muted.' : `${mutedFound} more are on lists you muted.`} Open the list from its tab to see {mutedFound === 1 ? 'it' : 'them'}.
+            </T>
+          ) : null}
+          {/* And how much of it is an option in an open poll, which shows in the poll and not here. */}
+          {pollFound > 0 ? (
+            <T size={13} color={colors.textMuted} center>
+              {pollFound === 1 ? '1 more is in a poll. Open the poll to see it.' : `${pollFound} more are in a poll. Open the poll to see them.`}
             </T>
           ) : null}
           {!searching && leftOut && shown.length >= ideas.length && ideas.length > 0 ? (
@@ -839,6 +895,14 @@ export default function GroupScreen() {
           <Dialog title={`${removingList.name} still has ideas on it`} onClose={() => setRemoving(null)}>
             <T size={15} weight="medium">
               Only a list with nothing on it can be removed, so no idea is ever lost with it. Move its ideas to another list first: open an idea, tap Edit, and choose the list.
+            </T>
+            <Button label="OK" kind="soft" onPress={() => setRemoving(null)} />
+          </Dialog>
+        ) : pollKeeps(removingList.id) ? (
+          // The same for a list a poll needs: said before trying.
+          <Dialog title={`${removingList.name} is needed by a poll`} onClose={() => setRemoving(null)}>
+            <T size={15} weight="medium">
+              {pollKeeps(removingList.id)}
             </T>
             <Button label="OK" kind="soft" onPress={() => setRemoving(null)} />
           </Dialog>

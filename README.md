@@ -2136,6 +2136,34 @@ An option made for the poll takes the winner's list as its list. Its picture is 
 gave. One of the person's own can be added once the poll has started, by editing the option,
 since a stored picture needs an idea to belong to.
 
+**On the group's page.** A "Polls" section sits between "Coming up" and "Ideas". Each open poll
+is a card (`src/components/poll-card.tsx`), newest first, in the same sideways row the plans
+use, under the same kind of heading (`HeadedRow` and `RowHeading` in
+`src/components/coming-up.tsx`). The card has the question, a few of the options' pictures, how
+many have voted, and one button: "Vote" for someone who has not, "See how it stands" for
+someone who has. "New poll" is at the right of the heading. With no poll open there is one quiet
+line, "No open polls", with the way to "Past polls". A group that has never had a poll has
+nothing there. A search that would have found an option says so under its results ("1 more is in
+a poll"), as it does for a muted list.
+
+**A poll's page** (`src/app/group/[id]/poll.tsx`). What it shows is worked out in
+`src/lib/poll-page.ts` from what the group's page already loaded.
+
+- **Before voting:** every option as a row, in the order they were added. Tapping a row gives it
+  the next free mark, "1st" then "2nd". Tapping a marked row clears it, and a "2nd" that is left
+  becomes "1st". With one pick each, tapping another row moves the mark. A second choice is
+  never required. In a long poll the picks so far are named over "Save my vote", since the
+  marked rows may have scrolled away. "Open the idea" goes to the option's page and comes back
+  with the marks as they were. "Add an option" is the last row.
+- **After voting:** how it stands. The options in order, the one ahead outlined, each with its
+  score, a bar, and the circles of the people who picked it with a small 1 or 2. Several options
+  nobody picked are folded away ("Show the 19 nobody picked"). Over them, who the poll is
+  waiting on, with "Nudge". "Change my vote" goes back to the rows with the saved vote marked,
+  and clearing every mark there takes the vote back.
+
+The page listens for the group's "something changed" signal like the group's page does, so a
+vote from someone else moves the numbers as it is saved.
+
 The update re-issues four database functions, each the same as before with one addition: the one
 that moves a guest into an account (from update 041), and the three behind reporting (from
 update 030), so that a poll's question can be reported. If update 030, 038 or 041 is ever run

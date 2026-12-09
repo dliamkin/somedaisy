@@ -125,12 +125,12 @@ export default function NewPoll() {
     setError(null);
     try {
       const { fresh, borrowed } = toStart(shown);
-      await startPoll({ groupId: group.id, question: tidyQuestion(shown.question), each: shown.each, listId: shown.listId, fresh, borrowed });
+      const made = await startPoll({ groupId: group.id, question: tidyQuestion(shown.question), each: shown.each, listId: shown.listId, fresh, borrowed });
       markChanged(group.id);
-      // The poll is saved, so leaving is no longer asked about.
+      // The poll is saved, so leaving is no longer asked about. Its own page takes this one's place.
       setStarted(true);
       allow();
-      back();
+      router.replace(`/group/${group.id}/poll?poll=${made}` as never);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the poll. Try again.');
       setBusy(false);
