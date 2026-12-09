@@ -1,18 +1,16 @@
-import * as Clipboard from 'expo-clipboard';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 
 import { AlreadyHere } from '@/components/already-here';
 import { IdeaPicture, type PictureChoice } from '@/components/idea-picture';
 import { IdeaTagsPicker } from '@/components/idea-tags-picker';
-import { LinkPreviewNote, useLinkPreview } from '@/components/link-preview';
+import { FoundThis, LinkPreviewNote, PasteLinkBox, useLinkPreview } from '@/components/link-preview';
 import { AddBoxes, ListChooser } from '@/components/list-chooser';
 import { PlaceBox } from '@/components/place-box';
 import { Button, Card, ErrorNote, Field, Loading, Screen, Segmented, T, TopBar } from '@/components/ui';
 import { addIdea, fetchDone, fetchGroup, lateChange, markChanged, type Idea, type IdeaTags, type List } from '@/lib/data';
-import { LINK_MAX, looksLikeLink, NOTE_MAX, siteName, tidyLink } from '@/lib/links';
+import { LINK_MAX, looksLikeLink, NOTE_MAX, tidyLink } from '@/lib/links';
 import { formShows, optionsOf } from '@/lib/list-options';
 import { lookFor } from '@/lib/looks';
 import { mapIdeas, toPins } from '@/lib/map-pins';
@@ -34,7 +32,7 @@ const MODES: { key: Mode; label: string }[] = [
 ];
 
 export default function AddIdea() {
-  const { colors, dark } = useTheme();
+  const { colors } = useTheme();
   const { id, list } = useLocalSearchParams<{ id: string; list?: string }>();
   const { userId } = useSession();
   const [lists, setLists] = useState<List[] | null>(null);
@@ -66,14 +64,10 @@ export default function AddIdea() {
   const [own, setOwn] = useState<PictureChoice>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // What the "Paste" button could not do, said under the link box.
-  const [pasteNote, setPasteNote] = useState<string | null>(null);
   // The link whose page was last asked for a name, and the name it gave. A name the person has
   // typed or changed themselves is never replaced.
   const [namedFor, setNamedFor] = useState<string | null>(null);
   const [offered, setOffered] = useState<string | null>(null);
-  // The picture found for the link would not load.
-  const [brokenPicture, setBrokenPicture] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -138,20 +132,6 @@ export default function AddIdea() {
   const near = searchHint(ideas, chosenId);
   const ready = Boolean(title.trim() && chosenId) && (!pasting || (tidy.ok && tidy.link !== null));
 
-  const paste = async () => {
-    try {
-      const copied = (await Clipboard.getStringAsync()).trim();
-      if (copied) {
-        setLink(copied.slice(0, LINK_MAX));
-        setPasteNote(null);
-      } else {
-        setPasteNote('There is nothing to paste yet. Copy a link first, or type it in the box.');
-      }
-    } catch {
-      setPasteNote('Could not read what you copied. Paste it into the box yourself.');
-    }
-  };
-
   // A web address typed where the name goes: move it to the link box and start from there.
   const useAsLink = () => {
     setLink(title.trim());
@@ -206,10 +186,6 @@ export default function AddIdea() {
 
   if (lists === null && !error) return <Loading />;
 
-  const picture = preview.state === 'found' && preview.picture !== brokenPicture ? preview.picture : null;
-  // Nothing at all came back for the link: no picture and no name.
-  const unread = preview.state === 'missing' && !preview.title;
-
   const listPicker = <ListChooser all={lists ?? []} lists={offeredLists} chosenId={chosenId} onChoose={setListId} />;
   // Any idea can have a picture of its own, whatever its list asks for and whichever way it is added.
   const ownPicture = <IdeaPicture value={own} onChange={setOwn} name={title} />;
@@ -228,70 +204,9 @@ export default function AddIdea() {
 
       {pasting ? (
         <>
-          <View style={{ gap: 6 }}>
-            <Field
-              label="Paste a link and we will fill in the rest"
-              value={link}
-              onChangeText={(v) => {
-                setLink(v);
-                setPasteNote(null);
-              }}
-              placeholder="A trailer, a map pin..."
-              kind="link"
-              maxLength={LINK_MAX}
-              after={<Button label="Paste" kind="outline" small onPress={() => void paste()} style={{ height: 52, borderRadius: 26, paddingHorizontal: 16 }} />}
-            />
-            {pasteNote ? (
-              <T size={14} color={colors.textMuted}>
-                {pasteNote}
-              </T>
-            ) : null}
-          </View>
-
-          {preview.state === 'looking' ? (
-            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator size="small" color={colors.button} />
-              <T size={14} color={colors.textMuted}>
-                Reading the page...
-              </T>
-            </View>
-          ) : null}
-
-          {settled ? (
-            <Card>
-              {unread ? (
-                <T size={14} color={colors.textMuted}>
-                  We couldn&apos;t read that page. You can still name the idea yourself.
-                </T>
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  {picture ? (
-                    <Image
-                      source={{ uri: picture }}
-                      style={{ width: 96, height: 72, borderRadius: 12, backgroundColor: colors.background, borderWidth: dark ? 1 : 0, borderColor: colors.line }}
-                      contentFit="cover"
-                      accessibilityLabel="The picture from the page"
-                      onError={() => setBrokenPicture(picture)}
-                    />
-                  ) : null}
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <T size={12} color={colors.textMuted}>
-                      Found this
-                    </T>
-                    <T size={16} weight="extra" lines={3}>
-                      {settled.title ?? siteName(settled.link)}
-                    </T>
-                    {settled.title ? (
-                      <T size={12} color={colors.textMuted} lines={1}>
-                        {siteName(settled.link)}
-                      </T>
-                    ) : null}
-                  </View>
-                </View>
-              )}
-              <Field label={unread ? 'Idea name' : 'Idea name (edit if you like)'} value={title} onChangeText={setTitle} maxLength={TITLE_MAX} />
-            </Card>
-          ) : null}
+          <PasteLinkBox label="Paste a link and we will fill in the rest" value={link} onChange={setLink} placeholder="A trailer, a map pin..." />
+          {/* While the page is read, and then what it gave, over the box for the name. */}
+          <FoundThis preview={preview} name={title} onName={setTitle} />
           {settled ? alreadyHere : null}
 
           {listPicker}

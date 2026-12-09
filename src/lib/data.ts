@@ -254,7 +254,7 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     // in it themselves, or once it is closed.
     client.from('polls').select('*').eq('group_id', id).order('created_at', { ascending: false }).order('id'),
     everyRow<PollOption>(
-      (from, to) => client.from('poll_options').select('poll_id, idea_id, made, added_by, created_at', COUNTED).eq('group_id', id).order('poll_id').order('idea_id').range(from, to),
+      (from, to) => client.from('poll_options').select('poll_id, idea_id, made, added_by, created_at, seq', COUNTED).eq('group_id', id).order('poll_id').order('idea_id').range(from, to),
       (option) => `${option.poll_id} ${option.idea_id}`,
     ),
     everyRow<PollVote>(

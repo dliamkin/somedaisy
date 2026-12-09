@@ -527,9 +527,9 @@ export default function GroupScreen() {
         onDaisy={group.ideas.length > 0 ? (from) => (from ? startDive(from, petals, `/group/${group.id}/garden`) : go('garden')) : undefined}
         footer={
           group.lists.length > 0 ? (
-            // "Pick for us" appears once there is something to choose between. Adding is the main thing, so its button is the wider one.
+            // "Pick for us" is there as soon as there is a list: it is also the way to a group's first poll. Adding is the main thing, so its button is the wider one.
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              {group.ideas.length > 1 ? <Button label="Pick for us" kind="outline" onPress={() => go('pick')} style={{ flex: 1 }} /> : null}
+              <Button label="Pick for us" kind="outline" onPress={() => go('pick')} style={{ flex: 1 }} />
               <Button label="Add an idea" onPress={() => go(`add${activeList ? `?list=${activeList.id}` : ''}`)} style={{ flex: 1.25 }} />
             </View>
           ) : null

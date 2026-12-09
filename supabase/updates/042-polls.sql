@@ -114,8 +114,13 @@ create table if not exists public.poll_options (
   made boolean not null,
   added_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
+  -- The order options were added in: a number that only ever goes up. Options made in one call
+  -- share a moment, so the moment alone cannot say which of them came first.
+  seq bigint generated always as identity,
   primary key (poll_id, idea_id)
 );
+-- For a table made by an earlier copy of this file.
+alter table public.poll_options add column if not exists seq bigint generated always as identity;
 
 -- Who has voted. A row here says that a person has voted in a poll, and not what they chose.
 create table if not exists public.poll_votes (
@@ -467,9 +472,8 @@ begin
       update ideas set image_url = null where id = made_id;
     end if;
 
-    -- The clock's own time, not the time this call began, so options keep the order they came in.
-    insert into poll_options (poll_id, idea_id, group_id, made, added_by, created_at)
-    values (into_poll.id, made_id, into_poll.group_id, true, me, clock_timestamp());
+    insert into poll_options (poll_id, idea_id, group_id, made, added_by)
+    values (into_poll.id, made_id, into_poll.group_id, true, me);
     added := added + 1;
   end loop;
 
@@ -506,8 +510,8 @@ begin
     end if;
 
     update ideas set poll_id = into_poll.id where id = lent;
-    insert into poll_options (poll_id, idea_id, group_id, made, added_by, created_at)
-    values (into_poll.id, lent, into_poll.group_id, false, me, clock_timestamp())
+    insert into poll_options (poll_id, idea_id, group_id, made, added_by)
+    values (into_poll.id, lent, into_poll.group_id, false, me)
     on conflict (poll_id, idea_id) do nothing;
     added := added + 1;
   end loop;

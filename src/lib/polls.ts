@@ -43,8 +43,12 @@ export type Poll = {
   winner_title: string | null;
 };
 
-/** One idea in a poll. `made` is true for an option made for the poll, and false for an idea borrowed from a list. */
-export type PollOption = { poll_id: string; idea_id: string; made: boolean; added_by: string | null; created_at: string };
+/**
+ * One idea in a poll. `made` is true for an option made for the poll, and false for an idea
+ * borrowed from a list. `seq` is the order options were added in: a number the database counts
+ * up, since options made together share a moment.
+ */
+export type PollOption = { poll_id: string; idea_id: string; made: boolean; added_by: string | null; created_at: string; seq: number };
 /** That a person has voted in a poll. It does not say what they chose. */
 export type PollVote = { poll_id: string; user_id: string };
 /** What a person chose: `place` is 1 for a first choice and 2 for a second. */
@@ -66,7 +70,7 @@ export function isHeld(idea: { poll_id?: string | null }): boolean {
 
 /** A poll's options in the order they were added. */
 export function optionsOf(options: readonly PollOption[], pollId: string): PollOption[] {
-  return options.filter((option) => option.poll_id === pollId).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.idea_id.localeCompare(b.idea_id));
+  return options.filter((option) => option.poll_id === pollId).sort((a, b) => a.seq - b.seq || a.idea_id.localeCompare(b.idea_id));
 }
 
 /** The picks made in one poll, of those the person looking may see. */

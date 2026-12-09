@@ -2116,6 +2116,26 @@ in `src/lib/poll-data.ts`.
   their votes, except where the account has already voted in the same poll.
 - **A poll earns no points.**
 
+**Starting a poll.** "Start a poll" is on the "Pick for us" page, under its choices ("Can't
+agree? Ask everyone."), so "Pick for us" is on a group's page as soon as the group has a list.
+The New poll page (`src/app/group/[id]/new-poll.tsx`) asks for the question, the list the winner
+goes on, the options, and whether each person picks one or their top two. **Nothing is saved
+until "Start the poll".** What has been typed is held on the device (`src/lib/poll-draft.ts`),
+and leaving with options on the page asks first. Options come two ways:
+
+- **Add an option** is a sheet (`src/components/add-option.tsx`) with the same two ways the New
+  idea page has, and it shares that page's link box and "Found this" card
+  (`src/components/link-preview.tsx`). Paste a link and its page gives the name and the picture,
+  or type a name. Several links pasted at once, one on each line, are read three at a time and
+  each becomes an option. A link whose page gave no name is listed, to be typed in.
+- **Pick from ideas** (`src/app/group/[id]/poll-ideas.tsx`) borrows ideas the group already has.
+  An idea with a date, one the group is finding a day for, and one another poll has borrowed are
+  shown faded, each with the reason.
+
+An option made for the poll takes the winner's list as its list. Its picture is the one its link
+gave. One of the person's own can be added once the poll has started, by editing the option,
+since a stored picture needs an idea to belong to.
+
 The update re-issues four database functions, each the same as before with one addition: the one
 that moves a guest into an account (from update 041), and the three behind reporting (from
 update 030), so that a poll's question can be reported. If update 030, 038 or 041 is ever run

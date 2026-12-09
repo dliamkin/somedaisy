@@ -1202,7 +1202,7 @@ describe('fetchGroup', () => {
 
   it('reads the group\'s polls, their options, who has voted and the picks this person may see', async () => {
     const poll = { id: 'p1', group_id: 'g1', question: 'Where do we stay?', picks: 2, list_id: 'l1', started_by: 'ann', created_at: '2026-12-09T10:00:00Z', closed_at: null, closed_by: null, winner_idea: null, winner_title: null };
-    const option = { poll_id: 'p1', idea_id: 'i2', made: true, added_by: 'ann', created_at: '2026-12-09T10:00:00Z' };
+    const option = { poll_id: 'p1', idea_id: 'i2', made: true, added_by: 'ann', created_at: '2026-12-09T10:00:00Z', seq: 1 };
     const { calls } = fakeClient({
       groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
       polls: [{ data: [poll] }],

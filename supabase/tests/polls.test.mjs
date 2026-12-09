@@ -92,7 +92,8 @@ async function world() {
   w.reopen = (user, poll) => as(db, user, async () => (await one(db, `select reopen_poll($1) as undone`, [poll])).undone);
   w.remove = (user, poll, keep = true) => as(db, user, () => db.query(`select delete_poll($1, $2)`, [poll, keep]));
   w.release = (user, idea, list) => as(db, user, () => db.query(`select release_poll_option($1, $2)`, [idea, list]));
-  w.nudge = (user, poll) => as(db, user, async () => (await one(db, `select nudge_poll($1) as nudged`, [poll])).nudged);
+  // Who was nudged, in the order of their ids: the order the database answers in says nothing.
+  w.nudge = (user, poll) => as(db, user, async () => [...(await one(db, `select nudge_poll($1) as nudged`, [poll])).nudged].sort());
   // What is kept, read as the owner of the tables.
   w.poll = (id) => one(db, `select question, picks, list_id, started_by, closed_at is not null as closed, closed_by, winner_idea, winner_title from polls where id = $1`, [id]);
   w.idea = async (id) => (await one(db, `select l.name as list, i.poll_id, i.group_pick_at is not null as pick from ideas i join lists l on l.id = i.list_id where i.id = $1`, [id])) ?? null;
@@ -184,7 +185,7 @@ await check('options keep the order they were added in', async () => {
   const w = await world();
   const poll = await w.start(w.ann, { fresh: ['Zebra', 'Apple', 'Mango'], borrowed: [w.tapas, w.alcazar, w.tapas] });
   await w.more(w.bo, poll, { fresh: ['Last'], borrowed: [w.sagrada] });
-  const order = await rows(w.db, `select i.title from poll_options o join ideas i on i.id = o.idea_id where o.poll_id = $1 order by o.created_at, o.idea_id`, [poll]);
+  const order = await rows(w.db, `select i.title from poll_options o join ideas i on i.id = o.idea_id where o.poll_id = $1 order by o.seq`, [poll]);
   eq(order.map((r) => r.title), ['Zebra', 'Apple', 'Mango', 'Tapas tour', 'Royal Alcazar', 'Last', 'Sagrada Familia']);
 });
 
@@ -704,7 +705,7 @@ await check('a nudge goes to whoever has not voted, once in 24 hours whoever tap
   const w = await world();
   const s = await w.stay();
   await w.vote(w.ann, s.poll, s.Loft);
-  eq(await w.nudge(w.ann, s.poll), [w.bo, w.cy]);
+  eq(await w.nudge(w.ann, s.poll), [w.bo, w.cy].sort());
   const pushes = await w.sent();
   eq(w.to(pushes), ['bo', 'cy']);
   eq(pushes[0].body, 'Your group is waiting on your vote: Where do we stay?');
@@ -733,7 +734,7 @@ await check('with nudges switched off, a person hears nothing about polls', asyn
   const poll = await w.start(w.ann);
   eq(w.to(await w.sent()), ['bo'], 'starting');
   const o = await w.options(poll);
-  eq(await w.nudge(w.ann, poll), [w.bo, w.cy], 'the answer does not give away who has them off');
+  eq(await w.nudge(w.ann, poll), [w.bo, w.cy].sort(), 'the answer does not give away who has them off');
   eq(w.to(await w.sent()), ['bo'], 'nudging');
   await w.vote(w.bo, poll, o.Loft);
   await w.close(w.ann, poll);
@@ -747,7 +748,7 @@ await check('someone who muted the list the winner goes on, or the group, hears 
   const s = await w.stay();
   const onSeville = await w.start(w.ann, { question: 'Which tour?', list: w.seville, fresh: ['Boat', 'Bike'] });
   eq(w.to(await w.sent()), ['cy'], 'a poll for a list Cy has not muted reaches Cy, and never Bo');
-  eq(await w.nudge(w.ann, s.poll), [w.bo, w.cy]);
+  eq(await w.nudge(w.ann, s.poll), [w.bo, w.cy].sort());
   eq(await w.sent(), [], 'nudging about the muted list');
   await w.vote(w.cy, s.poll, s.Loft);
   eq(await w.voters(s.poll), ['Cy'], 'Cy can vote all the same');
@@ -761,7 +762,7 @@ await check('someone who blocked the person hears nothing from them about a poll
   await as(w.db, w.cy, () => w.db.query(`select set_blocked($1, true)`, [w.ann]));
   const poll = await w.start(w.ann);
   eq(w.to(await w.sent()), ['bo'], 'Ann starting');
-  eq(await w.nudge(w.ann, poll), [w.bo, w.cy]);
+  eq(await w.nudge(w.ann, poll), [w.bo, w.cy].sort());
   eq(w.to(await w.sent()), ['bo'], 'Ann nudging');
   const o = await w.options(poll);
   await w.vote(w.ann, poll, o.Loft);
@@ -774,7 +775,7 @@ await check('a notification that cannot be sent does not undo the poll', async (
   await w.db.query(`select set_config('test.net_broken', 'on', false)`);
   const poll = await w.start(w.ann);
   eq((await w.poll(poll)).closed, false);
-  eq(await w.nudge(w.ann, poll), [w.bo, w.cy]);
+  eq(await w.nudge(w.ann, poll), [w.bo, w.cy].sort());
   const o = await w.options(poll);
   await w.vote(w.bo, poll, o.Loft);
   eq(await w.close(w.bo, poll), o.Loft);

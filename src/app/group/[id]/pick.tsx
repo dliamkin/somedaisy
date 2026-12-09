@@ -242,6 +242,21 @@ export default function PickForUs() {
           {pool.length === 1 ? '1 idea to pick from' : `${pool.length} ideas to pick from`}
         </T>
       )}
+
+      {/* The other way to decide: put it to a vote. Not while a pick is being drawn out, and not before polls are set up. */}
+      {spinning || group.polls === null ? null : (
+        <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <T size={16} weight="extra">
+              Can&apos;t agree?
+            </T>
+            <T size={14} color={colors.textMuted}>
+              Ask everyone.
+            </T>
+          </View>
+          <Button label="Start a poll" kind="outline" small onPress={() => router.push(`/group/${group.id}/new-poll${filter.listId ? `?list=${filter.listId}` : ''}` as never)} />
+        </Card>
+      )}
     </Screen>
   );
 }

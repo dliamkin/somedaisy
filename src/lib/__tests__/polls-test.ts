@@ -216,14 +216,10 @@ describe('what a poll holds', () => {
   });
 
   it('has a poll\'s options in the order they were added', () => {
-    const option = (poll_id: string, idea_id: string, created_at: string) => ({ poll_id, idea_id, made: true, added_by: null, created_at });
-    const options = [
-      option('p1', 'c', '2026-12-09T10:00:00.000300+00:00'),
-      option('p2', 'x', '2026-12-09T09:00:00.000000+00:00'),
-      option('p1', 'b', '2026-12-09T10:00:00.000100+00:00'),
-      option('p1', 'a', '2026-12-09T10:00:00.000100+00:00'),
-    ];
-    expect(optionsOf(options, 'p1').map((o) => o.idea_id)).toEqual(['a', 'b', 'c']);
+    // Made in one call, so all at the same moment: the count the database keeps says which came first.
+    const option = (poll_id: string, idea_id: string, seq: number) => ({ poll_id, idea_id, made: true, added_by: null, created_at: '2026-12-09T10:00:00+00:00', seq });
+    const options = [option('p1', 'c', 12), option('p2', 'x', 3), option('p1', 'b', 4), option('p1', 'a', 10)];
+    expect(optionsOf(options, 'p1').map((o) => o.idea_id)).toEqual(['b', 'a', 'c']);
     expect(optionsOf(options, 'none')).toEqual([]);
   });
 
