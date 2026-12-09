@@ -53,6 +53,8 @@ const DRAWINGS = {
   leave: ['M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14', 'M10 8l-4 4 4 4', 'M6 12h9.5'],
   // A flag on its pole: report this to the people who run SomeDaisy.
   flag: ['M5.5 21V3.5', 'M5.5 4.5h12l-2.5 4 2.5 4h-12'],
+  // A ring with a line through it: block this person.
+  block: [dot(12, 12, 8.5), 'M6 6l12 12'],
   // One fewer, and one more.
   minus: ['M6 12h12'],
   plus: ['M12 6v12', 'M6 12h12'],

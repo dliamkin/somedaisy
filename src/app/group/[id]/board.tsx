@@ -28,6 +28,7 @@ import {
   totalWords,
   type CheckIn,
 } from '@/lib/board';
+import { blockedIds, hiddenNoteLine } from '@/lib/blocks';
 import { dayKey, longDayLabel, WEEKDAY_LETTERS } from '@/lib/calendar';
 import { timeAgo } from '@/lib/comments';
 import { addIdea, fetchCheckIns, fetchGroup, fetchIdea, lateChange, markChanged, nameWinner, removeCheckIn, saveCheckIn, type List, type Member, type SharedIdea } from '@/lib/data';
@@ -77,6 +78,8 @@ export default function DailyBoard() {
   const [members, setMembers] = useState<Member[]>([]);
   const [lists, setLists] = useState<List[]>([]);
   const [entries, setEntries] = useState<CheckIn[]>([]);
+  // Who the person looking has blocked. The words those people add to an entry are not shown.
+  const [blocked, setBlocked] = useState<string[] | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
   // The day whose entry is being typed, the square being looked at, and whether the winner is being named.
@@ -96,6 +99,7 @@ export default function DailyBoard() {
       setIdea(found && found.group_id === id ? found : null);
       setMembers(group?.members ?? []);
       setLists(group?.lists ?? []);
+      setBlocked(group?.blocked ?? null);
       setEntries(saved);
       setNow(new Date());
       setError(null);
@@ -526,10 +530,17 @@ export default function DailyBoard() {
               {lateWords(lookingEntry) ? `Added ${lateWords(lookingEntry)}, on ${longDayLabel(dateOf(lookingEntry.logged_on))}.` : 'Added on the day.'}
               {lookingEntry.edited_at ? ` It was changed ${timeAgo(lookingEntry.edited_at, now)}.` : ''}
             </T>
+            {/* The score stays, since the table is the group's. The words are theirs, and are hidden from whoever blocked them. */}
             {lookingEntry.note ? (
-              <T size={15} weight="medium">
-                {lookingEntry.note}
-              </T>
+              blockedIds(blocked).has(looking.userId) ? (
+                <T size={14} color={colors.textMuted}>
+                  {hiddenNoteLine(members.find((m) => m.user_id === looking.userId)?.name)}
+                </T>
+              ) : (
+                <T size={15} weight="medium">
+                  {lookingEntry.note}
+                </T>
+              )
             ) : null}
           </View>
         </Sheet>

@@ -137,6 +137,10 @@ With `supabase/updates/010-notification-polish.sql`, each person can mute a sing
 its settings (no notifications from that group, for them only), and tapping a notification
 about a comment, or about a reaction to one, opens that idea's comments instead of the group.
 
+With `supabase/updates/041-blocks.sql`, nothing a person does sends a notification to someone
+who has blocked them (see "Blocking a person" below). Reminders are from nobody, so they are not
+affected.
+
 With `supabase/updates/024-nudges.sql` there is a fourth kind, and it is the only one a person
 sends on purpose: in the garden, watering an idea nudges the members who have not voted on it
 (see "The garden" below). A person gets at most one nudge about the same idea in 24 hours, whoever
@@ -215,13 +219,16 @@ Where "Report" is:
   yourself, which you can change or remove.
 - **A comment:** under the emoji, on the sheet that opens from the small face on a comment or by
   holding a finger on it. Not on your own comment.
-- **A person:** the small flag beside their name, under "In this group" in the group's settings.
+- **A person:** behind the three dots beside their name, under "In this group" in the group's
+  settings.
 
 It asks in two steps, so that neither is taller than a small phone with its keyboard up. First
 what is wrong, as five lines to tap: threats, bullying or hate; sexual or violent; against the
 law, or harms someone; spam or a scam; something else. Then anything to add in the person's own
 words, which can be left empty, and **Send report**. Afterwards it thanks them and says what
-they can do without waiting: leave the group, or have its owner remove someone.
+they can do without waiting: leave the group, or have its owner remove someone. When there is
+someone to block, it says that too and offers "Block Sam" there and then: the person the report
+is about, or whoever wrote the comment or added the idea (see "Blocking a person" below).
 
 What a report keeps, and who knows:
 
@@ -249,9 +256,68 @@ admin page). Without it "Send report" says reporting is not set up yet and gives
 the words are in `src/lib/reports.ts`, the sheet is `src/components/report-sheet.tsx`, and the
 database's side is tested in `supabase/tests/reports.test.mjs`.
 
-Not built: a way for one person to block another. What there is instead is leaving a group, and
-the owner removing someone and replacing the invite link. A finished idea, in "Things we did",
-has no "Report": anyone in the group can delete it there.
+A finished idea, in "Things we did", has no "Report": anyone in the group can delete it there.
+
+### Blocking a person
+
+Anyone can block someone they share a group with, for themselves only. A report asks the people
+who run SomeDaisy to step in, which takes time. Blocking is what a person can do at once.
+Google's rules for apps where people post things to each other ask for both.
+
+What it does, for the person who blocked and for nobody else:
+
+- **Notifications:** nothing the blocked person does sends them one. No comments, reactions,
+  nudges, days being found or picked, daily challenge entries or winners. Reminders (a plan
+  coming up, a daily challenge not yet added) are from nobody, so they still arrive.
+- **Comments:** the blocked person's comments are folded away on an idea's page. A line says
+  whose it is, with "Show" beside it, which opens that one comment until the page is left. The
+  newest comment on an idea's card is never one of theirs. The number of comments is the true
+  number.
+- **A daily challenge:** the words they add to an entry are hidden. The score stays, since the
+  table is the group's.
+- **Their ideas stay**, since ideas belong to the group and anyone in it can change or remove
+  one.
+
+Whoever is blocked is not told and sees nothing different, and neither does anyone else. A block
+is about the person, not the group: it holds in every group the two share, and leaving a group
+and coming back does not undo it.
+
+Where it is:
+
+- **Group settings:** the three dots beside each other person, under "In this group", open
+  Report, Block (or Unblock) and, for the owner, Remove from group. Someone blocked has "Blocked"
+  under their name, which only the person who blocked them sees.
+- **A comment:** "Block Sam" under "Report this comment", on the sheet with the emoji.
+- **After a report:** the thanks offers "Block Sam".
+- **Your account:** "Blocked people" lists them all, each with "Unblock"
+  (`src/app/blocked.tsx`). It is the one place to unblock someone who is no longer in any of
+  your groups.
+
+Blocking asks first ("Block Sam?") and says what it does and does not do. Unblocking is done at
+once.
+
+It is kept in the database (`supabase/updates/041-blocks.sql`, table `blocks`). A person reads
+their own blocks and nobody else's, and only `set_blocked` writes them: it blocks someone in one
+of your groups, and unblocks anyone you have blocked. Each block keeps the name the person had
+then, so the list can still name someone whose profile can no longer be read. A guest can block
+and be blocked like anyone else.
+
+Notifications are stopped in one place, `push_send`. Every push that a person causes passes
+through it while that person is the one signed in, and it leaves out whoever has blocked them.
+Reminders run on a timer with nobody signed in, so they go to everyone as before. A guest who
+signs in to an account keeps the people they blocked, and whoever had blocked the guest has
+blocked the account (`claim_transfer`), so signing in does not shake a block off. Deleting an
+account removes the blocks it made and the blocks against it.
+
+The hiding is done by the app, not by the database: a blocked person's comments and entries
+still reach the phone of whoever blocked them, which is what lets "Show" work. What the database
+itself holds back is the notifications.
+
+It needs update 038. It re-issues `push_send` and `claim_transfer` from that update, each with
+one addition, so if update 032 or 038 is ever run again, run 041 again after it. Its tests are
+in `supabase/tests/blocks.test.mjs`. Without the update the app works as before, and nothing
+offers to block anyone. The rules and the words are in `src/lib/blocks.ts`, and the question is
+`src/components/block-sheet.tsx`.
 
 ### Counting visits to the website
 
@@ -652,7 +718,10 @@ starts after three letters and a pause in the typing of about a third of a secon
 answer to the newest search is shown. Up to five places come back, each with its name and its
 area. Choosing one swaps the box for a card with the place on it. On the card, "Change" goes
 back to the box, the cross takes the place off, and "Call it something else" changes its name:
-what a map calls a place is not always what friends call it.
+what a map calls a place is not always what friends call it. "Move the pin" is for a place that
+is the right one with its pin a little off, such as a park whose pin is at the wrong gate. It
+opens the map for dropping a pin on that place, with its name in the box, in one tap (see "Drop
+a pin" below).
 
 Places near the group's other ideas come first. The app tells the search where to look: the
 middle of the places already on the list the idea is going on, or failing that the middle of
@@ -670,11 +739,26 @@ under the pin, with no area, and nothing is looked up for it (`pinPlace`).
 
 - The map opens on the place the idea had, if it had one, and otherwise near the places the
   group already has (`pinStart`). It never asks where anyone is.
+- A group with no places yet gives nothing to go on. Then the map opens on the part of the world
+  the device's clock is set to, a few countries wide (`deviceSpot` in `src/lib/zone-spots.ts`,
+  zoom 3). The time zone "America/Chicago" opens it over the middle of the United States, for
+  someone in Chicago and for someone in Texas alike. It is worked out on the device, it is not
+  anyone's location, and nothing is sent anywhere for it. A device that will not say its time
+  zone, or is set to one with no place such as "UTC", opens the map on the whole world.
+- The table of time zones is `src/lib/zone-spots.json`: each zone's name and the city it is
+  named after, to the nearest degree. It is made by `scripts/make-zone-spots.js` from the time
+  zone database that IANA keeps, which is in the public domain. The script says where to fetch
+  the files from. It only needs running again when a new time zone appears.
 - The name starts as whatever was typed in the search box, which is most likely what the place
   is called.
 - The pin can only be dropped once the map is close enough for the spot under it to be one place
   and not a whole town (`canDropPin`, from zoom 12). Until then the button waits and a line says
-  to move in. A group with no places yet starts from the whole world.
+  to move in. A group with no places yet starts that far out.
+- **Move the pin.** From the card of a place already chosen, the same map opens on that place,
+  close enough to nudge, and says "Move the pin". The place keeps the line saying roughly where
+  it is when the pin moved no farther than a kilometre, and loses it beyond that, since nothing
+  is looked up and the line may no longer be true (`movedPlace`). A pin that was not moved
+  leaves the place as it was.
 - The group's other ideas are drawn on that map to find the way by. They cannot be tapped there.
 - The spot is the middle of the part of the map that nothing covers, which is where the pin
   stands. The map is told how much of it the bar at the top and the panel at the bottom cover
@@ -2155,7 +2239,7 @@ private browser window or on another device.
 | `src/app/` | Screens. Each file is a page (Expo Router). |
 | `src/app/index.tsx` | Welcome (what the app is for, and name entry) and Home (your groups) |
 | `src/app/new-group.tsx` | Create a group: its name, its cover (colours or a photo) and the lists it starts with |
-| `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, choose light or dark mode, and open the practice round again |
+| `src/app/account.tsx` | Add an email, continue with Google, sign in, sign out, delete the account, choose light or dark mode, open the list of people you have blocked, and open the practice round again |
 | `src/app/privacy.tsx` | The privacy policy, at `/privacy`. Its words are in `src/lib/privacy.ts` |
 | `src/app/terms.tsx` | The terms of service, at `/terms`. Their words are in `src/lib/terms.ts` |
 | `src/app/notifications.tsx` | Choose which notifications to get |
@@ -2175,13 +2259,14 @@ private browser window or on another device.
 | `src/app/group/[id]/garden.tsx` | The garden: a group's ideas as flowers round a little house |
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
-| `src/app/group/[id]/settings.tsx` | Rename the group, tidy its lists, remove people, replace the invite link, open the practice round again, leave |
+| `src/app/group/[id]/settings.tsx` | Rename the group, tidy its lists, report, block or remove a person, replace the invite link, open the practice round again, leave |
 | `src/app/group/[id]/edit-list.tsx` | Change a list: its name, its kind, its icon and colour, or remove it |
 | `src/components/` | Shared interface pieces (buttons, cards, logo) |
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
 | `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment or a person to the people who run SomeDaisy: the rules and words, and the sheet that asks |
+| `src/lib/blocks.ts`, `src/components/block-sheet.tsx`, `src/app/blocked.tsx` | Blocking a person, for yourself only: the rules and words, the question before a block, and the list of people you have blocked |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
 | `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |
@@ -2198,6 +2283,7 @@ private browser window or on another device.
 | `src/components/map-chrome.tsx`, `src/components/small-map.tsx` | What floats over the map (buttons, the Ideas and Things we did switch, credit, sheets), and the small map that shows one place |
 | `src/components/pin-drop.tsx` | Dropping a pin: a map to move under a fixed pin, for a place no search knows |
 | `scripts/make-map-worker.js` | Copies the map's worker out of the maplibre-gl package. Run it after changing that package's version |
+| `src/lib/zone-spots.ts`, `src/lib/zone-spots.json`, `scripts/make-zone-spots.js` | Roughly where each time zone is, for where the map for dropping a pin opens in a group with no places yet, and the script that makes the table |
 | `src/lib/every-row.ts` | Reading past the 1,000 rows one request gives |
 | `src/lib/free-days.ts` | Finding a day: a day's blocks of time, who is free together when, the days that suit the most people, and how deep each day is shaded |
 | `src/lib/group-files.ts` | Clearing out a group's idea pictures before the group is deleted, and deleting a group |

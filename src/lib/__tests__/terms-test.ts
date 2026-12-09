@@ -27,15 +27,23 @@ describe('the terms of service', () => {
   it('says how to report something, what else a person can do, and what happens to what breaks the terms', () => {
     expect(words).toContain('report it from inside SomeDaisy');
     // Where "Report" is, in the three places it can be found.
-    expect(words).toContain("in an idea's menu, under the emoji you react to a comment with, and beside each person in a group's settings");
+    expect(words).toContain("in an idea's menu, under the emoji you react to a comment with, and behind the three dots beside each person in a group's settings");
     expect(words).toContain(`write to ${CONTACT}`);
     expect(words).toContain('We read every report');
     expect(words).toContain('A report comes to us with a copy of what was reported');
     expect(words).toContain('Nobody in the group is told who sent it');
-    expect(words).toContain('You can leave any group');
+    expect(words).toContain('You can also leave any group');
     expect(words).toContain("a group's owner can remove someone from it and replace its invite link");
     expect(words).toContain('We can remove anything that breaks these terms');
     expect(words).toContain('suspend or close the account');
+  });
+
+  it('says that a person can block someone, where, and what that does and does not do', () => {
+    expect(words).toContain('You do not have to wait for us. You can block someone in one of your groups');
+    expect(words).toContain("tap the three dots beside their name in the group's settings, or \"Block\" under a comment they wrote");
+    expect(words).toContain('you get no notifications about what they do, their comments are folded away, and the words they add to a daily challenge are hidden');
+    expect(words).toContain('They are not told, and nothing changes for anyone else');
+    expect(words).toContain('Their ideas stay, since ideas belong to the group');
   });
 
   it('says where the map and its places come from, and that neither they nor the distances are promised', () => {

@@ -3,8 +3,9 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { cleanPlaceSearch, CREDIT, NO_PLACES_FOUND, PLACE_SAYS, placeFromFound, SEARCH_MAX, SEARCH_WAIT, searchPlaces, type FoundPlace, type PlaceTrouble } from '@/lib/place-search';
 import type { MapPin } from '@/lib/map-pins';
-import { makePlace, pinStart, PLACE_NAME_MAX, type Place, type Point } from '@/lib/places';
+import { makePlace, movedPlace, pinStart, PLACE_NAME_MAX, type Place, type Point } from '@/lib/places';
 import { useTheme } from '@/lib/theme';
+import { deviceSpot } from '@/lib/zone-spots';
 
 import { ActionIcon } from './action-icons';
 import { TextLink } from './cover-credit';
@@ -29,8 +30,10 @@ type Looked = { words: string; places: FoundPlace[]; trouble: PlaceTrouble | nul
  *
  * On the card, "Change" goes back to the box with the place's name in it, the cross takes the
  * place off the idea, and the pencil lets the name be changed: what a map calls a place is not
- * always what friends call it. Over them is a small map of where the place is, with its pin in
- * `color`, the colour of the list the idea is on. The map does not move.
+ * always what friends call it. "Move the pin" is for a place that is the right one with its pin
+ * a little off: it opens the map for dropping a pin on that place, in one tap. Over them is a
+ * small map of where the place is, with its pin in `color`, the colour of the list the idea is
+ * on. The map does not move.
  *
  * `focusSoon` opens the keyboard in the box once the page has arrived, for a form opened to say
  * where an idea is.
@@ -38,7 +41,8 @@ type Looked = { words: string; places: FoundPlace[]; trouble: PlaceTrouble | nul
  * For a place a search does not know, "Drop a pin" opens a map to move under a pin
  * (src/components/pin-drop.tsx). It is under the results, and under the box when there are none,
  * since it needs no search. `around` is the group's other ideas, drawn on that map to find the
- * way by.
+ * way by. In a group with no places yet the map opens on the part of the world the device's
+ * clock is set to (src/lib/zone-spots.ts), never on where anyone is.
  */
 export function PlaceBox({
   value,
@@ -140,19 +144,34 @@ export function PlaceBox({
               <ActionIcon name="close" size={20} color={colors.textMuted} />
             </Pressable>
           </View>
-          {naming === null ? (
+          {/* The two small changes to a place that is the right one: where exactly its pin is, and what it is called. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18, paddingLeft: 6 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Change the name of the place"
-              onPress={() => setNaming(value.name)}
+              accessibilityLabel="Move the pin on the map"
+              onPress={() => setDropping(true)}
               hitSlop={6}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32, paddingLeft: 6, opacity: pressed ? 0.6 : 1 })}>
-              <ActionIcon name="edit" size={15} color={colors.link} />
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, opacity: pressed ? 0.6 : 1 })}>
+              <ActionIcon name="pin" size={15} color={colors.link} />
               <T size={13} weight="extra" color={colors.link}>
-                Call it something else
+                Move the pin
               </T>
             </Pressable>
-          ) : (
+            {naming === null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change the name of the place"
+                onPress={() => setNaming(value.name)}
+                hitSlop={6}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, opacity: pressed ? 0.6 : 1 })}>
+                <ActionIcon name="edit" size={15} color={colors.link} />
+                <T size={13} weight="extra" color={colors.link}>
+                  Call it something else
+                </T>
+              </Pressable>
+            ) : null}
+          </View>
+          {naming === null ? null : (
             <Field
               label="What to call this place"
               value={naming}
@@ -167,6 +186,22 @@ export function PlaceBox({
             />
           )}
         </Card>
+        {dropping ? (
+          <PinDrop
+            moving
+            start={pinStart(value, near)}
+            name={value.name}
+            around={around ?? []}
+            color={color ?? colors.accent}
+            onUse={(dropped) => {
+              setDropping(false);
+              // The name may have been changed on the map, so the box for it here closes.
+              setNaming(null);
+              onChange(movedPlace(value, dropped.name, dropped) ?? dropped);
+            }}
+            onCancel={() => setDropping(false)}
+          />
+        ) : null}
       </View>
     );
   }
@@ -245,7 +280,7 @@ export function PlaceBox({
       {found ? null : <View style={{ alignSelf: 'flex-start' }}>{dropPin('Drop a pin on the map')}</View>}
       {dropping ? (
         <PinDrop
-          start={pinStart(was, near)}
+          start={pinStart(was, near, deviceSpot())}
           // What was typed and not found is most likely what the place is called.
           name={typed.replace(/\s+/g, ' ').trim()}
           around={around ?? []}

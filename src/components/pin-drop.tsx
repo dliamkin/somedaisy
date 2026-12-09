@@ -33,10 +33,14 @@ const POINT = 8;
  *
  * `around` is the group's other ideas, drawn so there is something to find the way by. They
  * cannot be tapped here.
+ *
+ * `moving` is for a place that is already chosen and only needs its pin put right ("Move the
+ * pin"): the map opens on the place with its name in the box, and the words say move, not drop.
  */
 export function PinDrop({
   start,
   name: startName,
+  moving,
   around,
   color,
   onUse,
@@ -45,6 +49,7 @@ export function PinDrop({
   start: Point & { zoom: number };
   /** What the box holds to begin with, such as what was searched for and not found. */
   name: string;
+  moving?: boolean;
   around: MapPin[];
   /** The colour of the pin's petals: the list the idea is on. */
   color: string;
@@ -106,14 +111,14 @@ export function PinDrop({
           <View pointerEvents="box-none" onLayout={(e) => setTopEdge(insets.top + 16 + e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 16, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close without dropping a pin"
+              accessibilityLabel={moving ? 'Close without moving the pin' : 'Close without dropping a pin'}
               onPress={onCancel}
               style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', boxShadow: `0 6px 16px ${colors.shadowStrong}`, opacity: pressed ? 0.85 : 1 })}>
               <CloseIcon />
             </Pressable>
             <View pointerEvents="none" style={{ flexShrink: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 22, backgroundColor: colors.card, boxShadow: `0 6px 16px ${colors.shadowStrong}` }}>
               <T size={15} weight="extra" lines={2}>
-                Drop a pin
+                {moving ? 'Move the pin' : 'Drop a pin'}
               </T>
             </View>
           </View>

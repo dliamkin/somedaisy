@@ -2,11 +2,14 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 
-import { IconAction } from '@/components/action-icons';
+import { ActionIcon, IconAction } from '@/components/action-icons';
+import { BlockConfirm } from '@/components/block-sheet';
 import { Cover } from '@/components/cover';
 import { CoverCredit } from '@/components/cover-credit';
 import { ReportSheet } from '@/components/report-sheet';
+import { Sheet, SheetRow } from '@/components/sheet';
 import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
+import { blockAfterReport, blockedIds, blockedNote, blockLabel, blockTitle, canBlock, setBlocked } from '@/lib/blocks';
 import {
   fetchGroup,
   fetchMuted,
@@ -34,7 +37,15 @@ import { REDO_TOUR, useTour } from '@/lib/tour';
 // The one thing waiting for a "yes, really" at a time.
 type Confirm = { kind: 'leave' } | { kind: 'link' } | { kind: 'member'; member: Member } | null;
 
-/** Rename the group, tidy its lists, see who is in it, and leave. The owner can also remove people and replace the invite link. */
+/**
+ * Rename the group, tidy its lists, see who is in it, and leave. The owner can also remove people
+ * and replace the invite link.
+ *
+ * Each other person in the group has three dots beside their name. They open what can be done
+ * about that person: report them to the people who run SomeDaisy, block or unblock them, which
+ * is for the person tapping alone (src/lib/blocks.ts), and for the owner, remove them from the
+ * group. Someone blocked has "Blocked" under their name, which only the person who blocked them sees.
+ */
 export default function GroupSettings() {
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,7 +54,10 @@ export default function GroupSettings() {
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
-  // The person being reported to the people who run SomeDaisy, from the flag beside their name.
+  // The person whose three dots were tapped, and whether their menu has turned into "Block Sam?".
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  // The person being reported to the people who run SomeDaisy, from that menu.
   const [reporting, setReporting] = useState<Member | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +156,39 @@ export default function GroupSettings() {
       setMuted(before);
       setError(e instanceof Error ? e.message : 'Could not save that. Try again.');
     });
+  };
+
+  // The menu goes when its person does, and is not offered for yourself.
+  const blocked = blockedIds(group.blocked);
+  const menuMember = group.members.find((m) => m.user_id === menuFor && m.user_id !== userId) ?? null;
+  const closeMenu = () => {
+    setMenuFor(null);
+    setAsking(false);
+  };
+  // Someone was blocked or unblocked: read the group again, so "Blocked" under their name follows,
+  // and say so. The name box is left as it is, in case a new name was half typed.
+  const blockChanged = async (member: Member, on: boolean) => {
+    markChanged(id);
+    setError(null);
+    setNote(blockedNote(member.name, on));
+    await fetchGroup(id).then(
+      (g) => g && setGroup(g),
+      () => {},
+    );
+  };
+  const unblock = async (member: Member) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      await setBlocked(member.user_id, false);
+      await blockChanged(member, false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const leave = async () => {
@@ -247,14 +294,19 @@ export default function GroupSettings() {
         {group.members.map((m) => (
             <View key={m.user_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               <Avatar name={m.name} color={m.color} photo={m.photo} size={40} />
-              <T weight="extra" lines={1} style={{ flex: 1 }}>
-                {nameInList(m, userId, group.owner)}
-              </T>
-              {/* Anyone can report anyone else in the group. Only the owner can remove them. */}
-              {canReport(m.user_id, userId) ? <IconAction icon="flag" label={`Report ${m.name}`} tip="end" onPress={() => setReporting(m)} /> : null}
-              {isOwner && m.user_id !== userId ? (
-                <Button label="Remove" kind="ghost" small onPress={() => setConfirm({ kind: 'member', member: m })} disabled={busy} style={{ paddingHorizontal: 8 }} />
-              ) : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="extra" lines={1}>
+                  {nameInList(m, userId, group.owner)}
+                </T>
+                {/* Only the person who blocked them sees this. */}
+                {blocked.has(m.user_id) ? (
+                  <T size={13} color={colors.textMuted}>
+                    Blocked
+                  </T>
+                ) : null}
+              </View>
+              {/* What can be done about someone else: report, block and, for the owner, remove. */}
+              {m.user_id !== userId ? <IconAction icon="more" label={`Options for ${m.name}`} tip="end" onPress={() => setMenuFor(m.user_id)} /> : null}
             </View>
         ))}
         {confirm?.kind === 'member' ? (
@@ -336,7 +388,73 @@ export default function GroupSettings() {
         <Button label="Leave this group" kind="ghost" small onPress={() => setConfirm({ kind: 'leave' })} disabled={busy} />
       )}
     </Screen>
-      {reporting ? <ReportSheet key={reporting.user_id} groupId={id} what={{ kind: 'person', id: reporting.user_id, words: reporting.name }} onClose={() => setReporting(null)} /> : null}
+      {menuMember ? (
+        <Sheet title={asking ? blockTitle(menuMember.name) : menuMember.name} onClose={closeMenu}>
+          {asking ? (
+            <BlockConfirm
+              person={{ id: menuMember.user_id, name: menuMember.name }}
+              onCancel={() => setAsking(false)}
+              onDone={() => {
+                closeMenu();
+                void blockChanged(menuMember, true);
+              }}
+            />
+          ) : (
+            <View style={{ gap: 2 }}>
+              {/* Anyone can report anyone else in the group. */}
+              {canReport(menuMember.user_id, userId) ? (
+                <SheetRow
+                  icon={<ActionIcon name="flag" />}
+                  label={`Report ${menuMember.name}`}
+                  about="Tell the people who run SomeDaisy. Nobody in the group is told."
+                  onPress={() => {
+                    closeMenu();
+                    setReporting(menuMember);
+                  }}
+                />
+              ) : null}
+              {/* Blocking asks first, and says what it does. Unblocking is done at once. */}
+              {canBlock(menuMember.user_id, userId, group.blocked) ? (
+                blocked.has(menuMember.user_id) ? (
+                  <SheetRow
+                    icon={<ActionIcon name="block" />}
+                    label={blockLabel(menuMember.name, true)}
+                    about="Their comments show again, and so do notifications about what they do."
+                    onPress={() => {
+                      closeMenu();
+                      void unblock(menuMember);
+                    }}
+                  />
+                ) : (
+                  <SheetRow icon={<ActionIcon name="block" />} label={blockLabel(menuMember.name, false)} about="Stop hearing from them. They are not told." onPress={() => setAsking(true)} />
+                )
+              ) : null}
+              {/* Only the owner can remove someone. The question is asked on the page, under the names. */}
+              {isOwner ? (
+                <SheetRow
+                  icon={<ActionIcon name="leave" color={colors.danger} />}
+                  label="Remove from group"
+                  about="They lose access to this group."
+                  onPress={() => {
+                    closeMenu();
+                    setConfirm({ kind: 'member', member: menuMember });
+                  }}
+                />
+              ) : null}
+            </View>
+          )}
+        </Sheet>
+      ) : null}
+      {reporting ? (
+        <ReportSheet
+          key={reporting.user_id}
+          groupId={id}
+          what={{ kind: 'person', id: reporting.user_id, words: reporting.name }}
+          block={blockAfterReport({ kind: 'person', id: reporting.user_id, words: reporting.name }, userId, group.blocked)}
+          onBlocked={() => void blockChanged(reporting, true)}
+          onClose={() => setReporting(null)}
+        />
+      ) : null}
     </View>
   );
 }

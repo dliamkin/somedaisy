@@ -313,6 +313,7 @@ export function Button({
   busy,
   small,
   style,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -321,6 +322,8 @@ export function Button({
   busy?: boolean;
   small?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** What a screen reader says in place of the label, for one of several buttons with the same word, such as "Unblock" beside each name. */
+  accessibilityLabel?: string;
 }) {
   const { colors, shadow } = useTheme();
   const height = small ? 44 : 56;
@@ -329,6 +332,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: Boolean(disabled || busy) }}
       disabled={disabled || busy}
       onPress={onPress}

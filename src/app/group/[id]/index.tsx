@@ -30,7 +30,8 @@ import { coverOf } from '@/lib/covers';
 import { askSummary } from '@/lib/free-days';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
-import { canReport } from '@/lib/reports';
+import { blockAfterReport } from '@/lib/blocks';
+import { canReport, type Reporting } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
 import { hasPlaces } from '@/lib/map-pins';
 import { followed, MUTE_ABOUT, mutedIds, mutedLine, withMute } from '@/lib/list-mutes';
@@ -444,6 +445,9 @@ export default function GroupScreen() {
   const planGoing = plans.find((plan) => plan.id === removingPlan) ?? null;
   const menuIdea = group.ideas.find((idea) => idea.id === menuFor) ?? null;
   const reportIdea = group.ideas.find((idea) => idea.id === reportFor) ?? null;
+  // What the report sheet is given: the idea, and who added it, so that it can offer to block them once the report is in.
+  const reportAdder = reportIdea ? (group.members.find((m) => m.user_id === reportIdea.added_by) ?? null) : null;
+  const reportWhat: Reporting | null = reportIdea ? { kind: 'idea', id: reportIdea.id, words: reportIdea.title, name: reportAdder?.name ?? null, by: reportAdder?.user_id ?? null } : null;
   // The same for a list: its menu, and the question before it is removed, go when the list does.
   const menuList = group.lists.find((l) => l.id === listMenu) ?? null;
   const removingList = group.lists.find((l) => l.id === removing) ?? null;
@@ -788,7 +792,9 @@ export default function GroupScreen() {
         </Sheet>
       ) : null}
 
-      {reportIdea ? <ReportSheet key={reportIdea.id} groupId={group.id} what={{ kind: 'idea', id: reportIdea.id, words: reportIdea.title }} onClose={() => setReportFor(null)} /> : null}
+      {reportWhat ? (
+        <ReportSheet key={reportWhat.id} groupId={group.id} what={reportWhat} block={blockAfterReport(reportWhat, userId, group.blocked)} onBlocked={() => void load()} onClose={() => setReportFor(null)} />
+      ) : null}
 
       {/* What can be done with a list, behind the dots on its tab, or by holding a finger on the tab. */}
       {menuList ? (

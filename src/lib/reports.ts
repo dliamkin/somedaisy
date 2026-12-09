@@ -40,9 +40,11 @@ export function cleanNote(text: string): string | null {
 
 /**
  * The thing being reported. `words` is what the sheet shows of it: an idea's name, a comment's
- * words, or a person's name. `name` is who a comment is by, when that is known.
+ * words, or a person's name. `name` is who an idea or a comment is by, when that is known, and
+ * `by` is that person's id. Neither is sent with the report: the name is for the heading, and
+ * both are for offering to block that person once the report is in (src/lib/blocks.ts).
  */
-export type Reporting = { kind: ReportKind; id: string; words: string; name?: string | null };
+export type Reporting = { kind: ReportKind; id: string; words: string; name?: string | null; by?: string | null };
 
 /** What the sheet is headed with: "Report this idea", "Report Bo's comment", "Report Bo". */
 export function reportTitle(what: Reporting): string {
