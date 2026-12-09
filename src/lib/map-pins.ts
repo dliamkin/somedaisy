@@ -198,6 +198,27 @@ export function boundsOf(points: Point[]): { south: number; west: number; north:
   return { south, west, north, east };
 }
 
+/** Room at each edge of a map, in dots: what floats over it at the top, and the sheet at the bottom. */
+export type MapRoom = { top: number; bottom: number; left: number; right: number };
+
+/**
+ * What to ask a fit for, so that the room left clear comes to `want`.
+ *
+ * The map counts the room it already keeps clear, which is what it was last moved with when a pin
+ * was chosen, on top of whatever a fit asks for. So what it keeps is taken off first. Without
+ * this a fit made after a pin has been chosen counts the sheet twice: it stops far too far out,
+ * or does not move at all. An edge can come out below nothing, when the map keeps more than is
+ * wanted now. That is right: the two still add up to what is wanted.
+ */
+export function roomToAsk(want: MapRoom, kept: Partial<MapRoom>): MapRoom {
+  return {
+    top: want.top - (kept.top ?? 0),
+    bottom: want.bottom - (kept.bottom ?? 0),
+    left: want.left - (kept.left ?? 0),
+    right: want.right - (kept.right ?? 0),
+  };
+}
+
 // ---------- What the sheet says ----------
 
 /** "27 ideas on the map", "1 idea on the map", or that there are none yet. */

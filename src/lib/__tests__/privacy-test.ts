@@ -125,6 +125,18 @@ describe('the privacy policy', () => {
     expect(words).toContain('our server also follows it to the full address it stands for');
   });
 
+  it('says that a place stays on an idea once it is done, and when an account is deleted', () => {
+    expect(words).toContain('An idea keeps its place once it is marked as done, so the map can show your group where it has been');
+    expect(words).toContain('Deleting it removes its place too');
+    expect(words).toContain('with any picture or place you put on them');
+    // An idea that is done can no longer be changed, so deleting it is the one way left.
+    expect(words).toContain('To take a picture or a place away first, remove it from its idea, or delete the idea');
+  });
+
+  it('says what a maps app is handed for a whole day of plans', () => {
+    expect(words).toContain("Opening a day's plans in a maps app gives it the positions of those stops, in order, and nothing else");
+  });
+
   it('says who provides the map, what they see, and that the map never asks where anyone is', () => {
     expect(words).toContain('OpenFreeMap provides the map');
     expect(words).toContain('which sees the internet address your device connects from and which part of the map it asked for');

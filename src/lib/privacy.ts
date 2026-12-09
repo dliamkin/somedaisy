@@ -6,7 +6,7 @@
 /** Where people write to about their information. This address has to reach a person. */
 export const CONTACT = 'hello@somedaisy.com';
 
-export const UPDATED = '8 December 2026';
+export const UPDATED = '9 December 2026';
 
 /** A paragraph is a string. A list of points is an array of strings. */
 export type Block = string | string[];
@@ -98,7 +98,7 @@ export const SECTIONS: Section[] = [
         'Delete your account, from your account in the app or at somedaisy.com/account. If you use SomeDaisy without an email, the same place lets you delete your data.',
         'Ask for a copy of your information, or ask us to correct it.',
       ],
-      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers, the days and times you said you are free and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture you put on them, and so does the record of what the group has done. To take a picture away first, remove it from its idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included. The one thing that stays after a group or an account is deleted is a report someone sent: see "How long we keep it".',
+      'When you delete your account, your name, email address, picture, reactions, comments, do-again answers, the days and times you said you are free and notification details are removed straight away, and this cannot be undone. Ideas you added stay in the group for your friends, without your name on them and with any picture or place you put on them, and so does the record of what the group has done. To take a picture or a place away first, remove it from its idea, or delete the idea. A cover photo you added stays the group\'s cover until someone in the group changes it. A group where you are the only member is deleted with everything in it, its cover photo included. The one thing that stays after a group or an account is deleted is a report someone sent: see "How long we keep it".',
       `For a copy or a correction, or if you cannot get into your account to delete it, write to ${CONTACT} from the email address on your account. We aim to answer within 30 days.`,
       'Depending on where you live, the law may give you further rights over your information, including the right to complain to your data protection authority.',
     ],

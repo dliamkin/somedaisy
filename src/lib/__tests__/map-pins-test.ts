@@ -12,6 +12,7 @@ import {
   onMapWords,
   planTag,
   pointAt,
+  roomToAsk,
   sheetLine,
   SMALL_MAP_WIDEST,
   SMALL_MAP_ZOOM,
@@ -222,6 +223,27 @@ describe('boundsOf', () => {
   it('is a box of no size for one point, and nothing for none', () => {
     expect(boundsOf([PARK])).toEqual({ south: PARK.lat, west: PARK.lng, north: PARK.lat, east: PARK.lng });
     expect(boundsOf([])).toBeNull();
+  });
+});
+
+describe('roomToAsk', () => {
+  const want = { top: 174, bottom: 244, left: 36, right: 36 };
+
+  it('asks for all of it when the map keeps nothing clear', () => {
+    expect(roomToAsk(want, {})).toEqual(want);
+    expect(roomToAsk(want, { top: 0, bottom: 0, left: 0, right: 0 })).toEqual(want);
+  });
+
+  it('takes off what the map already keeps clear, so the sheet is not counted twice', () => {
+    expect(roomToAsk(want, { top: 118, bottom: 200, left: 0, right: 0 })).toEqual({ top: 56, bottom: 44, left: 36, right: 36 });
+  });
+
+  it('goes below nothing when the map keeps more than is wanted now: a tall sheet has since closed', () => {
+    const kept = { top: 118, bottom: 307, left: 0, right: 0 };
+    const ask = roomToAsk(want, kept);
+    expect(ask.bottom).toBe(-63);
+    // What the map keeps and what is asked for always come to what is wanted.
+    for (const edge of ['top', 'bottom', 'left', 'right'] as const) expect(kept[edge] + ask[edge]).toBe(want[edge]);
   });
 });
 

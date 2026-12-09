@@ -1,3 +1,4 @@
+import { contrast } from '@/lib/covers';
 import { dark as darkTheme, light as lightTheme } from '@/lib/theme';
 
 import { MAP_DARK, MAP_LIGHT, mapColors, type MapColors } from '../palette';
@@ -121,6 +122,24 @@ describe("the map's own colours", () => {
     expect(MAP_LIGHT.land).toBe(lightTheme.background);
     const part = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
     for (const at of [1, 3, 5]) expect(Math.abs(part(MAP_DARK.land, at) - part(darkTheme.background, at))).toBeLessThan(24);
+  });
+
+  it('let the names on the map be read on what they sit on, in both modes', () => {
+    for (const set of [MAP_DARK, MAP_LIGHT]) {
+      // Names of towns, on open ground and on a town's blocks.
+      expect(contrast(set.label, set.land)).toBeGreaterThanOrEqual(7);
+      expect(contrast(set.label, set.settled)).toBeGreaterThanOrEqual(7);
+      // The fainter names of streets, on the ground and on the soft edge drawn round them over a road.
+      expect(contrast(set.labelFaint, set.land)).toBeGreaterThanOrEqual(4);
+      expect(contrast(set.labelFaint, set.halo)).toBeGreaterThanOrEqual(4);
+      expect(contrast(set.waterLabel, set.water)).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('keep the glow apart from the ground it is drawn over, in both modes', () => {
+    for (const set of [MAP_DARK, MAP_LIGHT]) {
+      for (const glow of [set.glowEdge, set.glowMiddle, set.glowHeart]) expect(contrast(glow, set.land)).toBeGreaterThanOrEqual(1.5);
+    }
   });
 
   it('are the only colours in the map that are not theme tokens: no other file in src/map has one', () => {

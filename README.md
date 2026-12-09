@@ -17,6 +17,9 @@ And comments: every idea has a conversation any member of the group can add to, 
 be reacted to with an emoji, and you can change or delete your own.
 And finding a day: one person asks the group when it is free for an idea, everyone says when
 they are, day by day, and a calendar shades each day by how many people can make it together.
+And places and the map: an idea can say where it is, a group's ideas are pins on a map, a day's
+plans are stops joined in order, and the things the group did show where it has been. The app
+never asks where anyone is.
 
 ## First-time setup
 
@@ -920,10 +923,17 @@ piece of the website, fetched only when a map is first opened.
   for less motion it jumps where it would glide.
 - `src/map/pins.ts` draws the pins. They are the app's own drawing, not the map style's icons.
 - `src/lib/map-pins.ts` has the rules, with no map in them: which ideas are on it, each pin's
-  colour and tag, which pins are drawn as one at a zoom (`gather`), and the sheet's words. Its
-  tests are in `src/lib/__tests__/map-pins-test.ts`.
+  colour and tag, which pins are drawn as one at a zoom (`gather`), how much room a fit asks for
+  (`roomToAsk`), and the sheet's words. Its tests are in `src/lib/__tests__/map-pins-test.ts`.
 - `src/components/map-chrome.tsx` is everything that floats over the map: the buttons at the
   top, the credit and the sheets.
+
+**Fitting, and the room the map keeps clear.** When a pin is chosen the map is moved with the
+room the top buttons and the sheet take, and MapLibre keeps that room from then on. A fit counts
+the room the map keeps on top of the room the fit itself asks for. So a fit made after a pin had
+been chosen counted the sheet twice: "Show everything" stopped far too far out, or did nothing at
+all on a phone-sized screen. `roomToAsk` takes what the map keeps off what is asked for, so the
+two always come to what should be clear (`fitTo` in `src/map/scene.ts`).
 
 **The pinned version, and the copy of the worker.** `maplibre-gl` is held at version 5. Two
 things about it are worth knowing before changing that:
@@ -968,7 +978,9 @@ opens over everything else.
 Chrome with real tiles and checks the map and every way into it. `look-map-phone.mjs` opens the
 phone app's own copy of the map's page, as a file, the way the Android web view does. That is
 how the broken helper was found. It is the nearest thing to the phone that can be run on a
-computer, and it is not the phone.
+computer, and it is not the phone. Most of what they try is tried in dark mode. `LIGHT=1` runs
+either of them in light mode from start to finish, and `DID=1` gives `look-map-phone.mjs` the
+green pins and the glow of "Things we did".
 
 ### The admin page
 
@@ -2178,11 +2190,12 @@ private browser window or on another device.
 | `src/lib/places.ts` | Where an idea is: what a place is, the sums done with it (distance, the middle, what is nearby), reading a place from a map link, and the link that opens it in a maps app |
 | `src/lib/place-search.ts`, `src/components/place-box.tsx` | Looking a place up while it is typed: the app's side of the search, and the box on the forms for an idea |
 | `src/components/place-card.tsx` | The line on a card that says where an idea is, and the card on its page with "Open in Maps" |
-| `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are |
+| `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are, a day's plans as stops in order, and the things the group did |
 | `src/map/` | The map's own code, drawn with MapLibre GL JS. Web code, shown through `src/components/map-view.tsx`. Its provider, its colours and the copy of its worker are here |
 | `src/lib/map-pins.ts` | Which ideas are on the map, what each pin looks like, which pins are drawn as one, and the words on the map's sheet |
 | `src/lib/map-days.ts`, `src/components/map-days.tsx` | The map and time: which days get a chip, a day's order, parts, free time and runs, the someday ideas near a stop, and the row, timetable and lists drawn from them |
-| `src/components/map-chrome.tsx`, `src/components/small-map.tsx` | What floats over the map (buttons, credit, sheets), and the small map that shows one place |
+| `src/lib/map-done.ts`, `src/components/map-done.tsx` | Where we've been: which done things are on the map, how their towns are counted, the words on the sheet, and the sheet's summary and the card for one thing done |
+| `src/components/map-chrome.tsx`, `src/components/small-map.tsx` | What floats over the map (buttons, the Ideas and Things we did switch, credit, sheets), and the small map that shows one place |
 | `src/components/pin-drop.tsx` | Dropping a pin: a map to move under a fixed pin, for a place no search knows |
 | `scripts/make-map-worker.js` | Copies the map's worker out of the maplibre-gl package. Run it after changing that package's version |
 | `src/lib/every-row.ts` | Reading past the 1,000 rows one request gives |
@@ -2220,8 +2233,10 @@ its own that follow the time of day, not the mode. Those are all in `src/garden/
 test checks the ones it shares with the brand against the theme. The buttons and sheets over the
 garden use the theme like everything else.
 
-The map is the other. Its land, water and roads have colours of their own, a light set and a dark
-one, all in `src/map/palette.ts`. The pins, the buttons and the sheets over it use the theme.
+The map is the other. Its land, water and roads have colours of their own, and so does the glow
+behind the things a group did: a light set and a dark one, all in `src/map/palette.ts`. A test
+checks that the map's names can be read on its land and its water in both
+(`src/map/__tests__/style-test.ts`). The pins, the buttons and the sheets over it use the theme.
 
 The mode is chosen under **Appearance** on the account screen: Auto (follow the phone or browser),
 Light or Dark. The choice is kept on the device, not the account, so guests have it too. Two things

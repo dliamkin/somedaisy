@@ -403,7 +403,8 @@ export function NearbyIdeas({ ideas, line, color, foot, onPlan, onOpen }: { idea
               <T size={15} weight="extra" lines={1}>
                 {found.idea.title}
               </T>
-              <T size={12} color={colors.textMuted} lines={1}>
+              {/* How far, how long and who is in: on a narrow phone it takes a second line sooner than lose its end. */}
+              <T size={12} color={colors.textMuted} lines={2}>
                 {line(found)}
               </T>
             </View>

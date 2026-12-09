@@ -15,7 +15,7 @@
 
 import type { GeoJSONSource, LngLatBoundsLike, Map as GlMap, Marker, StyleSpecification } from 'maplibre-gl';
 
-import { boundsOf, gather, gatherZoom, type MapPin, type Spot } from '@/lib/map-pins';
+import { boundsOf, gather, gatherZoom, roomToAsk, type MapPin, type Spot } from '@/lib/map-pins';
 import type { Point } from '@/lib/places';
 
 import { engine } from './engine';
@@ -206,7 +206,8 @@ export function createMap(host: HTMLElement, on: MapCallbacks, options: MapOptio
       [box.west, box.south],
       [box.east, box.north],
     ];
-    map.fitBounds(bounds, { padding: clear(), maxZoom: most, animate: !still, duration: GLIDE });
+    // The map adds the room it already keeps clear to the room a fit asks for (see `roomToAsk`).
+    map.fitBounds(bounds, { padding: roomToAsk(clear(), map.getPadding()), maxZoom: most, animate: !still, duration: GLIDE });
   };
   /** The points to bring into view for these pins, or for every pin: where they are, and the circle's reach. */
   const pointsFor = (ids: string[] | null): Point[] => {
