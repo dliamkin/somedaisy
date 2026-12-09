@@ -13,11 +13,13 @@ import {
   takeListToOpen,
   keepsChecklists,
   keepsListOptions,
+  keepsPlaces,
   listsByName,
   NO_BOARD_KINDS,
   NO_BOARDS,
   NO_CHECKLISTS,
   NO_LIST_OPTIONS,
+  NO_LIST_PLACES,
   NO_RANGES,
   fetchCheckIns,
   nameWinner,
@@ -47,6 +49,7 @@ import {
   type Reaction,
 } from '../data';
 import { CHECKLIST, NAME_ONLY } from '../list-options';
+import { NO_PLACES } from '../places';
 import { db } from '../supabase';
 
 jest.mock('../supabase', () => ({ db: jest.fn() }));
@@ -1175,5 +1178,150 @@ describe('previewGroup', () => {
   it('returns null for an unknown code', async () => {
     fakeClient({ 'rpc:group_preview': [{ data: [] }] });
     expect(await previewGroup('nope')).toBeNull();
+  });
+});
+
+describe('a place on an idea', () => {
+  const input = { groupId: 'g1', listId: 'l1', title: 'Park Güell', userId: 'ann' };
+  const place = { name: 'Park Güell', area: 'Gràcia, Barcelona, Spain', lat: 41.4145, lng: 2.1527, source: 'search' as const };
+  const change = { title: 'Park Güell', link: null, note: null, listId: 'l1' };
+  // What the database says when it has nowhere to keep something.
+  const missing = (column: string) => ({ error: { message: `Could not find the '${column}' column of 'ideas' in the schema cache`, code: 'PGRST204' } as never });
+
+  it('is saved with a new idea, and nothing is said of one when there is none', async () => {
+    const { calls } = fakeClient({ ideas: [{ data: { id: 'i1' } }, { data: { id: 'i2' } }, { data: { id: 'i3' } }] });
+    await addIdea({ ...input, thumbsUp: false, place });
+    await addIdea({ ...input, thumbsUp: false, place: null });
+    await addIdea({ ...input, thumbsUp: false });
+    const [withPlace, none, unsaid] = stepsFor(calls, 'ideas').map((steps) => argsOf(steps, 'insert')?.[0]);
+    expect(withPlace).toMatchObject({ title: 'Park Güell', place });
+    expect(none).not.toHaveProperty('place');
+    expect(unsaid).not.toHaveProperty('place');
+  });
+
+  it('is never dropped quietly: without update 039 the idea is not added, and the person is told why', async () => {
+    const { calls } = fakeClient({ ideas: [missing('place')] });
+    await expect(addIdea({ ...input, thumbsUp: true, place })).rejects.toThrow(NO_PLACES);
+    expect(stepsFor(calls, 'ideas')).toHaveLength(1);
+    expect(stepsFor(calls, 'reactions')).toHaveLength(0);
+    // The same when the database does not say which column it is missing.
+    fakeClient({ ideas: [{ error: { message: 'no such column', code: '42703' } as never }] });
+    await expect(addIdea({ ...input, thumbsUp: false, place })).rejects.toThrow('update 039');
+  });
+
+  it('names the update that is really missing when an idea has a picture and a place', async () => {
+    fakeClient({ ideas: [missing('place')] });
+    await expect(addIdea({ ...input, thumbsUp: false, place, picture: 'g1/p1.jpg' })).rejects.toThrow('update 039');
+    fakeClient({ ideas: [missing('picture')] });
+    await expect(addIdea({ ...input, thumbsUp: false, place, picture: 'g1/p1.jpg' })).rejects.toThrow('update 017');
+  });
+
+  it('still goes with an idea whose tags cannot be kept yet', async () => {
+    const { calls } = fakeClient({ ideas: [missing('takes'), { data: { id: 'i1' } }] });
+    await addIdea({ ...input, thumbsUp: false, place, tags: { takes: 'short', setting: null } });
+    const [, second] = stepsFor(calls, 'ideas').map((steps) => argsOf(steps, 'insert')?.[0]);
+    expect(second).toMatchObject({ place });
+    expect(second).not.toHaveProperty('takes');
+  });
+
+  it('is changed only when told to: another place, or none', async () => {
+    const { calls } = fakeClient();
+    await updateIdea('i1', { ...change, place });
+    await updateIdea('i1', { ...change, place: null });
+    await updateIdea('i1', change);
+    const [fresh, off, untouched] = stepsFor(calls, 'ideas').map((steps) => argsOf(steps, 'update')?.[0]);
+    expect(fresh).toMatchObject({ place });
+    expect(off).toMatchObject({ place: null });
+    expect(untouched).not.toHaveProperty('place');
+  });
+
+  it('says why when a place cannot be saved on an idea because update 039 is missing', async () => {
+    fakeClient({ ideas: [missing('place')] });
+    await expect(updateIdea('i1', { ...change, place })).rejects.toThrow(NO_PLACES);
+    fakeClient({ ideas: [missing('place')] });
+    await expect(updateIdea('i1', { ...change, place, picture: 'g1/p2.jpg' })).rejects.toThrow('update 039');
+  });
+
+  it('passes on any other failure', async () => {
+    fakeClient({ ideas: [{ error: { message: 'new row violates check constraint "ideas_place_check"' } }] });
+    await expect(addIdea({ ...input, thumbsUp: false, place })).rejects.toThrow('ideas_place_check');
+  });
+});
+
+describe("whether a list's form shows the place box", () => {
+  const missing = { error: { message: 'no such column', code: 'PGRST204' } as never };
+  const row = { group_id: 'g1', name: 'Barcelona', position: 3 };
+
+  it('is not said for a new list until someone has chosen, so such a list is made as it always was', async () => {
+    const { calls } = fakeClient();
+    await addList('g1', 'Barcelona', 3);
+    await addList('g1', 'Barcelona', 3, undefined, NAME_ONLY);
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([[row], [{ ...row, dates: false, links: false, notes: false }]]);
+  });
+
+  it('is saved with a new list once it has been switched by hand', async () => {
+    const { calls } = fakeClient();
+    await addList('g1', 'Barcelona', 3, undefined, { dates: true, checks: false, links: true, notes: true, places: false });
+    await addList('g1', 'Packing', 4, undefined, { ...CHECKLIST, places: true });
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([
+      [{ ...row, dates: true, links: true, notes: true, places: false }],
+      [{ group_id: 'g1', name: 'Packing', position: 4, dates: false, links: false, notes: false, checks: true, places: true }],
+    ]);
+  });
+
+  it('is left behind without update 039: the list is still made, with everything else it asks for', async () => {
+    const { calls } = fakeClient({ lists: [missing] });
+    await addList('g1', 'Packing', 4, undefined, { ...CHECKLIST, places: true });
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'insert'))).toEqual([
+      [{ group_id: 'g1', name: 'Packing', position: 4, dates: false, links: false, notes: false, checks: true, places: true }],
+      [{ group_id: 'g1', name: 'Packing', position: 4, dates: false, links: false, notes: false, checks: true }],
+    ]);
+  });
+
+  it('is tried each way with a look chosen too, and the kind of list is still never dropped', async () => {
+    const asked = { dates: false, links: false, notes: false, checks: true };
+    const look = { icon: 'tent', color: null };
+    const { calls } = fakeClient({ lists: [missing, missing, missing, missing] });
+    await expect(addList('g1', 'Packing', 4, look, { ...CHECKLIST, places: true })).rejects.toThrow(NO_CHECKLISTS);
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'insert')?.[0])).toEqual([
+      { group_id: 'g1', name: 'Packing', position: 4, ...look, ...asked, places: true },
+      { group_id: 'g1', name: 'Packing', position: 4, ...look, ...asked },
+      { group_id: 'g1', name: 'Packing', position: 4, ...asked, places: true },
+      { group_id: 'g1', name: 'Packing', position: 4, ...asked },
+    ]);
+  });
+
+  it('is saved with the rest of what a list asks for once it has been chosen, and not before', async () => {
+    const { calls } = fakeClient();
+    await setListOptions('l1', { dates: true, checks: false, links: true, notes: true, places: false });
+    await setListOptions('l1', { dates: true, checks: false, links: true, notes: true });
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'update'))).toEqual([
+      [{ dates: true, links: true, notes: true, checks: false, places: false }],
+      [{ dates: true, links: true, notes: true, checks: false }],
+    ]);
+  });
+
+  it('is left behind on a list that exists too, without update 039, and the rest is saved', async () => {
+    const { calls } = fakeClient({ lists: [missing] });
+    await setListOptions('l1', { ...CHECKLIST, places: true });
+    expect(stepsFor(calls, 'lists').map((steps) => argsOf(steps, 'update'))).toEqual([
+      [{ dates: false, links: false, notes: false, checks: true, places: true }],
+      [{ dates: false, links: false, notes: false, checks: true }],
+    ]);
+    // A checklist is still never saved as some other kind.
+    fakeClient({ lists: [missing, missing] });
+    await expect(setListOptions('l1', { ...CHECKLIST, places: true })).rejects.toThrow(NO_CHECKLISTS);
+  });
+
+  it('tells whether the database keeps places', () => {
+    expect(keepsPlaces([])).toBeNull();
+    expect(keepsPlaces([{ id: 'l1', name: 'Films', position: 1, dates: true, links: true, notes: true }])).toBe(false);
+    expect(keepsPlaces([{ id: 'l1', name: 'Films', position: 1, dates: true, links: true, notes: true, places: null }])).toBe(true);
+    expect(keepsPlaces([{ id: 'l1', name: 'Films', position: 1, places: false }])).toBe(true);
+  });
+
+  it('names the update when the choice cannot be kept, with no dash in what is said', () => {
+    expect(NO_LIST_PLACES).toContain('update 039');
+    expect(NO_LIST_PLACES).not.toMatch(/[—–]/);
   });
 });

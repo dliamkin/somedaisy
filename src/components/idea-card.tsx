@@ -11,6 +11,7 @@ import { siteName } from '@/lib/links';
 import type { ListLook } from '@/lib/looks';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
+import { placeOf } from '@/lib/places';
 import { finishable, planPill, shortSpan } from '@/lib/plans';
 import { somedayLabel } from '@/lib/someday';
 import { MORE_REACTIONS, useTheme } from '@/lib/theme';
@@ -22,6 +23,7 @@ import { CheckIcon } from './daisy';
 import { Emoji } from './emoji';
 import { FlowerField } from './flower-outlines';
 import { ListBadge, ListBanner, ListIcon, ListTile } from './list-tile';
+import { PlaceLine } from './place-card';
 import { Avatar, Button, Card, Chip, T } from './ui';
 
 // The card's corners.
@@ -105,6 +107,7 @@ export function IdeaCard({
   onAskDone,
   onDone,
   onNotYet,
+  onMap,
   ring,
 }: {
   idea: Idea;
@@ -157,6 +160,8 @@ export function IdeaCard({
   onAskDone: () => void;
   onDone: () => void;
   onNotYet: () => void;
+  /** Open the group's map on this idea. Only for an idea that has a place. */
+  onMap?: () => void;
   /**
    * For the practice round only (src/components/tour.tsx), which draws this very card and marks
    * the one button to tap: it is handed "I'm in", "Plan it" or the button that finishes a plan,
@@ -172,6 +177,8 @@ export function IdeaCard({
   const picture = shown && broken !== shown ? shown : null;
   // Who to credit, when the picture on show is a photo found by search.
   const credit = picture ? cardCredit(idea) : null;
+  // Where the idea is, when it has a place.
+  const place = placeOf(idea.place);
 
   const count = (emoji: string) => reactions.filter((r) => r.emoji === emoji).length;
   const mine = (emoji: string) => reactions.some((r) => r.emoji === emoji && r.user_id === userId);
@@ -391,6 +398,13 @@ export function IdeaCard({
 
       {/* In the row of plans a card may be taller than it needs. The room left over goes here, so what follows sits at the foot of the card. */}
       {plan ? <View style={FILL} /> : null}
+
+      {/* Where it is, in one line just above the votes. */}
+      {place ? (
+        <View style={{ paddingHorizontal: SIDE, paddingTop: 10 }}>
+          <PlaceLine place={place} title={idea.title} onMap={onMap} />
+        </View>
+      ) : null}
 
       {/* The votes, and at the right "Plan it" until the idea has a date, or on a checklist "Mark as done". A plan under
           "Coming up" has the button that finishes it there. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}

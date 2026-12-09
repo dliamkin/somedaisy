@@ -174,13 +174,14 @@ export function ListChooser({ all, lists, chosenId, onChoose }: { all: List[]; l
 
 /**
  * For the boxes a list leaves off the form: a way to add one to this idea all the same. A list
- * that is just names may now and then hold one that wants a link or a few words with it. The
- * list itself is not changed.
+ * that is just names may now and then hold one that wants a link, a few words or a place with
+ * it. The list itself is not changed.
  */
-export function AddBoxes({ link, note, onLink, onNote }: { link: boolean; note: boolean; onLink: () => void; onNote: () => void }) {
-  if (!link && !note) return null;
+export function AddBoxes({ link, note, place, onLink, onNote, onPlace }: { link: boolean; note: boolean; place?: boolean; onLink: () => void; onNote: () => void; onPlace?: () => void }) {
+  if (!link && !note && !place) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {place && onPlace ? <Chip label="+ Add a place" dashed onPress={onPlace} /> : null}
       {link ? <Chip label="+ Add a link" dashed onPress={onLink} /> : null}
       {note ? <Chip label="+ Add a note" dashed onPress={onNote} /> : null}
     </View>

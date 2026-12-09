@@ -6,7 +6,7 @@
 /** Where people write to about their information. This address has to reach a person. */
 export const CONTACT = 'hello@somedaisy.com';
 
-export const UPDATED = '3 December 2026';
+export const UPDATED = '8 December 2026';
 
 /** A paragraph is a string. A list of points is an array of strings. */
 export type Block = string | string[];
@@ -25,11 +25,12 @@ export const SECTIONS: Section[] = [
         'Your name and colour. You choose them, and the people in your groups see them.',
         'Your email address, if you add one. It is how you sign in. Other people using SomeDaisy never see it.',
         'If you continue with Google: your name, email address and profile picture from your Google account. The picture is shown as your circle unless you switch that off where you change your name. We never see your Google password.',
-        'What you add to a group: the group itself, its lists, ideas (with any link or note), reactions, comments, the dates you plan things for, what you mark as done, the points and stamps your group earns for it, and your answer when asked whether you would do something again.',
+        'What you add to a group: the group itself, its lists, ideas (with any link, note or place), reactions, comments, the dates you plan things for, what you mark as done, the points and stamps your group earns for it, and your answer when asked whether you would do something again.',
         'If an idea has a link: the web address of that page\'s preview picture, so the idea\'s card can show it. We keep the address, not the picture.',
         'A picture you add to an idea yourself. You choose it from your photos, your device makes a smaller copy, and we keep that copy with the idea. The app never sees your other photos.',
         'A photo you add as a group\'s cover. It is chosen and made smaller in the same way, and we keep that copy for the group. A group keeps one cover photo: a new one takes the place of the old one.',
         'If a group\'s cover or an idea\'s picture is a photo found by search: the web address of that photo and the name of the person who took it. We keep those, not the photo.',
+        'If an idea has a place: the name of the place, a line saying roughly where it is, and its position on the map. The people in your group see it. It is where the idea is, not where you are. The app never asks for your location and does not use it.',
         'How your group has made its garden look: the colours of its house, how its lawn is kept, and which of the things it has earned are out.',
         'If someone in your group waters an idea to nudge you: who did, and when. We keep it so that you are not nudged about the same idea more than once a day.',
         'If your group is finding a day for an idea: who asked, and the days and times each of you said you are free. The people in your group see them. They are removed when the idea gets a date, when it is marked as done, or when anyone in the group stops the asking.',
@@ -68,10 +69,14 @@ export const SECTIONS: Section[] = [
         'Resend sends the emails with sign-in codes, so it receives your email address.',
         'Google signs you in if you choose Continue with Google, and delivers notifications to Android phones. If you tap "Find one on the web" for a picture, your own browser opens a Google search for the idea\'s name.',
         'Unsplash provides the photos that can be searched for as a group\'s cover or an idea\'s picture. Our server sends it the words you search for, without your name or anything else about you. When a group starts using one of its photos, our server tells Unsplash that the photo was used, and not who chose it. So that search stays free for everyone to use, we count how many photo searches each person makes in an hour. We keep when each one was made, not the words, and remove it within a day.',
+        'Geoapify finds places when you type where an idea is. Our server sends it the words you type and, so that places near your group\'s other ideas come first, the rough middle of the places your group already has. It is not sent your name, anything else about you, or where you are. So that search stays free for everyone to use, we count how many place searches each person makes in an hour. We keep when each one was made, not the words, and remove it within a day.',
+        'OpenFreeMap provides the map. When a map is shown, your device fetches the pieces of it from OpenFreeMap, which sees the internet address your device connects from and which part of the map it asked for, as any website would. It is not sent your name, your group or your ideas: the pins are drawn on your own device. The map never asks where you are.',
         'Expo passes notifications on to phones. It receives the address for your phone and the words of the notification, which can include a friend\'s name, the title of an idea and the words of a comment.',
       ],
       'These companies may keep information in countries other than yours, including the United States.',
       'When an idea has a link, our server reads that page once to find its preview picture. The picture itself comes from the website it lives on each time it is shown to someone in the group, on the idea or in a frame in the garden\'s house, so that website sees the internet address of whoever is looking, as it would for any picture on the web.',
+      'If the link is one shared from a maps app, our server also follows it to the full address it stands for, and the app reads the idea\'s place from that address when it can.',
+      'When you tap "Open in Maps" on an idea, your device opens that place in a maps app or on a maps website. Depending on your device that is Google Maps, Apple Maps or the maps app you have chosen. It is given the position of the place and its name, and nothing about you or your group. What it does next, such as showing directions from where you are, is between you and that maps app.',
       'The same goes for photos from Unsplash. The photos in a search, and a cover or an idea\'s picture found by search, come from Unsplash each time they are shown, so Unsplash sees the internet address of whoever is looking.',
     ],
   },

@@ -169,3 +169,33 @@ describe('nameFromTitle', () => {
     expect(nameFromTitle('a'.repeat(300))).toHaveLength(120);
   });
 });
+
+describe('where a link ended up', () => {
+  const link = 'https://maps.app.goo.gl/AbCdEf123';
+  const at = 'https://www.google.com/maps/place/Park+G%C3%BCell/@41.4145,2.1527,17z';
+
+  it('is passed on from a helper that says it, and left out from one that does not', async () => {
+    fakeClient(async () => ({ data: { image: null, title: null, at }, error: null }));
+    expect(await fetchPreview(link)).toEqual({ picture: null, title: null, at });
+    fakeClient(async () => ({ data: { image: PIC, title: 'A park' }, error: null }));
+    expect(await fetchPreview(link)).not.toHaveProperty('at');
+  });
+
+  it('is only ever a web address of a sensible length', async () => {
+    for (const bad of ['javascript:alert(1)', 'geo:41.4,2.1', 'https://example.org/a b', `https://example.org/${'a'.repeat(2000)}`, 42, null, { href: at }]) {
+      fakeClient(async () => ({ data: { image: null, title: null, at: bad }, error: null }));
+      expect(await fetchPreview(link)).toEqual({ picture: null, title: null });
+    }
+  });
+
+  it('goes with what the form knows about the link, with or without a picture', () => {
+    expect(previewState(link, { link, picture: null, at })).toEqual({ state: 'missing', link, title: null, at });
+    expect(previewState(link, { link, picture: PIC, title: 'A park', at })).toEqual({ state: 'found', link, picture: PIC, title: 'A park', at });
+    expect(previewState(link, { link, picture: null, at: null })).toEqual({ state: 'missing', link, title: null });
+    expect(previewState(link, { link, picture: null, at: 'not an address' })).not.toHaveProperty('at');
+  });
+
+  it('is not carried over to a different link', () => {
+    expect(previewState('https://example.org/other', { link, picture: null, at })).toEqual({ state: 'looking' });
+  });
+});

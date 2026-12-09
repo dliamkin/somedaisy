@@ -27,9 +27,9 @@ export function useLinkPreview(typed: string, known?: Looked | null): LinkPrevie
     if (!link || !waiting) return;
     let alive = true;
     const timer = setTimeout(() => {
-      void fetchPreview(link).then(({ picture, title }) => {
+      void fetchPreview(link).then(({ picture, title, at }) => {
         // An answer for a link that has since been changed is dropped.
-        if (alive) setLooked({ link, picture, title });
+        if (alive) setLooked({ link, picture, title, at });
       });
     }, WAIT);
     return () => {

@@ -15,8 +15,12 @@
 //     heading section, where the picture is named, and never more than the first 2 MB.
 //   * It checks that the picture really is one, by asking for it under the same rules. If the
 //     page names none that works, it offers the first real photo shown on the page instead.
-//   * It returns two things: the address of a picture and the page's name, or nothing. Never the
-//     page itself. For a page of search results the name is what was searched for.
+//   * It returns the address of a picture and the page's name, or nothing. Never the page itself.
+//     For a page of search results the name is what was searched for.
+//   * When the address led somewhere else, it also says where it ended up. A short link shared
+//     from a maps app says nothing about its place until it is followed, and the app reads the
+//     place from the full address (placeFromLink in src/lib/places.ts). Nothing is read from
+//     the page for this, and the address is only ever given back to the person who sent it.
 
 import { withSupabase } from 'npm:@supabase/server@^1';
 
@@ -279,8 +283,30 @@ async function isPicture(address: string, fetcher: typeof fetch, signal: AbortSi
 // How many photos from the page itself are tried before giving up.
 const PHOTOS_TRIED = 3;
 
-/** What a look-up found, and in a few words why, for the helper's log. */
-type Found = { image: string | null; title?: string | null; why: string };
+/** What a look-up found, and in a few words why, for the helper's log. `at` is where the address ended up, when that is somewhere else. */
+type Found = { image: string | null; title?: string | null; at?: string; why: string };
+
+/**
+ * Where a visit ended up, when that is not where it began: the full address behind a short
+ * link. Google sends a server it does not know to a page that asks about cookies, with the real
+ * address tucked into that page's own, so that one is unwrapped. Nothing when the address led
+ * nowhere else.
+ */
+export function landedAt(asked: URL, at: URL): string | undefined {
+  let landed = at;
+  if (at.hostname.toLowerCase().startsWith('consent.google.')) {
+    const real = safeTarget(at.searchParams.get('continue'));
+    if (real) landed = real;
+  }
+  const address = landed.toString();
+  return address !== asked.toString() && address.length <= MAX_URL ? address : undefined;
+}
+
+/** The picture and the title of a web address, and where the address ended up when that is somewhere else. */
+export async function followed(input: unknown, fetcher: typeof fetch = fetch): Promise<{ image: string | null; title: string | null; at: string | null }> {
+  const found = await lookUp(input, fetcher);
+  return { image: found.image, title: found.title ?? null, at: found.at ?? null };
+}
 
 /** Find the preview picture for a web address, or null if there is none to show. */
 export async function previewPicture(input: unknown, fetcher: typeof fetch = fetch): Promise<string | null> {
@@ -301,18 +327,21 @@ async function lookUp(input: unknown, fetcher: typeof fetch): Promise<Found> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const got = await visit(target, 'text/html,application/xhtml+xml', fetcher, signal);
   if (!got.response) return { image: null, why: got.why };
-  const { response, at } = got;
+  const { response } = got;
+  const landed = landedAt(target, got.at);
+  // What the page says is read from where it really is.
+  const at = (landed ? safeTarget(landed) : null) ?? got.at;
   const kind = response.headers.get('content-type') ?? '';
   // Some sites answer anything that is not a person's browser with a puzzle page instead of the
   // real one. That is their choice to make, so the helper stops there and says so in its log.
   if (response.headers.get('x-amzn-waf-action') || response.headers.get('cf-mitigated')) {
     await response.body?.cancel().catch(() => {});
-    return { image: null, why: 'the site only lets browsers in' };
+    return { image: null, at: landed, why: 'the site only lets browsers in' };
   }
   if (!response.ok || !/html/i.test(kind)) {
     await response.body?.cancel().catch(() => {});
     // What was searched for is in the address itself, so it is known even when the page is refused.
-    return { image: null, title: searchedFor(at), why: response.ok ? `not a web page (${kind.slice(0, 40)})` : `the site answered ${response.status}` };
+    return { image: null, title: searchedFor(at), at: landed, why: response.ok ? `not a web page (${kind.slice(0, 40)})` : `the site answered ${response.status}` };
   }
   const page = reading(response, MAX_BYTES);
   try {
@@ -321,14 +350,14 @@ async function lookUp(input: unknown, fetcher: typeof fetch): Promise<Found> {
     const title = nameFor(at, head);
     const named = picturesFrom(head, at.toString());
     for (const picture of named) {
-      if ((await isPicture(picture, fetcher, signal)) !== 'no') return { image: picture, title, why: 'named by the page' };
+      if ((await isPicture(picture, fetcher, signal)) !== 'no') return { image: picture, title, at: landed, why: 'named by the page' };
     }
     // Otherwise the first real photo on the page, and only one that certainly loads.
     const photos = photosFrom(await page.upTo(null), at.toString());
     for (const photo of photos.slice(0, PHOTOS_TRIED)) {
-      if ((await isPicture(photo, fetcher, signal)) === 'yes') return { image: photo, title, why: 'first photo on the page' };
+      if ((await isPicture(photo, fetcher, signal)) === 'yes') return { image: photo, title, at: landed, why: 'first photo on the page' };
     }
-    return { image: null, title, why: `${named.length ? 'the picture the page names does not load' : 'the page names no picture'}, and it shows no usable photo` };
+    return { image: null, title, at: landed, why: `${named.length ? 'the picture the page names does not load' : 'the page names no picture'}, and it shows no usable photo` };
   } finally {
     await page.close();
   }
@@ -351,7 +380,8 @@ export default {
     try {
       const found = await lookUp(url, fetch);
       console.log(`${siteOf(url)}: ${found.image ? 'picture found' : 'no picture'}, ${found.why}`);
-      return Response.json({ image: found.image, title: found.title ?? null });
+      // Where the address ended up is only said when it is somewhere else.
+      return Response.json({ image: found.image, title: found.title ?? null, ...(found.at ? { at: found.at } : null) });
     } catch (e) {
       // The page was slow, unreachable or odd. A missing picture is never an error for the app.
       console.log(`${siteOf(url)}: no picture, ${e instanceof Error ? e.name : 'failed'}`);

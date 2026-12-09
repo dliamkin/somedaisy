@@ -5,6 +5,7 @@ import { AppState, Platform, Pressable, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
 import { ListIcon } from '@/components/list-tile';
+import { PlaceCard } from '@/components/place-card';
 import { CommentEditor, EditCommentPill } from '@/components/comment-editor';
 import { AddReaction, afterHold, CLUSTER_HANGS, ReactionCluster, ReactionPeople, ReactionPicker } from '@/components/comment-reactions';
 import { PhotoCredit } from '@/components/cover-credit';
@@ -20,6 +21,8 @@ import { openLink, siteName } from '@/lib/links';
 import { gather } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
+import { ideasNearby, mapIdeas, nearbyWords, toPins } from '@/lib/map-pins';
+import { placeOf } from '@/lib/places';
 import { formatSpan } from '@/lib/plans';
 import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
@@ -27,7 +30,8 @@ import { somedayLabel } from '@/lib/someday';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
-type Thread = { idea: Idea | null; members: Member[]; lists: List[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null };
+// `ideas` is every idea the group still has on a list, for the ones near this idea's place.
+type Thread = { idea: Idea | null; members: Member[]; lists: List[]; ideas: Idea[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null };
 
 // The corners of the card the idea is shown on, which its picture is cut to.
 const RADIUS = 26;
@@ -111,12 +115,12 @@ export default function IdeaComments() {
       const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
       known.current = { idea: ideaId, ids };
       if (came) setNewest(came);
-      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], comments, reactions, checkIns: group?.checkIns ?? null });
+      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], ideas: group?.ideas ?? [], comments, reactions, checkIns: group?.checkIns ?? null });
       setNow(new Date());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the comments.');
-      setThread((current) => current ?? { idea: null, members: [], lists: [], comments: [], reactions: [], checkIns: null });
+      setThread((current) => current ?? { idea: null, members: [], lists: [], ideas: [], comments: [], reactions: [], checkIns: null });
     }
   }, [id, ideaId]);
 
@@ -261,6 +265,10 @@ export default function IdeaComments() {
   const clock = idea.planned_for || doneLine ? null : somedayLabel(idea.created_at, now);
   const about = [listName, `Added by ${adder}`, clock].filter(Boolean).join(' · ');
   const link = idea.link;
+  // Where the idea is, when it has a place, with the other ideas that are a short walk from it.
+  const place = placeOf(idea.place);
+  const around = place ? ideasNearby({ id: idea.id, place }, mapIdeas(thread.ideas).placed) : [];
+  const pinned = place ? toPins([{ idea, place }, ...around], lists, now) : [];
   // The idea's daily board, when it lasts several days and asks for something each day.
   const board = boardSummary(idea, thread.checkIns, members.map((m) => m.user_id), userId, now);
   const winnerName = idea.winner ? (idea.winner === userId ? 'you' : (who(idea.winner)?.name ?? null)) : null;
@@ -334,6 +342,10 @@ export default function IdeaComments() {
           ) : null}
         </View>
       </Card>
+      {/* Where it is, with the way to open it in a maps app. */}
+      {place && pinned.length > 0 ? (
+        <PlaceCard place={place} pin={pinned[0]} around={pinned.slice(1)} nearby={nearbyWords(around.length)} onMap={() => router.push(`/group/${id}/map?idea=${idea.id}` as never)} />
+      ) : null}
       {/* The board is a page of its own, one tap from here: this says where it stands. */}
       {board ? (
         <Card style={{ flexDirection: 'row', alignItems: 'center' }}>

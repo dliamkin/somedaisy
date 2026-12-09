@@ -9,12 +9,16 @@ import { IdeaPicture, type PictureChoice } from '@/components/idea-picture';
 import { IdeaTagsPicker } from '@/components/idea-tags-picker';
 import { LinkPreviewNote, useLinkPreview } from '@/components/link-preview';
 import { AddBoxes, ListChooser } from '@/components/list-chooser';
+import { PlaceBox } from '@/components/place-box';
 import { Button, Card, ErrorNote, Field, Loading, Screen, Segmented, T, TopBar } from '@/components/ui';
-import { addIdea, fetchDone, fetchGroup, lateChange, markChanged, type IdeaTags, type List } from '@/lib/data';
+import { addIdea, fetchDone, fetchGroup, lateChange, markChanged, type Idea, type IdeaTags, type List } from '@/lib/data';
 import { LINK_MAX, looksLikeLink, NOTE_MAX, siteName, tidyLink } from '@/lib/links';
 import { formShows, optionsOf } from '@/lib/list-options';
+import { lookFor } from '@/lib/looks';
+import { mapIdeas, toPins } from '@/lib/map-pins';
 import { reportChosen } from '@/lib/photo-search';
 import { removePicture, uploadPicture } from '@/lib/picture-files';
+import { placeForLink, placeFromLink, searchHint, type Place } from '@/lib/places';
 import { attachPreview, nameFromTitle, TITLE_MAX } from '@/lib/preview';
 import type { Known } from '@/lib/similar';
 import { useSession } from '@/lib/session';
@@ -38,6 +42,8 @@ export default function AddIdea() {
   // a list, and the things already done.
   const [known, setKnown] = useState<Known[]>([]);
   const [did, setDid] = useState<Known[]>([]);
+  // The group's ideas with whatever places they have, which say where place search should look first.
+  const [ideas, setIdeas] = useState<Idea[]>([]);
   const [listId, setListId] = useState<string | null>(list ?? null);
   const [mode, setMode] = useState<Mode>('type');
   // The name and the link are shared by both ways in, so switching does not lose what was typed.
@@ -47,7 +53,14 @@ export default function AddIdea() {
   const [tags, setTags] = useState<IdeaTags>({ takes: null, setting: null });
   const [thumbsUp, setThumbsUp] = useState(true);
   // Boxes the list leaves off the form that the person has asked for, for this idea only.
-  const [added, setAdded] = useState({ link: false, note: false });
+  const [added, setAdded] = useState({ link: false, note: false, place: false });
+  // Where the idea is, if a place has been chosen, or read from a map link.
+  const [place, setPlace] = useState<Place | null>(null);
+  // The link, and where it ended up, that a place was last read from. Each is read once, so a
+  // place the person takes off again stays off.
+  const [readFor, setReadFor] = useState<string | null>(null);
+  // When the form was opened, which is "now" for the days on other ideas' pins.
+  const [opened] = useState(() => new Date());
   // The picture chosen for this idea: one of the person's own, which is sent when the idea is
   // added, or a photo found by search, of which only the address and the credit are kept.
   const [own, setOwn] = useState<PictureChoice>(null);
@@ -68,6 +81,7 @@ export default function AddIdea() {
       .then((g) => {
         setLists(g?.lists ?? []);
         setKnown(g?.ideas ?? []);
+        setIdeas(g?.ideas ?? []);
         setListId((cur) => cur ?? g?.lists[0]?.id ?? null);
       })
       .catch((e: Error) => setError(e.message));
@@ -86,7 +100,8 @@ export default function AddIdea() {
   const chosenId = offeredLists.some((l) => l.id === listId) ? listId : (offeredLists[0]?.id ?? null);
 
   // Each list says which boxes it wants. What was typed in a box that is then hidden is not sent.
-  const shows = formShows((lists ?? []).find((l) => l.id === chosenId), added);
+  // The place box is the exception: once a place is chosen it stays on show, whichever list is picked.
+  const shows = formShows((lists ?? []).find((l) => l.id === chosenId), { ...added, place: added.place || place !== null });
   const usesLink = pasting || shows.link;
   // The picture and the page's name, looked up while the link is being typed.
   const preview = useLinkPreview(usesLink ? link : '');
@@ -96,7 +111,8 @@ export default function AddIdea() {
   // has already written one of their own.
   if (pasting && settled && settled.link !== namedFor) {
     setNamedFor(settled.link);
-    const name = settled.title ? nameFromTitle(settled.title) : null;
+    // A map names its pages after itself, so there the name comes from the link, when it has one.
+    const name = settled.title ? nameFromTitle(settled.title) : ((placeFromLink(settled.link) ?? placeFromLink(settled.at))?.name ?? null);
     if (name && (!title.trim() || title === offered)) {
       setTitle(name);
       setOffered(name);
@@ -104,6 +120,22 @@ export default function AddIdea() {
   }
 
   const tidy = tidyLink(usesLink ? link : '');
+
+  // A link copied from a maps app often carries its place. It is read from the link as typed,
+  // and again once a short link has been followed to where it leads. A place the person chose
+  // themselves is never replaced. When nothing can be read, the link is just a link.
+  const landed = settled && settled.link === tidy.link ? (settled.at ?? null) : null;
+  const readKey = tidy.ok && tidy.link ? `${tidy.link} ${landed ?? ''}` : null;
+  if (readKey !== readFor) {
+    setReadFor(readKey);
+    const read = readKey ? placeForLink(tidy.link, landed, title) : null;
+    if (read && (!place || place.source === 'link')) {
+      setPlace(read);
+      if (!added.place) setAdded({ ...added, place: true });
+    }
+  }
+  // Where place search looks first: near the places already on this list, or failing that the group's.
+  const near = searchHint(ideas, chosenId);
   const ready = Boolean(title.trim() && chosenId) && (!pasting || (tidy.ok && tidy.link !== null));
 
   const paste = async () => {
@@ -155,6 +187,7 @@ export default function AddIdea() {
         tags: !pasting && shows.tags ? tags : undefined,
         picture: kept,
         photo: own?.kind === 'found' ? own.photo : null,
+        place,
       });
       // Unsplash asks to be told when one of its photos is put to use.
       if (own?.kind === 'found' && own.found) reportChosen(own.found);
@@ -182,6 +215,10 @@ export default function AddIdea() {
   const ownPicture = <IdeaPicture value={own} onChange={setOwn} name={title} />;
   // Said under the name while it is typed. It only tells: the idea can still be added.
   const alreadyHere = <AlreadyHere name={title} open={known} done={did} lists={lists ?? []} />;
+  const chosenAt = (lists ?? []).findIndex((l) => l.id === chosenId);
+  // The group's other ideas, for the map a pin is dropped on: something to find the way by.
+  const around = toPins(mapIdeas(ideas).placed, lists ?? [], opened);
+  const placeBox = <PlaceBox value={place} onChange={setPlace} near={near} around={around} color={lookFor(chosenAt === -1 ? null : (lists ?? [])[chosenAt], Math.max(0, chosenAt)).color} />;
 
   return (
     <Screen footer={<Button label="Add to list" onPress={submit} disabled={!ready} busy={busy} />}>
@@ -258,6 +295,8 @@ export default function AddIdea() {
           {settled ? alreadyHere : null}
 
           {listPicker}
+          {/* Only once a map link has given a place: this way in is a link and nothing else to fill in. */}
+          {place || added.place ? placeBox : null}
           {ownPicture}
         </>
       ) : (
@@ -274,9 +313,15 @@ export default function AddIdea() {
             </Card>
           ) : null}
           {listPicker}
+          {shows.place ? placeBox : null}
           {shows.link ? (
             <View style={{ gap: 8 }}>
               <Field label="Link (optional)" value={link} onChangeText={setLink} placeholder="A trailer, a map pin, a menu..." kind="link" maxLength={LINK_MAX} />
+              {shows.place && !link.trim() ? (
+                <T size={13} color={colors.textMuted}>
+                  Pasted a map link? We read the place from it when we can.
+                </T>
+              ) : null}
               {/* The idea's own picture is the one its card shows, so the link's is not promised then. */}
               {own ? null : <LinkPreviewNote preview={preview} label={title.trim()} />}
             </View>
@@ -284,7 +329,14 @@ export default function AddIdea() {
           {shows.note ? <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Why it'd be fun" multiline maxLength={NOTE_MAX} /> : null}
           {shows.tags ? <IdeaTagsPicker value={tags} onChange={setTags} /> : null}
           {/* What the list leaves off can still be added to this one idea. */}
-          <AddBoxes link={!shows.link} note={!shows.note} onLink={() => setAdded({ ...added, link: true })} onNote={() => setAdded({ ...added, note: true })} />
+          <AddBoxes
+            link={!shows.link}
+            note={!shows.note}
+            place={!shows.place}
+            onLink={() => setAdded({ ...added, link: true })}
+            onNote={() => setAdded({ ...added, note: true })}
+            onPlace={() => setAdded({ ...added, place: true })}
+          />
           {ownPicture}
         </>
       )}

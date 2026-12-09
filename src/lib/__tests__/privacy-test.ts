@@ -4,7 +4,7 @@ const words = [...INTRO, ...SECTIONS.flatMap((s) => [s.title, ...s.blocks.flat()
 
 describe('the privacy policy', () => {
   it('names every company the app sends information to', () => {
-    for (const company of ['Supabase', 'Cloudflare', 'Resend', 'Google', 'Expo']) {
+    for (const company of ['Supabase', 'Cloudflare', 'Resend', 'Google', 'Unsplash', 'Geoapify', 'OpenFreeMap', 'Expo']) {
       expect(words).toContain(company);
     }
   });
@@ -100,6 +100,36 @@ describe('the privacy policy', () => {
     expect(words).toContain('until a year after we have dealt with it');
     expect(words).toContain('It stays when the thing reported, the group or an account is deleted');
     expect(words).toContain('The one thing that stays after a group or an account is deleted is a report');
+  });
+
+  it("says that an idea's place is kept, that it is not where anyone is, and who helps find it", () => {
+    expect(words).toContain('ideas (with any link, note or place)');
+    expect(words).toContain('If an idea has a place: the name of the place, a line saying roughly where it is, and its position on the map');
+    expect(words).toContain('It is where the idea is, not where you are');
+    expect(words).toContain('The app never asks for your location and does not use it');
+    expect(words).toContain('Geoapify finds places when you type where an idea is');
+    expect(words).toContain('the rough middle of the places your group already has');
+    expect(words).toContain('It is not sent your name, anything else about you, or where you are');
+    // Still true with places in the app: a place belongs to an idea, never to a person.
+    expect(words).toContain('We do not collect your contacts, or where you are beyond the country in that count');
+  });
+
+  it('says that place searches are counted for each person, and what is kept of them', () => {
+    expect(words).toContain('we count how many place searches each person makes in an hour');
+  });
+
+  it('says what a maps app is handed, and that a map link is followed to read its place', () => {
+    expect(words).toContain('When you tap "Open in Maps" on an idea');
+    expect(words).toContain('Google Maps, Apple Maps or the maps app you have chosen');
+    expect(words).toContain('It is given the position of the place and its name, and nothing about you or your group');
+    expect(words).toContain('our server also follows it to the full address it stands for');
+  });
+
+  it('says who provides the map, what they see, and that the map never asks where anyone is', () => {
+    expect(words).toContain('OpenFreeMap provides the map');
+    expect(words).toContain('which sees the internet address your device connects from and which part of the map it asked for');
+    expect(words).toContain('It is not sent your name, your group or your ideas: the pins are drawn on your own device');
+    expect(words).toContain('The map never asks where you are');
   });
 
   it('says how to have an account deleted, and gives a way to write in', () => {

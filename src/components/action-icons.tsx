@@ -33,6 +33,18 @@ const DRAWINGS = {
   more: [dot(5.5, 12, 0.9), dot(12, 12, 0.9), dot(18.5, 12, 0.9)],
   // A link in a chain: the page an idea points to.
   link: ['M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2', 'M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2'],
+  // A pin, the kind dropped on a map: where an idea is.
+  pin: ['M12 21.5c-3.6-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.9 7.1-6.5 11z', dot(12, 10.5, 2.3)],
+  // A folded map: see the ideas on one.
+  map: ['M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z', 'M9 4.5v13M15 6.5v13'],
+  // The four corners of a frame: fit everything in view.
+  fit: ['M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'],
+  // Two sliders: choose which lists show.
+  filter: ['M4 8h9M17 8h3M4 16h3M11 16h9', 'M15 6v4M9 14v4'],
+  // An arrow leaving a box: open this somewhere else, such as a maps app.
+  out: ['M14 5h5v5', 'M19 5l-8 8', 'M11 7H6v11h11v-5'],
+  // A cross: take this away.
+  close: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'],
   // Three lines, one under the other: a menu of things to do with this.
   menu: ['M4.5 7h15M4.5 12h15M4.5 17h15'],
   // A bin with its lid.
