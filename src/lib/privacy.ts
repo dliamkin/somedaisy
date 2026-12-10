@@ -52,7 +52,7 @@ export const SECTIONS: Section[] = [
     blocks: [
       [
         'People in your groups see your name, colour and picture, and everything added to the groups you share.',
-        'Anyone who has a group\'s invite link can see that group\'s name, its colour and how many people are in it, and can join it. Share invite links only with people you want in the group.',
+        'Anyone who has a group\'s invite link can see that group\'s name, its colour and how many people are in it, and can join it. Share invite links only with people you want in the group. So that invite links cannot be guessed, we count how many links that did not work each person opens. We keep when each one was opened, not the link, and remove it within two days.',
         'A picture added to an idea is shown to the group. It also has a long web address of its own that nobody could guess, and anyone who is given that address can open the picture. The app only gives it to the group.',
         'A photo uploaded as a group\'s cover is shown only to the people in that group, while they are signed in. Someone holding the invite link sees the cover\'s colour, not the photo.',
         'Nobody else using SomeDaisy can see your groups.',
@@ -78,7 +78,7 @@ export const SECTIONS: Section[] = [
         'Expo passes notifications on to phones. It receives the address for your phone and the words of the notification, which can include a friend\'s name, the title of an idea, the words of a comment and the question of a poll.',
       ],
       'These companies may keep information in countries other than yours, including the United States.',
-      'When an idea has a link, our server reads that page once to find its preview picture. The picture itself comes from the website it lives on each time it is shown to someone in the group, on the idea or in a frame in the garden\'s house, so that website sees the internet address of whoever is looking, as it would for any picture on the web.',
+      'When an idea has a link, our server reads that page once to find its preview picture. So that nobody can have our server read pages all day, we count how many links each person has read in an hour. We keep when each one was read, not the link, and remove it within a day. The picture itself comes from the website it lives on each time it is shown to someone in the group, on the idea or in a frame in the garden\'s house, so that website sees the internet address of whoever is looking, as it would for any picture on the web.',
       'If the link is one shared from a maps app, our server also follows it to the full address it stands for, and the app reads the idea\'s place from that address when it can.',
       'When you tap "Open in Maps" on an idea, your device opens that place in a maps app or on a maps website. Depending on your device that is Google Maps, Apple Maps or the maps app you have chosen. It is given the position of the place and its name, and nothing about you or your group. Opening a day\'s plans in a maps app gives it the positions of those stops, in order, and nothing else. What it does next, such as showing directions from where you are, is between you and that maps app.',
       'The same goes for photos from Unsplash. The photos in a search, and a cover or an idea\'s picture found by search, come from Unsplash each time they are shown, so Unsplash sees the internet address of whoever is looking.',

@@ -7,8 +7,15 @@
 // Deploying: see "Link previews" in README.md. This is one file on purpose, so it can be pasted
 // into the Supabase dashboard's function editor.
 //
+// Each person gets a share of the hour. Before reading a page the helper asks the database, as
+// the person, whether they are still within it (take_link_preview in
+// supabase/updates/044-link-preview-limit.sql). Someone over their share gets the same answer
+// as for a page with no picture, so the link is still saved. Until that update has been run
+// there is no share, and everything else works as before.
+//
 // Safety, since this fetches addresses that people type:
 //   * Only signed-in people can call it (auth: 'user').
+//   * One person cannot have it fetch pages all day.
 //   * Only ordinary web addresses on the usual ports. Addresses that point at this server's own
 //     network (localhost, private ranges, bare IP numbers) are refused, including after a redirect.
 //   * At most three redirects and eight seconds. It reads a page only as far as the end of its
@@ -29,6 +36,24 @@ const MAX_BYTES = 2_000_000;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 8000;
 const MAX_URL = 2000;
+
+/** As much of the database client as this helper uses: calling one of the database's functions. */
+export type Asker = { rpc: (name: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
+
+/**
+ * Whether this person may have one more link read in this hour. The database decides and keeps
+ * count. When it cannot say (the update has not been run, or it could not be reached), the
+ * answer is yes: a count that is not working is no reason for links to lose their pictures.
+ */
+export async function withinShare(client: Asker | null | undefined): Promise<boolean> {
+  if (!client) return true;
+  try {
+    const { data, error } = await client.rpc('take_link_preview');
+    return error ? true : data !== false;
+  } catch {
+    return true;
+  }
+}
 
 /** The web address to fetch, or null if this is not one the helper will touch. */
 export function safeTarget(input: unknown): URL | null {
@@ -369,13 +394,19 @@ function siteOf(input: unknown): string {
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, async (req: Request) => {
+  // `ctx.supabase` is the database as the signed-in person, so the count is kept against them.
+  fetch: withSupabase({ auth: 'user' }, async (req: Request, ctx?: { supabase?: Asker }) => {
     if (req.method !== 'POST') return Response.json({ image: null }, { status: 405 });
     let url: unknown = null;
     try {
       url = ((await req.json()) as { url?: unknown } | null)?.url;
     } catch {
       // Not JSON: treated as no address.
+    }
+    // Nothing is counted for an address that would not be fetched anyway.
+    if (safeTarget(url) && !(await withinShare(ctx?.supabase))) {
+      console.log(`${siteOf(url)}: not read, this person has had their share for the hour`);
+      return Response.json({ image: null, title: null });
     }
     try {
       const found = await lookUp(url, fetch);

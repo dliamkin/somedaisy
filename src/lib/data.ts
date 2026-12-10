@@ -320,10 +320,19 @@ export async function previewGroup(code: string): Promise<{ name: string; cover:
   return rows[0] ?? null;
 }
 
+/** What is said when an invite code belongs to no group: the link was cut short, or it has been replaced. */
+export const INVITE_NOT_VALID = 'This invite link is not valid. Ask your friend to send the link again.';
+
+/**
+ * Join the group an invite code belongs to. Returns the group's id. Since update 043 the
+ * database answers a wrong code with nothing where it used to stop with an error, so that it can
+ * keep count of wrong codes. Either way this throws, and the message can be shown as it is.
+ */
 export async function joinGroup(code: string): Promise<string> {
   const { data, error } = await db().rpc('join_group', { p_code: code });
   fail(error);
-  return data as string;
+  if (typeof data !== 'string' || !data) throw new Error(INVITE_NOT_VALID);
+  return data;
 }
 
 /**

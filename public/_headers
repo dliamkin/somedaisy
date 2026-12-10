@@ -1,5 +1,20 @@
 # Read by Cloudflare Pages when the site is deployed. It is not served as a page.
 #
+# For every page:
+#   * No other website may show SomeDaisy inside a frame of its own, where a tap meant for that
+#     site could land on a button here. Said twice, the new way and the old, for older browsers.
+#   * A file is only ever treated as the kind of file the site says it is.
+#   * A website that a page loads something from (a link's picture, a photo, a piece of the map)
+#     is told only "somedaisy.com", never the page's address. An invite link's address ends in
+#     its code, and a group's pages have the group's id in theirs.
+#   * The site can never ask where anyone is. The app has no use for it (see "The map" in README.md).
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=()
+
 # Tells search engines to leave the admin page out of their results. This is said here, in the
 # reply itself, because a search engine that does not run the app never sees what the page adds
 # for itself (hideFromSearch in src/lib/web-page.ts). The page is deliberately not named in

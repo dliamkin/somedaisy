@@ -22,6 +22,18 @@ export function inviteMessage(groupName: string | null | undefined, link: string
   return name ? `Join "${name}" on SomeDaisy: ${link}` : `Join my group on SomeDaisy: ${link}`;
 }
 
+/**
+ * What the Join page says in place of a group. `missing` is when the code belongs to no group.
+ * Otherwise `problem` is what went wrong. The database stops someone who has used too many
+ * invite codes that no group has (supabase/updates/043-invite-links.sql), and says so in words
+ * that start "Too many invite links". Anything else is a connection that failed.
+ */
+export function joinTrouble(missing: boolean, problem: string | null | undefined): { title: string; body: string } {
+  if (missing) return { title: 'This invite link is not valid', body: 'Ask your friend to send the link again.' };
+  if (problem && /^too many invite links/i.test(problem.trim())) return { title: 'Try again later', body: 'You have opened too many invite links that did not work.' };
+  return { title: 'Could not connect', body: problem?.trim() || 'Check your connection and try again.' };
+}
+
 /** The longest link and note an idea can carry. The database enforces the same limits (update 006). */
 export const LINK_MAX = 2000;
 export const NOTE_MAX = 1000;

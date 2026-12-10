@@ -34,6 +34,8 @@ import {
   ownerOf,
   planIdea,
   previewGroup,
+  joinGroup,
+  INVITE_NOT_VALID,
   removeList,
   removeMember,
   renameList,
@@ -1322,6 +1324,31 @@ describe('previewGroup', () => {
   it('returns null for an unknown code', async () => {
     fakeClient({ 'rpc:group_preview': [{ data: [] }] });
     expect(await previewGroup('nope')).toBeNull();
+  });
+
+  it('passes on what the database says when it stops someone with too many wrong codes', async () => {
+    fakeClient({ 'rpc:group_preview': [{ error: { message: 'Too many invite links that did not work. Try again later.' } as never }] });
+    await expect(previewGroup('abc')).rejects.toThrow('Too many invite links that did not work');
+  });
+});
+
+describe('joinGroup', () => {
+  it('joins the group behind an invite code, and gives its id', async () => {
+    const { client } = fakeClient({ 'rpc:join_group': [{ data: 'g1' }] });
+    expect(await joinGroup('abc')).toBe('g1');
+    expect(client.rpc).toHaveBeenCalledWith('join_group', { p_code: 'abc' });
+  });
+
+  it('says the link is not valid when the database answers a wrong code with nothing', async () => {
+    fakeClient({ 'rpc:join_group': [{ data: null }, { data: '' }] });
+    await expect(joinGroup('nope')).rejects.toThrow(INVITE_NOT_VALID);
+    await expect(joinGroup('nope')).rejects.toThrow(INVITE_NOT_VALID);
+  });
+
+  it('passes on what the database says when it refuses', async () => {
+    fakeClient({ 'rpc:join_group': [{ error: { message: 'Set your name first' } as never }, { error: { message: 'Too many invite links that did not work. Try again later.' } as never }] });
+    await expect(joinGroup('abc')).rejects.toThrow('Set your name first');
+    await expect(joinGroup('abc')).rejects.toThrow('Too many invite links that did not work');
   });
 });
 

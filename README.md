@@ -192,6 +192,51 @@ Android checks the website when the app is installed, so publish the website
 (`npm run deploy:web`) before installing a new build. A Play Store build is signed with a
 different key; add that key's SHA-256 to the list in `assetlinks.json` when the time comes.
 
+### Invite codes that cannot be guessed
+
+Whoever holds a group's invite code can see the group's name and join it, so the code is the
+lock on the group. `supabase/updates/043-invite-links.sql` makes it hold from both ends. It needs
+update 007.
+
+- **Longer codes.** A new group's code, and one that replaces an old one, is 24 characters where
+  it was 10 (`new_invite_code`). Codes from before the update are left alone, so the links people
+  have shared keep working. A group's owner gets a long one with "Replace the invite link" in
+  the group's settings. The last lines of the update say how to replace every short code at
+  once, which stops every link shared before then.
+- **Wrong codes are counted.** Each time someone uses a code that no group has, the database
+  notes who and when (`invite_tries`, which the app cannot read). It never notes the code. A
+  person who has used 10 wrong codes in an hour, or 30 in a day, is stopped for every code,
+  right or wrong, until their wrong ones are old enough. They are stopped before the code is
+  looked at, so being stopped says nothing about the code they sent. Someone who only opens
+  links that work is never counted.
+- **What the app says.** For a wrong code, "This invite link is not valid". For someone who has
+  been stopped, "Try again later" (`joinTrouble` in `src/lib/links.ts`).
+- **A wrong code is answered with nothing, not an error.** An error undoes everything a request
+  did, the count included, so `join_group` gives back no group and `joinGroup` in
+  `src/lib/data.ts` turns that into the words above. A copy of the app from before this joins
+  groups as before. One thing differs: if a link is replaced in the moment between someone
+  opening it and tapping "Join group", the older copy opens a page that cannot load.
+
+Without the update, joining works as it always did, with short codes and no count. The
+database's side is tested in `supabase/tests/invite-links.test.mjs`.
+
+### What the website tells browsers
+
+`public/_headers` is read by Cloudflare Pages when the site is published, and sets what goes out
+with every page:
+
+- No other website may show SomeDaisy inside a frame of its own, where a tap meant for that
+  site could land on a button here (`X-Frame-Options` and `frame-ancestors`).
+- A file is only ever treated as the kind of file the site says it is (`nosniff`).
+- A website that a page loads something from, such as a link's picture, a photo or a piece of
+  the map, is told only "somedaisy.com" and never the page's address (`Referrer-Policy`). An
+  invite link's address ends in its code, and a group's pages have the group's id in theirs.
+- The site can never ask where anyone is (`Permissions-Policy`).
+
+They take effect the next time the website is published (`npm run deploy:web`). The phone apps
+are not affected. The same file keeps the admin page out of search engines (see "The admin
+page"). A test in `scripts/__tests__/web-head-test.js` checks the file.
+
 ### Privacy policy
 
 The policy is the page at `https://somedaisy.com/privacy`, linked from the welcome and account
@@ -406,9 +451,19 @@ things, and without either the app simply shows no pictures:
    the whole of `supabase/functions/link-preview/index.ts`, and press **Deploy function**. It needs
    no keys or settings. To change it later, paste the new version and press **Deploy updates**
    (the dashboard keeps no history; this repository is the record).
+3. **A share for each person.** Run `supabase/updates/044-link-preview-limit.sql`, and deploy
+   the helper again so that it asks. Each person can have 120 links read in an hour. Without
+   it links are read as before, with nothing to stop one person having the server fetch pages
+   all day. The order of the two does not matter.
 
 The helper only answers signed-in people, only reads ordinary web addresses (never addresses
 inside Supabase's own network), and returns nothing but a picture's address and the page's title.
+Before it reads a page it asks the database whether the person is still within their share
+(`take_link_preview`). The database notes who and when, never the link
+(`link_preview_uses`, which the app cannot read). Someone over their share gets the same answer
+as for a page with no picture: the link is saved, and it gets no picture or name from its page
+until the hour has moved on. The database's side is tested in
+`supabase/tests/link-preview-limit.test.mjs`.
 When the address led somewhere else, it also says where it ended up, which is how a short link
 shared from a maps app gives up its place (see "Places" below).
 The title is what fills in the name when an idea is started from a pasted link ("Paste a link" on
