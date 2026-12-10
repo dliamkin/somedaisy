@@ -3,6 +3,9 @@
 -- Before running: run update 003 (comments) first. Then paste this whole file into the Supabase
 -- SQL editor and run it once. It is safe to run again.
 --
+-- If update 045 (live updates for members only) has been run, run it again after this one. This
+-- file sends its signal on an open channel, and update 045 moves it to a members-only one.
+--
 -- What it is for: reacting to a comment with an emoji. On an idea's page, pressing and holding a
 -- comment, or tapping the small face at the foot of it, offers a few emoji. A comment's reactions
 -- are shown gathered together at its corner.

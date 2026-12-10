@@ -22,7 +22,7 @@ import { doneWords } from '@/lib/checklist';
 import { addComment, arrived, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
 import { fetchGroup, findIdea, markChanged, type Idea, type List, type Member } from '@/lib/data';
 import { openLink, siteName } from '@/lib/links';
-import { gather } from '@/lib/live';
+import { gather, listenToIdea } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
 import { cardCredit, cardPicture } from '@/lib/pictures';
 import { chipLabel, dayPins, daysOf, placeInDay, planDay } from '@/lib/map-days';
@@ -176,21 +176,17 @@ export default function IdeaComments() {
   }, [id, ideaId]);
 
   // Live updates: a signal arrives when a comment here changes, or a reaction to one, from the
-  // database (updates 016 and 026) and from the phone that wrote it, and the comments are loaded again.
+  // database (updates 016 and 026), and the comments are loaded again. Only people in the group
+  // can listen (update 045, see `src/lib/live.ts`).
   useEffect(() => {
     if (!supabase || !ideaId) return;
-    const client = supabase;
     const reload = gather(() => void load());
-    const channel = client.channel(`idea:${ideaId}`, { config: { broadcast: { self: false } } });
-    channel.on('broadcast', { event: 'changed' }, reload.ask);
-    channel.subscribe();
-    notifyRef.current = () => {
-      void channel.send({ type: 'broadcast', event: 'changed', payload: {} });
-    };
+    const live = listenToIdea(supabase, ideaId, reload.ask);
+    notifyRef.current = live.tell;
     return () => {
       notifyRef.current = () => {};
       reload.cancel();
-      void client.removeChannel(channel);
+      live.stop();
     };
   }, [ideaId, load]);
 

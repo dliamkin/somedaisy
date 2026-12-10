@@ -4,6 +4,9 @@
 -- It needs nothing turned on first. It covers the tables that exist when it is run, so if one of
 -- the earlier updates (comments, "you did it") is run after this one, run this one again.
 --
+-- If update 045 (live updates for members only) has been run, run it again after this one. This
+-- file sends the signal on an open channel, and update 045 moves it to a members-only one.
+--
 -- What it is for: when one person changes something in a group, the other people looking at
 -- that group should see it without refreshing. Until now the phone that made the change told
 -- the others itself, after saving. That is lost whenever that phone closes the app, loses its
