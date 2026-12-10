@@ -52,6 +52,14 @@ describe('routeFromPush', () => {
     expect(routeFromPush({ url: group, page: 'when' })).toBe(group);
   });
 
+  it('opens the poll a push is about', () => {
+    const poll = '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+    expect(routeFromPush({ url: group, page: `poll:${poll}` })).toBe(`${group}/poll?poll=${poll}`);
+    // Whatever follows "poll:" has to be an id and nothing more, or the push opens the group.
+    for (const page of ['poll:', 'poll:42', `poll:${poll}&menu=1`, `poll:${poll}/../../account`, `polls:${poll}`]) expect(routeFromPush({ url: group, page })).toBe(group);
+    expect(routeFromPush({ url: '/account', page: `poll:${poll}` })).toBeNull();
+  });
+
   it('falls back to the group when the idea is missing or not an id', () => {
     expect(routeFromPush({ url: group, idea: null })).toBe(group);
     expect(routeFromPush({ url: group, idea: 42 })).toBe(group);

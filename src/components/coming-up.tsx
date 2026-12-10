@@ -122,30 +122,47 @@ const UNDER_HEADING = 16;
 const CLOSER = 4;
 
 /**
- * The plans that are coming up, under their heading. `children` are the plans: one idea's card,
- * or the row of them (`ComingUpRow`). With none there is only the heading, which then says so and
- * keeps the way to the calendar, since the calendar also shows what the group has done.
+ * A row of cards on a group's page under its heading: the plans that are coming up, the open
+ * polls. `heading` is a `RowHeading`. `children` are the cards: one card, or a row of them
+ * (`ComingUpRow`). With none there is only the heading.
  */
-export function ComingUp({ count, onCalendar, children }: { count: number; onCalendar: () => void; children?: ReactNode }) {
+export function HeadedRow({ heading, children }: { heading: ReactNode; children?: ReactNode }) {
   return (
     <View style={{ marginTop: -REACH - CLOSER, marginBottom: children ? 0 : -REACH, gap: UNDER_HEADING - REACH }}>
-      <ComingUpHeading count={count} onCalendar={onCalendar} />
+      {heading}
       {children}
     </View>
   );
 }
 
-/** The words over the plans: "Coming up", how many there are, and the way to the calendar at the right. */
-function ComingUpHeading({ count, onCalendar }: { count: number; onCalendar: () => void }) {
+/**
+ * The words over a row of cards: what they are, how many there are, and one thing to do at the
+ * right. With none, `none` is said instead, more quietly, and the thing to do stays.
+ */
+export function RowHeading({
+  title,
+  none,
+  count,
+  countSays,
+  action,
+}: {
+  title: string;
+  /** What the heading says when there is nothing under it: "Nothing coming up". */
+  none: string;
+  count: number;
+  /** The count for a screen reader: "2 plans". */
+  countSays: string;
+  action?: RowActionProps;
+}) {
   const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: TAP }}>
       {count > 0 ? (
         <>
           <T size={15} weight="black" lines={1}>
-            Coming up
+            {title}
           </T>
-          <View accessibilityLabel={count === 1 ? '1 plan' : `${count} plans`} style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: colors.today }}>
+          <View accessibilityLabel={countSays} style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: colors.today }}>
             <T size={12} weight="extra">
               {count}
             </T>
@@ -153,22 +170,71 @@ function ComingUpHeading({ count, onCalendar }: { count: number; onCalendar: () 
         </>
       ) : (
         <T size={15} weight="black" color={colors.textMuted} lines={1}>
-          Nothing coming up
+          {none}
         </T>
       )}
       <View style={{ flex: 1 }} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={count > 0 ? 'Calendar. See all plans' : 'Calendar'}
-        onPress={onCalendar}
-        style={({ pressed }) => ({ height: TAP, flexDirection: 'row', alignItems: 'center', gap: 5, opacity: pressed ? 0.7 : 1 })}>
-        <ListIcon name="calendar" size={17} color={colors.link} />
-        <T size={13} weight="extra" color={colors.link}>
-          Calendar
-        </T>
-        <ForwardIcon size={12} color={colors.link} />
-      </Pressable>
+      {action ? <RowAction {...action} /> : null}
     </View>
+  );
+}
+
+/** The one thing to do at the right of a row's heading, as quiet words in the link colour: "Calendar", "New poll". */
+export type RowActionProps = {
+  label: string;
+  /** What a screen reader says in place of the label. */
+  says?: string;
+  /** A small picture before the label. */
+  icon?: ReactNode;
+  /** A number after the label, such as how many past polls there are. */
+  count?: number;
+  /** An arrow after the label, for something that opens another page. */
+  forward?: boolean;
+  onPress: () => void;
+};
+
+export function RowAction({ label, says, icon, count, forward, onPress }: RowActionProps) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={says ?? label}
+      onPress={onPress}
+      style={({ pressed }) => ({ height: TAP, flexDirection: 'row', alignItems: 'center', gap: 5, opacity: pressed ? 0.7 : 1 })}>
+      {icon}
+      <T size={13} weight="extra" color={colors.link}>
+        {label}
+      </T>
+      {count === undefined ? null : (
+        <T size={13} weight="extra" color={colors.link} style={{ opacity: 0.7 }}>
+          {count}
+        </T>
+      )}
+      {forward ? <ForwardIcon size={12} color={colors.link} /> : null}
+    </Pressable>
+  );
+}
+
+/**
+ * The plans that are coming up, under their heading. `children` are the plans: one idea's card,
+ * or the row of them (`ComingUpRow`). With none there is only the heading, which then says so and
+ * keeps the way to the calendar, since the calendar also shows what the group has done.
+ */
+export function ComingUp({ count, onCalendar, children }: { count: number; onCalendar: () => void; children?: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <HeadedRow
+      heading={
+        <RowHeading
+          title="Coming up"
+          none="Nothing coming up"
+          count={count}
+          countSays={count === 1 ? '1 plan' : `${count} plans`}
+          action={{ label: 'Calendar', says: count > 0 ? 'Calendar. See all plans' : 'Calendar', icon: <ListIcon name="calendar" size={17} color={colors.link} />, forward: true, onPress: onCalendar }}
+        />
+      }>
+      {children}
+    </HeadedRow>
   );
 }
 

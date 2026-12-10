@@ -410,6 +410,7 @@ describe('reports', () => {
     ]);
     expect(reportLines('idea', { title: 'Picnic', note: '  ', link: null })).toEqual([{ label: 'The idea', value: 'Picnic' }]);
     expect(reportLines('person', { name: 'Bo' })).toEqual([{ label: 'Their name', value: 'Bo' }]);
+    expect(reportLines('poll', { question: 'Where do we stay?' })).toEqual([{ label: 'The question', value: 'Where do we stay?' }]);
     // Something that is not a copy shows nothing, and so does a part meant for another kind.
     for (const odd of [null, 'words', ['Picnic'], 7]) expect(reportLines('idea', odd)).toEqual([]);
     expect(reportLines('person', { body: 'A rude thing to say' })).toEqual([]);
@@ -451,6 +452,8 @@ describe('reports', () => {
     expect(reportHeading({ kind: 'comment', about: null })).toBe('A comment by someone who has left');
     expect(reportHeading({ kind: 'idea', about: null })).toBe('An idea');
     expect(reportHeading({ kind: 'person', about: null })).toBe('A person: someone with no name');
+    expect(reportHeading({ kind: 'poll', about: bo })).toBe('A poll started by Bo');
+    expect(reportHeading({ kind: 'poll', about: null })).toBe('A poll');
   });
 
   it('says when what was reported is no longer there', () => {
@@ -459,6 +462,8 @@ describe('reports', () => {
     expect(goneSays({ kind: 'comment', there: false, group })).toBe('The comment has since been deleted.');
     expect(goneSays({ kind: 'idea', there: false, group })).toBe('The idea has since been removed.');
     expect(goneSays({ kind: 'person', there: false, group })).toBe('They are no longer in the group.');
+    expect(goneSays({ kind: 'poll', there: false, group })).toBe('The poll has since been deleted.');
+    expect(goneSays({ kind: 'poll', there: true, group })).toBeNull();
     expect(goneSays({ kind: 'idea', there: true, group: { ...group, there: false } })).toBe('The group has since been deleted, with everything in it.');
   });
 

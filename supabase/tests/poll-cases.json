@@ -1,0 +1,74 @@
+[
+  {
+    "name": "one pick each: the option most people picked is ahead",
+    "picks": 1,
+    "options": ["a", "b", "c"],
+    "votes": [["a"], ["a"], ["b"]],
+    "standing": [["a", 2, 2, 1], ["b", 1, 1, 2], ["c", 0, 0, 3]],
+    "leaders": ["a"]
+  },
+  {
+    "name": "one pick each: level on votes is a tie, and the next place is skipped",
+    "picks": 1,
+    "options": ["a", "b", "c"],
+    "votes": [["a"], ["b"]],
+    "standing": [["a", 1, 1, 1], ["b", 1, 1, 1], ["c", 0, 0, 3]],
+    "leaders": ["a", "b"]
+  },
+  {
+    "name": "one pick each: three options level at the top",
+    "picks": 1,
+    "options": ["a", "b", "c", "d"],
+    "votes": [["a"], ["b"], ["c"]],
+    "standing": [["a", 1, 1, 1], ["b", 1, 1, 1], ["c", 1, 1, 1], ["d", 0, 0, 4]],
+    "leaders": ["a", "b", "c"]
+  },
+  {
+    "name": "top two: a first choice counts 2 and a second counts 1",
+    "picks": 2,
+    "options": ["a", "b", "c", "d"],
+    "votes": [["a", "b"], ["a", "b"], ["b", "a"], ["c", "a"]],
+    "standing": [["a", 6, 2, 1], ["b", 4, 1, 2], ["c", 2, 1, 3], ["d", 0, 0, 4]],
+    "leaders": ["a"]
+  },
+  {
+    "name": "top two: level on points, the one with more first choices is ahead",
+    "picks": 2,
+    "options": ["a", "b", "c"],
+    "votes": [["a", "b"], ["a"], ["b", "c"], ["c", "b"]],
+    "standing": [["a", 4, 2, 1], ["b", 4, 1, 2], ["c", 3, 1, 3]],
+    "leaders": ["a"]
+  },
+  {
+    "name": "top two: level on points and on first choices, they share a place",
+    "picks": 2,
+    "options": ["a", "b", "c"],
+    "votes": [["a", "b"], ["b", "a"]],
+    "standing": [["a", 3, 1, 1], ["b", 3, 1, 1], ["c", 0, 0, 3]],
+    "leaders": ["a", "b"]
+  },
+  {
+    "name": "top two: a second choice is not required",
+    "picks": 2,
+    "options": ["a", "b"],
+    "votes": [["a"], ["b", "a"]],
+    "standing": [["a", 3, 1, 1], ["b", 2, 1, 2]],
+    "leaders": ["a"]
+  },
+  {
+    "name": "top two: an option nobody put first can still be ahead on points",
+    "picks": 2,
+    "options": ["a", "b", "c", "d"],
+    "votes": [["a", "d"], ["b", "d"], ["c", "d"], ["a", "d"], ["b", "d"]],
+    "standing": [["d", 5, 0, 1], ["a", 4, 2, 2], ["b", 4, 2, 2], ["c", 2, 1, 4]],
+    "leaders": ["d"]
+  },
+  {
+    "name": "nobody has voted: nothing is ahead",
+    "picks": 2,
+    "options": ["a", "b", "c"],
+    "votes": [],
+    "standing": [["a", 0, 0, 1], ["b", 0, 0, 1], ["c", 0, 0, 1]],
+    "leaders": []
+  }
+]

@@ -8,7 +8,7 @@ import { LinkPreviewNote, useLinkPreview } from '@/components/link-preview';
 import { AddBoxes, ListChooser } from '@/components/list-chooser';
 import { PlaceBox } from '@/components/place-box';
 import { Button, Card, ErrorNote, Field, Loading, Screen, T, TopBar } from '@/components/ui';
-import { deleteIdea, fetchGroup, lateChange, markChanged, updateIdea, type Idea, type IdeaTags, type List } from '@/lib/data';
+import { deleteIdea, fetchGroup, findIdea, lateChange, markChanged, updateIdea, type Idea, type IdeaTags, type List } from '@/lib/data';
 import { LINK_MAX, NOTE_MAX, tidyLink } from '@/lib/links';
 import { ideaPhoto, samePhoto } from '@/lib/idea-photos';
 import { formShows } from '@/lib/list-options';
@@ -18,10 +18,16 @@ import { reportChosen } from '@/lib/photo-search';
 import { removePicture, uploadPicture } from '@/lib/picture-files';
 import { ownPicture } from '@/lib/pictures';
 import { placeForLink, placeOf, samePlace, searchHint, type Place } from '@/lib/places';
+import { isHeld } from '@/lib/polls';
 import { attachPreview } from '@/lib/preview';
 import { useTheme } from '@/lib/theme';
 
-/** Change an idea's words or list, or remove it. Any member of the group can. */
+/**
+ * Change an idea's words or list, or remove it. Any member of the group can.
+ *
+ * An idea that is an option in a poll can be changed here too, all but its list: a poll holds it,
+ * and it goes on a list when the poll lets it go (src/lib/polls.ts).
+ */
 export default function EditIdea() {
   const { colors } = useTheme();
   // `place` is said by the map's "Add places": the form opens at the place box, ready to be typed in.
@@ -53,7 +59,8 @@ export default function EditIdea() {
     if (!id) return;
     fetchGroup(id)
       .then((g) => {
-        const found = g?.ideas.find((i) => i.id === ideaId) ?? null;
+        // On a list, or held by a poll.
+        const found = findIdea(g, ideaId);
         setIdea(found);
         setLists(g?.lists ?? []);
         setOthers((g?.ideas ?? []).filter((i) => i.id !== ideaId));
@@ -180,7 +187,13 @@ export default function EditIdea() {
     <Screen footer={<Button label="Save changes" onPress={save} disabled={!title.trim() || !listId} busy={busy && !confirming} />}>
       <TopBar title="Edit idea" backTo={`/group/${id}`} />
       <Field label="What's the idea?" value={title} onChangeText={setTitle} maxLength={120} />
-      <ListChooser all={lists} lists={lists} chosenId={listId} onChoose={setListId} />
+      {isHeld(idea) ? (
+        <T size={13} color={colors.textMuted}>
+          This is an option in a poll, so its list cannot be changed here.
+        </T>
+      ) : (
+        <ListChooser all={lists} lists={lists} chosenId={listId} onChoose={setListId} />
+      )}
       {shows.place ? <PlaceBox value={place} onChange={setPlace} near={near} around={toPins(mapIdeas(others).placed, lists, opened)} color={lookFor(lists.find((l) => l.id === listId), Math.max(0, lists.findIndex((l) => l.id === listId))).color} focusSoon={Boolean(forPlace) && !hadPlace} /> : null}
       {shows.link ? (
         <View style={{ gap: 8 }}>
@@ -212,7 +225,9 @@ export default function EditIdea() {
             Remove this idea?
           </T>
           <T size={14} weight="medium" color={colors.textMuted}>
-            It disappears for everyone in the group, along with its reactions and comments.
+            {isHeld(idea)
+              ? 'It disappears for everyone in the group, along with its comments, and is taken out of the poll. Votes for it go with it.'
+              : 'It disappears for everyone in the group, along with its reactions and comments.'}
           </T>
           <T size={14} weight="extra" color={colors.danger}>
             This cannot be undone.

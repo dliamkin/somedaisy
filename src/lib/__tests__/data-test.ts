@@ -6,6 +6,10 @@ import {
   fetchDone,
   fetchGroup,
   fetchGroups,
+  findIdea,
+  LIST_HAS_IDEAS,
+  LIST_HAS_OPTIONS,
+  LIST_HAS_POLL,
   saveCover,
   leaveGroup,
   markChanged,
@@ -713,11 +717,47 @@ describe('saveCover', () => {
   });
 
   it('refuses to remove a list that has ideas, done ones included', async () => {
-    const { calls } = fakeClient({ ideas: [{ data: [{ id: 'i1' }] }] });
-    await expect(removeList('l1')).rejects.toThrow('still has ideas');
+    const { calls } = fakeClient({ ideas: [{ data: [{ id: 'i1' }] }, { data: [{ id: 'i1' }] }] });
+    await expect(removeList('l1')).rejects.toThrow(LIST_HAS_IDEAS);
     // The check must not look only at ideas that are still to do.
     expect(stepsFor(calls, 'ideas')[0].some(([method]) => method === 'is')).toBe(false);
     expect(stepsFor(calls, 'lists')).toEqual([]);
+  });
+
+  it('says a poll is why, when the only ideas on the list are ones a poll holds', async () => {
+    // The first look finds an idea on the list. The second, for one no poll holds, finds none.
+    const { calls } = fakeClient({ ideas: [{ data: [{ id: 'i1' }] }, { data: [] }] });
+    await expect(removeList('l1')).rejects.toThrow(LIST_HAS_OPTIONS);
+    expect(stepsFor(calls, 'ideas')[1]).toEqual([
+      ['select', 'id'],
+      ['eq', 'list_id', 'l1'],
+      ['is', 'poll_id', null],
+      ['limit', 1],
+    ]);
+    expect(stepsFor(calls, 'lists')).toEqual([]);
+  });
+
+  it('keeps the old words on a database without polls, where no idea can be held', async () => {
+    fakeClient({ ideas: [{ data: [{ id: 'i1' }] }, { error: { message: 'column ideas.poll_id does not exist' } }] });
+    await expect(removeList('l1')).rejects.toThrow(LIST_HAS_IDEAS);
+  });
+
+  it('refuses to remove the list an open poll puts its winner on', async () => {
+    const { calls } = fakeClient({ ideas: [{ data: [] }], polls: [{ data: [{ id: 'p1' }] }] });
+    await expect(removeList('l1')).rejects.toThrow(LIST_HAS_POLL);
+    expect(stepsFor(calls, 'polls')[0]).toEqual([
+      ['select', 'id'],
+      ['eq', 'list_id', 'l1'],
+      ['is', 'closed_at', null],
+      ['limit', 1],
+    ]);
+    expect(stepsFor(calls, 'lists')).toEqual([]);
+  });
+
+  it('still removes an empty list on a database without polls', async () => {
+    const { calls } = fakeClient({ ideas: [{ data: [] }], polls: [{ error: { message: 'relation "polls" does not exist' } }] });
+    await removeList('l1');
+    expect(stepsFor(calls, 'lists')).toHaveLength(1);
   });
 
   it('leaves, removes a member and replaces the invite link through the database', async () => {
@@ -981,6 +1021,8 @@ describe('fetchGroup', () => {
       ],
       lists: [list],
       ideas: [idea],
+      held: [],
+      polls: { polls: [], options: [], votes: [], picks: [] },
       reactions: [react('i1', 'ann', '👍')],
       commentCounts: { i1: 3 },
       latestComments: {
@@ -1139,6 +1181,64 @@ describe('fetchGroup', () => {
     const group = await fetchGroup('g1');
     expect(group?.commentCounts).toEqual({});
     expect(group?.latestComments).toEqual({});
+  });
+
+  it('keeps the ideas a poll holds apart, so no list, count or search has them', async () => {
+    const onList = { id: 'i1', list_id: 'l1', title: 'Picnic', poll_id: null };
+    const held = { id: 'i2', list_id: 'l1', title: 'Loft', poll_id: 'p1' };
+    const before = { id: 'i3', list_id: 'l1', title: 'From before update 042' };
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      ideas: [{ data: [onList, held, before] }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.ideas.map((i) => i.id)).toEqual(['i1', 'i3']);
+    expect(group?.held.map((i) => i.id)).toEqual(['i2']);
+    expect(findIdea(group, 'i1')?.title).toBe('Picnic');
+    expect(findIdea(group, 'i2')?.title).toBe('Loft');
+    expect(findIdea(group, 'gone')).toBeNull();
+    expect(findIdea(null, 'i1')).toBeNull();
+  });
+
+  it('reads the group\'s polls, their options, who has voted and the picks this person may see', async () => {
+    const poll = { id: 'p1', group_id: 'g1', question: 'Where do we stay?', picks: 2, list_id: 'l1', started_by: 'ann', created_at: '2026-12-09T10:00:00Z', closed_at: null, closed_by: null, winner_idea: null, winner_title: null };
+    const option = { poll_id: 'p1', idea_id: 'i2', made: true, added_by: 'ann', created_at: '2026-12-09T10:00:00Z', seq: 1 };
+    const { calls } = fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      polls: [{ data: [poll] }],
+      poll_options: [{ data: [option] }],
+      poll_votes: [{ data: [{ poll_id: 'p1', user_id: 'bo' }] }],
+      poll_picks: [{ data: [{ poll_id: 'p1', user_id: 'bo', idea_id: 'i2', place: 1 }] }],
+    });
+    expect((await fetchGroup('g1'))?.polls).toEqual({
+      polls: [poll],
+      options: [option],
+      votes: [{ poll_id: 'p1', user_id: 'bo' }],
+      picks: [{ poll_id: 'p1', user_id: 'bo', idea_id: 'i2', place: 1 }],
+    });
+    // Each is read by group, and the three that can grow are read in pages, in an order no two rows share.
+    const orderOf = (table: string) => stepsFor(calls, table)[0].filter(([method]) => method === 'order').map(([, column]) => column);
+    for (const table of ['polls', 'poll_options', 'poll_votes', 'poll_picks']) expect(argsOf(stepsFor(calls, table)[0], 'eq')).toEqual(['group_id', 'g1']);
+    expect(orderOf('poll_options')).toEqual(['poll_id', 'idea_id']);
+    expect(orderOf('poll_votes')).toEqual(['poll_id', 'user_id']);
+    expect(orderOf('poll_picks')).toEqual(['poll_id', 'user_id', 'place']);
+    for (const table of ['poll_options', 'poll_votes', 'poll_picks']) expect(argsOf(stepsFor(calls, table)[0], 'range')).toEqual([0, 999]);
+  });
+
+  it('still shows the group when polls are not set up, with no polls and no way to start one', async () => {
+    fakeClient({
+      groups: [{ data: { id: 'g1', name: 'Friends', cover: '🌼', invite_code: 'abc' } }],
+      ideas: [{ data: [{ id: 'i1', list_id: 'l1', title: 'Picnic' }] }],
+      polls: [{ error: { message: 'relation "polls" does not exist' } }],
+      poll_options: [{ error: { message: 'relation "poll_options" does not exist' } }],
+      poll_votes: [{ error: { message: 'relation "poll_votes" does not exist' } }],
+      poll_picks: [{ error: { message: 'relation "poll_picks" does not exist' } }],
+    });
+    const group = await fetchGroup('g1');
+    expect(group?.name).toBe('Friends');
+    expect(group?.polls).toBeNull();
+    expect(group?.ideas).toHaveLength(1);
+    expect(group?.held).toEqual([]);
   });
 
   it('leaves out ideas that are marked done', async () => {

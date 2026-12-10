@@ -36,7 +36,8 @@ export function stateFromPermissions(p: Permissions): PushState {
  * One about finding a day for an idea (update 032) names the idea and the page "when", and opens
  * the calendar where each person marks the days they are free. One about a daily board names the
  * page "board", which opens the board, or "today" (update 036), which opens it with today's entry
- * ready to add. Any other page named is ignored.
+ * ready to add. One about a poll (update 042) names no idea, and the page "poll:" followed by
+ * the poll's id, and opens the poll. Any other page named is ignored.
  * The one other place is the admin page, for the push that tells whoever runs SomeDaisy that a
  * report has come in (update 030). To anyone else that page is a "not found".
  */
@@ -44,6 +45,8 @@ export function routeFromPush(data: unknown): string | null {
   const { url, idea, page } = (data ?? {}) as { url?: unknown; idea?: unknown; page?: unknown };
   if (url === '/admin') return '/admin';
   if (typeof url !== 'string' || !/^\/group\/[0-9a-f-]{36}$/i.test(url)) return null;
+  const poll = typeof page === 'string' ? /^poll:([0-9a-f-]{36})$/i.exec(page) : null;
+  if (poll) return `${url}/poll?poll=${poll[1]}`;
   if (typeof idea !== 'string' || !/^[0-9a-f-]{36}$/i.test(idea)) return url;
   if (page === 'board' || page === 'today') return `${url}/board?idea=${idea}${page === 'today' ? '&add=1' : ''}`;
   return `${url}/${page === 'when' ? 'when' : 'comments'}?idea=${idea}`;

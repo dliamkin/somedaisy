@@ -67,6 +67,8 @@ const DRAWINGS = {
   // A bell: this list is followed. And the same bell with a line through it: it is muted.
   bell: ['M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21.5h4', 'M12 5V3.5'],
   muted: ['M9.2 5.7A6 6 0 0 1 18 11v4.2M6 11.5V17l-1.5 2H16', 'M10 21.5h4', 'M4 4l16 16.5'],
+  // Three bars of different heights: a poll, and how it stands.
+  poll: ['M6 20v-7', 'M12 20V4.5', 'M18 20v-10.5'],
   // A smiling face with a plus beside it.
   emoji: [dot(10.5, 13.5, 7.5), dot(8, 12, 0.4), dot(13, 12, 0.4), 'M7.5 15.5a3.6 3.6 0 0 0 6 0', 'M20 2.5v5M17.5 5h5'],
 } as const;

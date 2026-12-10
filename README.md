@@ -163,6 +163,17 @@ as well: to everyone else when someone adds their entry for a day, and at 8 in t
 whoever has not added today's. Both open the board with today's entry ready, and the one about a
 winner opens the board too. A copy of the app from before this opens the idea's own page instead.
 
+With `supabase/updates/042-polls.sql` there are three more, about polls (see "Polls" below) and
+under "Nudges" as well: to everyone else in the group when someone starts a poll ("Denis started
+a poll: Where do we stay?"), to the members who have not voted when someone taps "Nudge" on the
+poll's page ("Your group is waiting on your vote: Where do we stay?"), and to everyone else when
+a poll is closed with a winner ("The group picked Garden flat."). A person gets at most one
+nudge about the same poll in 24 hours, whoever taps. Someone who has muted the list the poll's
+winner goes on gets none of the three, and still counts among the people the poll is waiting on.
+Voting, changing a vote and adding an option stay quiet, and a poll closed with no winner tells
+nobody. Tapping one opens the poll (`routeFromPush` in `src/lib/push.ts`). A copy of the app
+from before this update opens the group's page instead.
+
 To check it end to end: install the build on two phones, join the same group, turn on notifications
 on both from the home screen, add an idea on one and react to it on the other. Expo's push tool at
 https://expo.dev/notifications can also send a test to a single phone.
@@ -267,8 +278,9 @@ Google's rules for apps where people post things to each other ask for both.
 What it does, for the person who blocked and for nobody else:
 
 - **Notifications:** nothing the blocked person does sends them one. No comments, reactions,
-  nudges, days being found or picked, daily challenge entries or winners. Reminders (a plan
-  coming up, a daily challenge not yet added) are from nobody, so they still arrive.
+  nudges, days being found or picked, polls started or closed, daily challenge entries or
+  winners. Reminders (a plan coming up, a daily challenge not yet added) are from nobody, so
+  they still arrive.
 - **Comments:** the blocked person's comments are folded away on an idea's page. A line says
   whose it is, with "Show" beside it, which opens that one comment until the page is left. The
   newest comment on an idea's card is never one of theirs. The number of comments is the true
@@ -1201,6 +1213,39 @@ A last page goes over the five steps, and for a newcomer with no group its butto
 first group**, leads straight on to making one. For someone who came by an invite link it reads
 **Go to my group**, and for someone who opened the round again it reads **Done**.
 
+Those five steps are **the basics**, and they are the only round that opens by itself. Two
+shorter rounds teach what a group can also do, and nobody has to take them. The last page of a
+round offers the others under **More to try**, above the button that goes on, so a newcomer who
+has had enough taps **Start my first group** and is done. A round that has been finished since
+the tutorial was opened is not offered again.
+
+**Polls** (four steps) is the practice poll. It starts where a real poll starts, which people
+did not find by themselves: behind **Pick for us**.
+
+1. **Find where a poll starts**: the pretend group has three ideas and each person is in on a
+   different one. Tap **Pick for us** at the foot of its page, then **Start a poll** on the
+   card that says "Can't agree?".
+2. **Start the poll**: a new poll, filled in, with its question and the three ideas as its
+   options. Tap **Start the poll**.
+3. **Vote**: both friends have voted, and what they chose is hidden, as it is in a real poll
+   until you have voted. Tap an option, then **Save my vote**.
+4. **Close the poll**: how it stands, with the newcomer's choice ahead by two votes to one. Tap
+   **Close the poll**, and the closed poll shows what the group picked. **Keep going** leaves it.
+
+**The map** (three steps) is the practice map.
+
+1. **Give it a place**: three places that a search for a beach would find. Tap one.
+2. **Open the map**: the idea's card now says where it is, and the map button has appeared
+   beside "Ideas", which is when it appears in a real group. Tap it. **Map** on the card opens
+   it too.
+3. **Look round**: the pretend group's map opens, the real map (see "The map" above),
+   drawn from four made-up ideas in Barcelona, one of them with a date. Tapping a daisy moves in
+   on it, and a line at the foot says which idea it is. **Keep going** leaves it.
+
+The pretend places are well-known public spots whose positions come from OpenStreetMap. A map has
+to be of somewhere, and the round never asks where anyone is, so it cannot be of the newcomer's
+own town.
+
 The round was made this way because the tour it replaced, six pages of pictures with Next and
 Back, did not work: people did not know they had to press Next, the buttons ringed in the
 pictures could not be tapped, and at the end they still could not say what the app was for. So
@@ -1221,11 +1266,20 @@ the rules of the round are these, and a change to it should keep them:
   remembered to redraw them. Now a change to the card is a change to the round. The card takes
   one thing for the round's sake, `ring`, which is how the round puts its mark round one of the
   card's buttons. The card's other buttons (the menu, "+ emoji", the comments, "Change date",
-  "Calendar") are there as in a group and do nothing in the round.
+  "Calendar") are there as in a group and do nothing in the round. The two shorter rounds are
+  built the same way. The pretend poll is handed to the code that reads a real one (`viewPoll`)
+  and drawn by the pieces of a poll's page in `src/components/poll-bits.tsx` and by
+  `ClosedPoll`. The buttons at the foot of a group's page (`GroupFoot`), the card of places a
+  search finds (`FoundPlaces`) and the heading over a group's ideas (`IdeasHeading`) each take
+  the same `ring`, and the pretend pins are made by the code that makes a real group's
+  (`toPins`). Where a piece was only ever written inside a page, it was moved out to be shared
+  and not written twice.
 - The step is never moved further than it has to be. On a small phone the plan's card is taller
   than the room under the words, so the button that glows asks to be seen and the step moves up
   by just enough for it (`show` in `tour.tsx`). The line that names the button stays on screen
-  with it.
+  with it. A button that a real page pins to its foot (the two at the foot of a group's page,
+  and a poll's) is pinned to the foot of the round, so it is always on the screen. Marking an
+  option in the practice poll leaves the page where it is, so the mark stays in view.
 - It always says that it is practice: "Practice round" at the top, "Your pretend group" over the
   idea, and a line at the foot saying nothing is saved or sent. Nothing is: the round keeps what
   was tapped in memory and never talks to the database.
@@ -1235,19 +1289,33 @@ the rules of the round are these, and a change to it should keep them:
   a day, where a group's page for it has a calendar, a time and a button to save. And **We did
   it!** finishes the plan at once, where a group is asked to be sure first. The round pretends
   the day has come, so the plan reads "Today" and "Now" and its button is the filled **We did
-  it!**, not the quiet "Did it early" a plan has before its time.
+  it!**, not the quiet "Did it early" a plan has before its time. The shorter rounds are
+  simpler in the same way. The new poll and the search for a place are shown already filled in,
+  with nothing to type. **Close the poll** closes at once, where a group is asked to be sure.
+  Tapping the marked option again leaves it marked, where a real poll clears it. And the
+  practice map draws every daisy, where a real map draws ideas that are close together as one
+  daisy with a count.
 
 The garden's drawing code is large, so the round fetches it only when it reaches that step
 (`src/components/tour-garden.tsx`, loaded by `tour.tsx`), and the website's first page is no
-heavier for it. On a device that cannot draw the garden the round goes on to its last page. For
+heavier for it. The map is fetched the same way (`src/components/tour-map-view.tsx`). It needs
+the internet for its tiles, as every map in the app does. On a device that cannot draw the
+garden, or cannot reach the map, the round goes on to its last page. For
 someone whose device asks for less motion the garden stands still and nothing flies: the line at
 the foot says the done idea is framed in the house. The house stays shut in the round, and a tap
 on its door says what is inside.
 
-**Skip** at the top leaves from any step, as does the Escape key. **Redo the tutorial** opens
-the round again at any time. It is on the account screen and at the foot of a group's settings
-(`REDO_TOUR` in `src/lib/tour.ts`), and ends back on the page it was opened from. For someone whose device asks for less motion,
-the ring keeps still.
+**Skip** at the top leaves a round from any step. From a round that was opened under "More to
+try" it goes back to the last page that offered it, and otherwise it leaves the tutorial. The
+Escape key always leaves the tutorial.
+
+**Redo the tutorial** opens it again at any time. It is on the account screen and at the foot of
+a group's settings (`REDO_TOUR` in `src/lib/tour.ts`). It opens on a page that offers all three
+rounds, **Pick a round**, so someone who has used the app for a while can try only what is new
+to them. That page has **Close** where a round has "Skip". A round opened from it starts at its
+first step every time, and "Skip" and the back arrow lead back to it. The tutorial ends back on
+the page it was opened from. For someone whose device asks for less motion, the ring keeps
+still.
 
 A **back arrow** at the top left goes to the step before, for someone who wants another look at
 one. It was asked for by a tester who liked the round and wanted to see a step again. It is the
@@ -1257,7 +1325,10 @@ what that step chose, so another idea or another day can be picked. It never goe
 "You did it" screen, which is a moment: from the garden's button it goes to **We did it!**, and
 tapping that celebrates again. The phone's own back button does the same, and leaves the round
 from the first step. On a device that could not draw the garden, back from the last page stops
-at the garden's button (`canGoBack` and the "back" move in `src/lib/tour.ts`).
+at the garden's button (`canGoBack` and the "back" move in `src/lib/tour.ts`). The shorter
+rounds go back a step in the same way. From the first step of a round that another page
+offered, the arrow goes back to that page, so the only place with no arrow is the page the
+tutorial opened on.
 
 Whether the round is due is kept on the device, like the choice of light or dark mode: "due" from
 the moment a name is first picked until the round is finished or skipped, and "seen" after that.
@@ -1267,7 +1338,11 @@ in on a new phone to an account they already have. Nothing about it is kept in t
 
 The round is drawn over the screens and is not a screen of its own, so a newcomer who came by an
 invite link lands in their group underneath it. The steps, their words and what each tap leads
-to are in `src/lib/tour.ts`, and the drawing is `src/components/tour.tsx`.
+to are in `src/lib/tour.ts` for the basics, `src/lib/tour-poll.ts` for the practice poll and
+`src/lib/tour-map.ts` for the practice map. Which round is on show, which are on offer and
+where "Skip" and the back arrow lead are in `src/lib/tour-rounds.ts`. The drawing is
+`src/components/tour.tsx`, with the two shorter rounds' screens in `tour-poll.tsx` and
+`tour-map.tsx` and the ring in `tour-bits.tsx`.
 
 ### Points, stamps and the do-again shelf
 
@@ -2043,6 +2118,189 @@ that themselves. The shades are the theme's button colour laid over the card, so
 light and dark mode, and `src/lib/__tests__/free-days-test.ts` checks that a day's number can be
 read on every one of them. The database's side is tested in `supabase/tests/find-a-day.test.mjs`.
 
+### Polls
+
+For when a group has to choose one thing out of many. A group planning a trip has a "Barcelona"
+list of fifteen things to do, and twenty-five places to stay to choose between. Those
+twenty-five must not flood the list, and the one that wins should end up on it. So the group
+puts them to a vote: everyone picks a first choice, and a second if the poll asks for two.
+
+The whole of it comes down to five lines:
+
+1. A poll is a question, a set of options, and each person's vote.
+2. **Every option is an idea**, with its own page, picture, link, note and comments.
+3. **While an idea is an option in an open poll, the poll holds it.** It shows in the poll and
+   nowhere else: not under "Ideas", not in the counts on the tabs, not in search, "Pick for us",
+   the garden or the map.
+4. **When the poll is closed, the winner goes on a list** as an ordinary idea, marked "Group
+   pick".
+5. The rest go where they came from, and nobody is asked. An option that was **made for the
+   poll** stays with the closed poll, off every list, until someone puts it on one. An idea that
+   was **borrowed from a list** goes back to its own list.
+
+It is the rule the app already has for plans: an idea with a date is shown once, under "Coming
+up", and not among the ideas further down. There are no lists inside lists and no setting that
+hides things.
+
+On screen, "vote" belongs to polls. In the database and the code, what a person chose in a poll
+are their picks.
+
+**An idea that a poll holds.** One place decides what is listed, counted and searched:
+`fetchGroup` in `src/lib/data.ts` keeps the held ideas apart from the rest (`held` beside
+`ideas`), so no screen has to remember to leave them out. A held idea's own page still opens,
+from the poll. It says "An option in the poll: Where do we stay?" at the top, which goes to the
+poll, and everything else about it works: comments, the link, the picture, the note, the place
+and "Edit". Its list cannot be changed while it is held. It has no "I'm in", no "Eh" and no "Plan
+it": those are on an idea's card on a list, and it gets them when it lands on one. Once its poll
+is closed and it did not win, its page has "Put on a list", which asks which list and makes it
+an ordinary idea.
+
+An idea is in one open poll at a time. An idea with a date, one that is done or ticked off, and
+one the group is finding a day for cannot go in a poll, and an idea a poll holds cannot be given
+a date or marked as done. A list with held ideas on it cannot be removed, and neither can the
+list an open poll puts its winner on. The message says a poll is why.
+
+**The database decides.** It needs `supabase/updates/042-polls.sql`, which needs update 041 and
+everything before it, and 016 for a vote to show on other people's screens as it is saved
+(without it, within 20 seconds). The app never writes the poll tables. Each thing a person can
+do is one database function that takes the person from who is signed in and checks they are in
+the group: `start_poll`, `add_poll_options`, `remove_poll_option`, `rename_poll`,
+`save_poll_picks`, `clear_poll_picks`, `close_poll`, `reopen_poll`, `delete_poll`,
+`release_poll_option` and `nudge_poll`. Starting a poll makes the poll, its new ideas and its
+borrowed ones in one call, and closing one names the winner, lets the borrowed ideas go and
+tells the group in one call, so neither can be half done. The app's side of each is one function
+in `src/lib/poll-data.ts`.
+
+- **Who can see what people chose.** Before someone has voted they can see who has voted and who
+  has not, and not what anyone chose. After they vote, and for everyone once the poll is closed,
+  every vote is on show. The database keeps that, not the screen: who has voted is one table
+  (`poll_votes`, which the whole group can read) and what they chose is another (`poll_picks`,
+  which a person can read for a poll only once they have a vote of their own in it or it is
+  closed).
+- **Scores.** With one pick each, an option's score is how many people picked it ("3 votes").
+  With two, a first choice counts 2 and a second counts 1 ("8 points"). Highest score first.
+  Level on score, the one with more first choices is ahead. Still level, they share a place. The
+  rule is written twice, in `src/lib/polls.ts` for the screens and in the database for closing,
+  and both are checked against the same cases (`supabase/tests/poll-cases.json`), so the two
+  cannot drift apart.
+- **The limits.** A question has 80 characters at most. A poll starts with 2 to 30 options.
+  Closing can be undone for 10 minutes.
+- **People who go.** Someone who leaves the group takes their votes with them, and so does
+  someone who is removed. Deleting an account removes its votes. Polls a person started stay,
+  with no name on them, as ideas do. A guest who signs in to an account keeps their polls and
+  their votes, except where the account has already voted in the same poll.
+- **A poll earns no points.**
+
+**Starting a poll.** "Start a poll" is on the "Pick for us" page, under its choices ("Can't
+agree? Ask everyone."), so "Pick for us" is on a group's page as soon as the group has a list.
+The New poll page (`src/app/group/[id]/new-poll.tsx`) asks for the question, the list the winner
+goes on, the options, and whether each person picks one or their top two. **Nothing is saved
+until "Start the poll".** What has been typed is held on the device (`src/lib/poll-draft.ts`),
+and leaving with options on the page asks first. Options come two ways:
+
+- **Add an option** is a sheet (`src/components/add-option.tsx`) with the same two ways the New
+  idea page has, and it shares that page's link box and "Found this" card
+  (`src/components/link-preview.tsx`). Paste a link and its page gives the name and the picture,
+  or type a name. Several links pasted at once, one on each line, are read three at a time and
+  each becomes an option. A link whose page gave no name is listed, to be typed in.
+- **Pick from ideas** (`src/app/group/[id]/poll-ideas.tsx`) borrows ideas the group already has.
+  An idea with a date, one the group is finding a day for, and one another poll has borrowed are
+  shown faded, each with the reason.
+
+An option made for the poll takes the winner's list as its list. Its picture is the one its link
+gave. One of the person's own can be added once the poll has started, by editing the option,
+since a stored picture needs an idea to belong to.
+
+**On the group's page.** A "Polls" section sits between "Coming up" and "Ideas". Each open poll
+is a card (`src/components/poll-card.tsx`), newest first, in the same sideways row the plans
+use, under the same kind of heading (`HeadedRow` and `RowHeading` in
+`src/components/coming-up.tsx`). The card has the question, a few of the options' pictures, how
+many have voted, and one button: "Vote" for someone who has not, "See how it stands" for
+someone who has. "New poll" is at the right of the heading. With no poll open there is one quiet
+line, "No open polls", with the way to "Past polls". A group that has never had a poll has
+nothing there. A search that would have found an option says so under its results ("1 more is in
+a poll"), as it does for a muted list.
+
+**A poll's page** (`src/app/group/[id]/poll.tsx`). What it shows is worked out in
+`src/lib/poll-page.ts` from what the group's page already loaded.
+
+- **Before voting:** every option as a row, in the order they were added. Tapping a row gives it
+  the next free mark, "1st" then "2nd". Tapping a marked row clears it, and a "2nd" that is left
+  becomes "1st". With one pick each, tapping another row moves the mark. A second choice is
+  never required. In a long poll the picks so far are named over "Save my vote", since the
+  marked rows may have scrolled away. "Open the idea" goes to the option's page and comes back
+  with the marks as they were. "Add an option" is the last row.
+- **After voting:** how it stands. The options in order, the one ahead outlined, each with its
+  score, a bar, and the circles of the people who picked it with a small 1 or 2. Several options
+  nobody picked are folded away ("Show the 19 nobody picked"). Over them, who the poll is
+  waiting on, with "Nudge". "Change my vote" goes back to the rows with the saved vote marked,
+  and clearing every mark there takes the vote back.
+
+The page listens for the group's "something changed" signal like the group's page does, so a
+vote from someone else moves the numbers as it is saved.
+
+**Closing a poll.** Anyone in the group can, as anyone can mark a plan as done. A poll never
+closes by itself, even when everyone has voted. "Close the poll" is beside "Change my vote"
+under the standings, and in the poll's menu for someone who has not voted. It asks first, on a
+sheet (`src/components/poll-close.tsx`), and what it asks depends on how the poll stands
+(`closeAsk` in `src/lib/poll-page.ts`):
+
+- **One option ahead:** "Garden flat wins with 8 points.", and who has not voted yet.
+- **A tie at the top:** "It's a tie. Which one wins?", with the tied options to choose from.
+- **Nobody has voted:** "Nobody has voted yet. Close it with no winner?"
+- **People have voted and the person closing has not:** they cannot see how it stands, so it
+  says that whatever is ahead wins. If the top turns out to be a tie, the database refuses, and
+  the app says to vote first, since only someone who can see the tied options can choose.
+
+The app sends the winner its screen showed. The database works the winner out itself, and
+refuses if the votes have moved on since.
+
+**The closed poll** (`src/components/poll-closed.tsx`) is the same page. It has the question,
+who closed it and how many voted, the winner as a large card ("The group picked this", its
+score, "Now on your Barcelona list", "Open the idea", and "Plan it" when its list gives dates),
+and the rest in order with their scores: three on show, and "See all". Each opens its idea,
+where one the poll still holds has "Put on a list". Under them it says what became of them. For
+ten minutes after closing there is "Closed by mistake? Undo", for anyone in the group, which
+puts everything back as it was, votes included. The database refuses to undo once one of the
+options has been given a date, marked as done or put in another poll.
+
+**The winner on its list** is an ordinary idea with two marks: a yellow "Group pick" label
+beside its list's label, which opens the poll it won, and "Picked in a poll" on its by-line. The
+yellow is the daisy's center, the same in light and dark mode, with dark words on it.
+
+**Past polls** (`src/app/group/[id]/polls.tsx`) lists the closed polls, the one closed last
+first: the question, what won, and when it closed. Each opens its closed poll. "New poll" is
+there too.
+
+**The poll's menu** is behind "..." at the top of the poll's page, and behind "..." on a poll's
+card, which opens the page with the menu already up (`src/components/poll-menu.tsx`).
+
+- **Change the question** and **Add an option**, while the poll is open.
+- **Close the poll**, while it is open.
+- **Report**, for anyone but the person who started the poll. It reports the question, the same
+  way an idea or a comment is reported, and the admin page shows it as "A poll started by Bo".
+- **Delete poll.** What it asks depends on what the poll holds (`deleteAsk`). A poll that holds
+  options made for it gives two choices: "Put the 4 options on the Barcelona list, then delete
+  the poll", which makes them ordinary ideas, or "Delete the poll and its 4 options", which
+  removes them for everyone with their comments and pictures. A poll that holds only ideas from
+  lists gives one, and they go back to their lists. A winner that is already on a list is never
+  touched, and keeps its "Group pick" label, which then opens nothing.
+
+Each option has a "..." of its own on an open poll: "Open the idea", "Report" for an option
+someone else added, and "Remove from the poll". Removing asks first. An idea from a list goes
+back to it. An option made for the poll is deleted for everyone. Someone who has voted is told
+how many people picked it before they decide, and everyone is told afterwards.
+
+The update re-issues four database functions, each the same as before with one addition: the one
+that moves a guest into an account (from update 041), and the three behind reporting (from
+update 030), so that a poll's question can be reported. If update 030, 038 or 041 is ever run
+again, run 042 again after it. Its tests are in `supabase/tests/polls.test.mjs`.
+
+Without the update the app works as before, with no polls and nothing that offers to start one.
+**A copy of the app from before this update** does not know that a poll holds an idea. It shows
+a poll's options among the group's ideas, and shows no polls. Trying to give one of those ideas
+a date there, or to mark it as done, is refused with a sentence that says why.
+
 ### The garden
 
 Another way to look at a group's ideas, reached from the Garden pill on the group's page, or by
@@ -2255,7 +2513,10 @@ private browser window or on another device.
 | `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment. "Add a comment" on an idea's card opens it with the box ready to type in |
 | `src/app/group/[id]/done.tsx` | Things we did: the do-again shelf, and done ideas with the do-again question |
 | `src/app/group/[id]/stamps.tsx` | The group's rank, the ladder of ranks, points and stamps |
-| `src/app/group/[id]/pick.tsx` | Pick for us |
+| `src/app/group/[id]/pick.tsx` | Pick for us, with "Start a poll" under its choices |
+| `src/app/group/[id]/new-poll.tsx`, `src/app/group/[id]/poll-ideas.tsx` | Start a poll: its question, the list its winner goes on and its options, and choosing ideas the group already has as options |
+| `src/app/group/[id]/poll.tsx` | A poll's own page: voting, how it stands, closing it, and the closed poll |
+| `src/app/group/[id]/polls.tsx` | Past polls: the closed ones, with what won and when |
 | `src/app/group/[id]/garden.tsx` | The garden: a group's ideas as flowers round a little house |
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
@@ -2265,15 +2526,19 @@ private browser window or on another device.
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
-| `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment or a person to the people who run SomeDaisy: the rules and words, and the sheet that asks |
+| `src/lib/polls.ts`, `src/lib/poll-page.ts`, `src/lib/poll-draft.ts`, `src/lib/poll-data.ts` | Polls: the rules for scores, order and ties, what a poll's page and card show, a poll before it is started, and the database functions that change one |
+| `src/components/poll-card.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: the card on a group's page, the rows and labels and the parts of a poll's page that the practice poll draws too (the question, the standings, the buttons at its foot, the "Can't agree?" card), the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
+| `src/components/group-foot.tsx` | The two buttons pinned to the foot of a group's page, "Pick for us" and "Add an idea" |
+| `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy: the rules and words, and the sheet that asks |
 | `src/lib/blocks.ts`, `src/components/block-sheet.tsx`, `src/app/blocked.tsx` | Blocking a person, for yourself only: the rules and words, the question before a block, and the list of people you have blocked |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
+| `src/lib/tour-rounds.ts`, `src/lib/tour-poll.ts`, `src/lib/tour-map.ts`, `src/components/tour-poll.tsx`, `src/components/tour-map.tsx`, `src/components/tour-map-view.tsx`, `src/components/tour-bits.tsx` | The two shorter practice rounds and how the three fit together: which round is on show and which are offered, the rules of the practice poll and the practice map, their screens, the pretend group's map, and the ring round the button to tap |
 | `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |
 | `src/lib/picture-crop.ts`, `src/components/picture-crop.tsx` | Choosing which part of a photo an idea shows: the sums, and the frame to drag it behind |
 | `src/lib/idea-photos.ts` | A photo found by search as an idea's picture: only its address and credit are kept |
 | `src/lib/places.ts` | Where an idea is: what a place is, the sums done with it (distance, the middle, what is nearby), reading a place from a map link, and the link that opens it in a maps app |
-| `src/lib/place-search.ts`, `src/components/place-box.tsx` | Looking a place up while it is typed: the app's side of the search, and the box on the forms for an idea |
+| `src/lib/place-search.ts`, `src/components/place-box.tsx`, `src/components/found-places.tsx` | Looking a place up while it is typed: the app's side of the search, the box on the forms for an idea, and the card of places it finds |
 | `src/components/place-card.tsx` | The line on a card that says where an idea is, and the card on its page with "Open in Maps" |
 | `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are, a day's plans as stops in order, and the things the group did |
 | `src/map/` | The map's own code, drawn with MapLibre GL JS. Web code, shown through `src/components/map-view.tsx`. Its provider, its colours and the copy of its worker are here |

@@ -9,6 +9,7 @@ import { NO_IDEA_PHOTOS, type IdeaPhoto } from './idea-photos';
 import { ALL_ON, sameOptions, type ListOptions } from './list-options';
 import { NO_PICTURES } from './pictures';
 import { NO_PLACES, type Place } from './places';
+import { isHeld, type GroupPolls, type Poll, type PollOption, type PollPick, type PollVote } from './polls';
 import { db } from './supabase';
 import { DEFAULT_AVATAR } from './theme';
 
@@ -91,6 +92,13 @@ export type Idea = {
   winner?: string | null;
   winner_by?: string | null;
   winner_at?: string | null;
+  /**
+   * The poll that holds the idea (see `src/lib/polls.ts`). An idea a poll holds shows in the poll
+   * and not among the group's ideas. The database writes it. Absent until update 042 has been run.
+   */
+  poll_id?: string | null;
+  /** When the idea won a poll, which makes it a "Group pick". The database writes it. Absent until update 042 has been run. */
+  group_pick_at?: string | null;
 };
 
 /** The two optional tags "Pick for us" goes by (see `src/lib/pick.ts`). Null means not said. */
@@ -109,7 +117,12 @@ export type GroupData = {
   owner: string | null;
   members: Member[];
   lists: List[];
+  /** The ideas on the group's lists that are still to do. An idea a poll holds is not among them: it is in `held`. */
   ideas: Idea[];
+  /** The ideas a poll holds: the options of an open poll, and the ones made for a closed poll that did not win. They are shown in their poll and nowhere else. */
+  held: Idea[];
+  /** The group's polls, open and closed, with their options and votes (see `src/lib/polls.ts`). Null when polls are not set up in the database yet (update 042). */
+  polls: GroupPolls | null;
   reactions: Reaction[];
   /** How many comments each idea has, by idea id. Ideas with none are left out. */
   commentCounts: Record<string, number>;
@@ -188,7 +201,7 @@ export async function fetchGroups(): Promise<GroupSummary[]> {
 
 export async function fetchGroup(id: string): Promise<GroupData | null> {
   const client = db();
-  const [g, m, l, i, r, c, p, a, f, b, u, k] = await Promise.all([
+  const [g, m, l, i, r, c, p, a, f, b, u, k, q, o, v, x] = await Promise.all([
     // "*" again, for the same reason as the lists and ideas below: the cover's details came with update 018.
     client.from('groups').select('*').eq('id', id).maybeSingle(),
     client.from('group_members').select('user_id, profiles(*)').eq('group_id', id).order('joined_at'),
@@ -236,12 +249,31 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     client.from('list_mutes').select('list_id').eq('group_id', id),
     // The people this person has blocked (update 041), in this group or any other. The database only ever gives a person their own.
     client.from('blocks').select('blocked_id'),
+    // The group's polls (update 042): the polls themselves, the ideas in each, who has voted, and
+    // what they chose. The database gives a person the picks of a poll only once they have voted
+    // in it themselves, or once it is closed.
+    client.from('polls').select('*').eq('group_id', id).order('created_at', { ascending: false }).order('id'),
+    everyRow<PollOption>(
+      (from, to) => client.from('poll_options').select('poll_id, idea_id, made, added_by, created_at, seq', COUNTED).eq('group_id', id).order('poll_id').order('idea_id').range(from, to),
+      (option) => `${option.poll_id} ${option.idea_id}`,
+    ),
+    everyRow<PollVote>(
+      (from, to) => client.from('poll_votes').select('poll_id, user_id', COUNTED).eq('group_id', id).order('poll_id').order('user_id').range(from, to),
+      (vote) => `${vote.poll_id} ${vote.user_id}`,
+    ),
+    everyRow<PollPick>(
+      (from, to) => client.from('poll_picks').select('poll_id, user_id, idea_id, place', COUNTED).eq('group_id', id).order('poll_id').order('user_id').order('place').range(from, to),
+      (pick) => `${pick.poll_id} ${pick.user_id} ${pick.place}`,
+    ),
   ]);
   fail(g.error ?? m.error ?? l.error ?? i.error ?? r.error);
   if (!g.data) return null;
   const members = toMembers(m.data as unknown as MemberRow[]);
   // Without blocking the group still shows, with nobody blocked and no way to block anyone.
   const blocked = k.error ? null : ((k.data ?? []) as { blocked_id: string }[]).map((row) => row.blocked_id);
+  // One place decides which ideas are listed, counted and searched: an idea a poll holds is kept
+  // apart here, so no screen has to remember to leave it out.
+  const all = i.data ?? [];
   return {
     id: g.data.id,
     name: g.data.name,
@@ -252,7 +284,10 @@ export async function fetchGroup(id: string): Promise<GroupData | null> {
     owner: ownerOf(g.data.created_by as string | null | undefined, members),
     members,
     lists: (l.data ?? []) as List[],
-    ideas: i.data ?? [],
+    ideas: all.filter((idea) => !isHeld(idea)),
+    held: all.filter(isHeld),
+    // Without polls the group still shows, with no polls and no way to start one.
+    polls: q.error || o.error || v.error || x.error ? null : { polls: (q.data ?? []) as Poll[], options: o.data ?? [], votes: v.data ?? [], picks: x.data ?? [] },
     reactions: r.data ?? [],
     // A failure here (comments not set up in the database yet) must not hide the whole group.
     commentCounts: c.error ? {} : countByIdea(c.data),
@@ -341,17 +376,38 @@ export async function renameList(listId: string, name: string): Promise<void> {
   fail(error);
 }
 
+/** Said when a list cannot be removed because of what is on it. */
+export const LIST_HAS_IDEAS = 'That list still has ideas on it, or ideas you have done. Move or remove them first.';
+/** The same when the only ideas on it are ones a poll holds, which do not show on the list. */
+export const LIST_HAS_OPTIONS = 'A poll is holding ideas on that list. Delete the poll first, or open its options and put them on another list.';
+/** And when an open poll would put its winner there. */
+export const LIST_HAS_POLL = 'An open poll puts its winner on that list. Close or delete the poll first.';
+
 /**
  * Remove a list that has nothing on it. A list with ideas, including ones already done, is
- * refused: removing it would take those ideas with it.
+ * refused: removing it would take those ideas with it. So is a list with ideas a poll holds,
+ * and one an open poll puts its winner on, each with a message that says a poll is why.
  */
 export async function removeList(listId: string): Promise<void> {
   const client = db();
   const { data, error } = await client.from('ideas').select('id').eq('list_id', listId).limit(1);
   fail(error);
-  if ((data ?? []).length > 0) throw new Error('That list still has ideas on it, or ideas you have done. Move or remove them first.');
+  if ((data ?? []).length > 0) {
+    // Whether any of them is on the list for people to see. Before update 042 every idea is.
+    const seen = await client.from('ideas').select('id').eq('list_id', listId).is('poll_id', null).limit(1);
+    throw new Error(!seen.error && (seen.data ?? []).length === 0 ? LIST_HAS_OPTIONS : LIST_HAS_IDEAS);
+  }
+  // A failure here (polls not set up in the database yet) is no reason to keep the list.
+  const waiting = await client.from('polls').select('id').eq('list_id', listId).is('closed_at', null).limit(1);
+  if (!waiting.error && (waiting.data ?? []).length > 0) throw new Error(LIST_HAS_POLL);
   const res = await client.from('lists').delete().eq('id', listId);
   fail(res.error);
+}
+
+/** One of a group's ideas by its id, whether it is on a list or a poll holds it. */
+export function findIdea(group: Pick<GroupData, 'ideas' | 'held'> | null | undefined, ideaId: string | null | undefined): Idea | null {
+  if (!group || !ideaId) return null;
+  return group.ideas.find((idea) => idea.id === ideaId) ?? group.held.find((idea) => idea.id === ideaId) ?? null;
 }
 
 /** Group settings that go through the database's own functions (update 007). */

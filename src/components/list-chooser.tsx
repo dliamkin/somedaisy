@@ -85,15 +85,29 @@ export function ListRow({
  * by name once there are a lot.
  *
  * `lists` are the ones on offer. `all` is every list of the group, which decides each one's colour.
+ * `heading` is the question over it, for a page that asks something other than "Which list?",
+ * such as where a poll's winner goes.
  */
-export function ListChooser({ all, lists, chosenId, onChoose }: { all: List[]; lists: List[]; chosenId: string | null; onChoose: (listId: string) => void }) {
+export function ListChooser({
+  all,
+  lists,
+  chosenId,
+  onChoose,
+  heading: asks = 'Which list?',
+}: {
+  all: List[];
+  lists: List[];
+  chosenId: string | null;
+  onChoose: (listId: string) => void;
+  heading?: string;
+}) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState('');
 
   const heading = (
     <T size={16} weight="extra">
-      Which list?
+      {asks}
     </T>
   );
 

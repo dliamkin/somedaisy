@@ -5,6 +5,8 @@ import { AppState, Platform, Pressable, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
 import { BlockSheet } from '@/components/block-sheet';
+import { ForwardIcon } from '@/components/daisy';
+import { ListChooser } from '@/components/list-chooser';
 import { ListIcon } from '@/components/list-tile';
 import { PlaceCard } from '@/components/place-card';
 import { CommentEditor, EditCommentPill } from '@/components/comment-editor';
@@ -18,7 +20,7 @@ import { blockAfterReport, blockedIds, blockLabel, canBlock, foldedLine, setBloc
 import { boardSummary, type CheckIn } from '@/lib/board';
 import { doneWords } from '@/lib/checklist';
 import { addComment, arrived, cleanComment, COMMENT_MAX, editComment, fetchComments, removeComment, timeAgo, wasEdited, type Comment } from '@/lib/comments';
-import { fetchGroup, markChanged, type Idea, type List, type Member } from '@/lib/data';
+import { fetchGroup, findIdea, markChanged, type Idea, type List, type Member } from '@/lib/data';
 import { openLink, siteName } from '@/lib/links';
 import { gather } from '@/lib/live';
 import { PICTURE_SHAPE } from '@/lib/picture-crop';
@@ -27,6 +29,8 @@ import { chipLabel, dayPins, daysOf, placeInDay, planDay } from '@/lib/map-days'
 import { ideasNearby, mapIdeas, nearbyWords, toPins } from '@/lib/map-pins';
 import { placeOf } from '@/lib/places';
 import { formatSpan, formatStart } from '@/lib/plans';
+import { releasePollOption } from '@/lib/poll-data';
+import { isHeld, pollHolding, type Poll } from '@/lib/polls';
 import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { somedayLabel } from '@/lib/someday';
@@ -35,7 +39,21 @@ import { useTheme } from '@/lib/theme';
 
 // `ideas` is every idea the group still has on a list, for the ones near this idea's place.
 // `blocked` is who the person looking has blocked, or null when blocking is not set up (update 041).
-type Thread = { idea: Idea | null; members: Member[]; lists: List[]; ideas: Idea[]; comments: Comment[]; reactions: CommentReaction[]; checkIns: CheckIn[] | null; blocked: string[] | null };
+// `poll` is the poll that holds the idea, when one does, and `made` says the idea was made for that
+// poll and so has no list of its own yet.
+type Thread = {
+  idea: Idea | null;
+  members: Member[];
+  lists: List[];
+  ideas: Idea[];
+  comments: Comment[];
+  reactions: CommentReaction[];
+  checkIns: CheckIn[] | null;
+  blocked: string[] | null;
+  poll: Poll | null;
+  made: boolean;
+};
+const NOTHING: Thread = { idea: null, members: [], lists: [], ideas: [], comments: [], reactions: [], checkIns: null, blocked: null, poll: null, made: false };
 
 // The corners of the card the idea is shown on, which its picture is cut to.
 const RADIUS = 26;
@@ -77,11 +95,17 @@ const FINGER = Platform.OS !== 'web' || TOUCH_WEB;
  *
  * When a comment arrives, your own or someone else's while you are looking, the page slides down
  * to it. The page opens at the top, on the idea, and does not slide for the comments already there.
+ *
+ * An idea that is an option in a poll (src/lib/polls.ts) opens here from the poll, and says so in
+ * a line at the top that goes back to the poll. Everything else about it works as on any idea.
+ * Once its poll is closed and it did not win, that line has "Put on a list" under it, which asks
+ * which list and makes it an ordinary idea.
  */
 export default function IdeaComments() {
   const { colors } = useTheme();
   // `write` is there when "Add a comment" was tapped on the idea's card: the box is then ready to type in.
-  const { id, idea: ideaId, write } = useLocalSearchParams<{ id: string; idea?: string; write?: string }>();
+  // `from` is "poll" when the page was opened from the poll the idea is an option in, which is then one step back.
+  const { id, idea: ideaId, write, from } = useLocalSearchParams<{ id: string; idea?: string; write?: string; from?: string }>();
   const { userId } = useSession();
   const [thread, setThread] = useState<Thread | undefined>(undefined);
   const [now, setNow] = useState(() => new Date());
@@ -101,6 +125,9 @@ export default function IdeaComments() {
   // The person being asked about on "Block Sam?", and the comments from blocked people that "Show" has opened.
   const [blocking, setBlocking] = useState<Person | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
+  // "Put on a list", for an option a closed poll still holds: whether the lists are on show, and the one chosen.
+  const [putting, setPutting] = useState(false);
+  const [toList, setToList] = useState<string | null>(null);
   const notifyRef = useRef<() => void>(() => {});
   // The comment that has just arrived, which the page slides down to, and the comments the last
   // look found, by idea, to tell an arrival by.
@@ -117,7 +144,7 @@ export default function IdeaComments() {
     try {
       const [group, comments, reactions] = await Promise.all([fetchGroup(id), fetchComments(ideaId), fetchCommentReactions(ideaId)]);
       // Deleted on that form: on back to the group, not to a page that says the idea has gone.
-      if (fromEdit && group && !group.ideas.some((i) => i.id === ideaId)) {
+      if (fromEdit && group && !findIdea(group, ideaId)) {
         if (router.canGoBack()) router.back();
         else router.replace(`/group/${id}` as never);
         return;
@@ -126,12 +153,25 @@ export default function IdeaComments() {
       const came = arrived(known.current?.idea === ideaId ? known.current.ids : null, ids);
       known.current = { idea: ideaId, ids };
       if (came) setNewest(came);
-      setThread({ idea: group?.ideas.find((i) => i.id === ideaId) ?? null, members: group?.members ?? [], lists: group?.lists ?? [], ideas: group?.ideas ?? [], comments, reactions, checkIns: group?.checkIns ?? null, blocked: group?.blocked ?? null });
+      // On a list, or held by a poll: either way it has a page.
+      const found = findIdea(group, ideaId);
+      setThread({
+        idea: found,
+        members: group?.members ?? [],
+        lists: group?.lists ?? [],
+        ideas: group?.ideas ?? [],
+        comments,
+        reactions,
+        checkIns: group?.checkIns ?? null,
+        blocked: group?.blocked ?? null,
+        poll: pollHolding(group?.polls?.polls ?? [], found),
+        made: Boolean(found?.poll_id && group?.polls?.options.some((option) => option.poll_id === found.poll_id && option.idea_id === found.id && option.made)),
+      });
       setNow(new Date());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the comments.');
-      setThread((current) => current ?? { idea: null, members: [], lists: [], ideas: [], comments: [], reactions: [], checkIns: null, blocked: null });
+      setThread((current) => current ?? NOTHING);
     }
   }, [id, ideaId]);
 
@@ -253,6 +293,22 @@ export default function IdeaComments() {
     }
   };
 
+  // Put an option that a closed poll still holds on a list. It is an ordinary idea from then on.
+  const putOnList = async (listId: string) => {
+    if (!ideaId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await releasePollOption(ideaId, listId);
+      setPutting(false);
+      await changed();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not put it on that list. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const back = () => (router.canGoBack() ? router.back() : router.replace(`/group/${id}` as never));
   const openEdit = () => {
     atEdit.current = true;
@@ -288,7 +344,14 @@ export default function IdeaComments() {
   const picture = shown && broken !== shown ? shown : null;
   // Who to credit, when the picture is a photo found by search.
   const credit = picture ? cardCredit(idea) : null;
-  const listName = lists.find((l) => l.id === idea.list_id)?.name ?? null;
+  // A poll holds it: it shows in the poll, and has no votes, date or "Plan it" until it is on a list.
+  const inPoll = isHeld(idea);
+  const poll = thread.poll;
+  const closed = Boolean(poll?.closed_at);
+  // An option made for a poll is kept on the poll's list while it is held, but it is not on that list for anyone to see.
+  const listName = inPoll && thread.made ? null : (lists.find((l) => l.id === idea.list_id)?.name ?? null);
+  // Where "Put on a list" starts: the list the poll's winner went on, if it is still there.
+  const putOn = toList && lists.some((l) => l.id === toList) ? toList : (lists.find((l) => l.id === poll?.list_id)?.id ?? lists[0]?.id ?? null);
   const adder = idea.added_by === userId ? 'you' : (who(idea.added_by ?? '')?.name ?? 'someone');
   // Marked as done on a checklist: said under the idea's name, with who marked it.
   const doneLine = idea.checked_at ? doneWords(idea.checked_at, idea.checked_by ? (idea.checked_by === userId ? 'you' : (who(idea.checked_by)?.name ?? 'someone')) : null, now) : null;
@@ -329,6 +392,46 @@ export default function IdeaComments() {
         </>
       }>
       <TopBar title="Comments" backTo={`/group/${id}`} />
+      {/* An option in a poll says so first, and that line goes to the poll. */}
+      {inPoll ? (
+        <Card style={{ gap: 10, borderWidth: 2, borderColor: colors.accent }}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={poll ? `An option in the poll: ${poll.question}. Open the poll.` : 'An option in a poll'}
+            disabled={!poll}
+            onPress={() => (!poll ? undefined : from === 'poll' && router.canGoBack() ? router.back() : router.push(`/group/${id}/poll?poll=${poll.id}` as never))}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, opacity: pressed ? 0.7 : 1 })}>
+            <ActionIcon name="poll" size={22} color={colors.accentText} />
+            <T size={15} weight="medium" style={{ flex: 1, minWidth: 0 }}>
+              {poll ? (closed ? 'An option in the closed poll: ' : 'An option in the poll: ') : 'An option in a poll.'}
+              {poll ? (
+                <T size={15} weight="extra">
+                  {poll.question}
+                </T>
+              ) : null}
+            </T>
+            {poll ? <ForwardIcon color={colors.textMuted} /> : null}
+          </Pressable>
+          {closed ? (
+            <>
+              <T size={14} weight="medium" color={colors.textMuted}>
+                It did not win, so it stays with the poll, off your lists.
+              </T>
+              {putting && putOn ? (
+                <>
+                  <ListChooser all={lists} lists={lists} chosenId={putOn} onChoose={setToList} />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button label="Not now" kind="soft" small onPress={() => setPutting(false)} style={{ flex: 1 }} />
+                    <Button label="Put it there" small busy={busy} onPress={() => void putOnList(putOn)} style={{ flex: 1 }} />
+                  </View>
+                </>
+              ) : (
+                <Button label="Put on a list" kind="outline" small disabled={lists.length === 0} onPress={() => setPutting(true)} />
+              )}
+            </>
+          ) : null}
+        </Card>
+      ) : null}
       {/* A done idea has the same green edge here as on its list. */}
       <Card style={[{ padding: 0, gap: 0, borderRadius: RADIUS }, doneLine ? { borderWidth: 2, borderColor: colors.done } : null]}>
         {picture ? (

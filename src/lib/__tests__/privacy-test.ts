@@ -91,8 +91,9 @@ describe('the privacy policy', () => {
   });
 
   it('says what a report keeps, who sees it, and that it outlives what it is about', () => {
-    expect(words).toContain('If you report an idea, a comment or a person: your report');
+    expect(words).toContain('If you report an idea, a comment, a person or a poll: your report');
     expect(words).toContain('A report also keeps a copy of what was reported');
+    expect(words).toContain("or a poll's question");
     expect(words).toContain('A report is seen only by the people who run SomeDaisy');
     expect(words).toContain('Nobody in the group is told who sent it');
     // The page for the people who run the app shows what people wrote in this one case.
@@ -100,6 +101,18 @@ describe('the privacy policy', () => {
     expect(words).toContain('until a year after we have dealt with it');
     expect(words).toContain('It stays when the thing reported, the group or an account is deleted');
     expect(words).toContain('The one thing that stays after a group or an account is deleted is a report');
+  });
+
+  it('says what a poll keeps, who sees a vote and when, and what goes with an account', () => {
+    expect(words).toContain('If your group runs a poll: its question, its options, who started it and who closed it, that you voted, and what you chose');
+    expect(words).toContain('The people in your group see that you have voted as soon as you do');
+    expect(words).toContain('They see what you chose once they have voted themselves, and everyone in the group sees it once the poll is closed');
+    expect(words).toContain('Your votes are removed if you leave the group');
+    expect(words).toContain('so that you are not nudged about the same poll more than once a day');
+    expect(words).toContain('your votes in polls');
+    expect(words).toContain('and so do polls you started');
+    // A notification about a poll carries its question through the company that delivers it.
+    expect(words).toContain('the question of a poll');
   });
 
   it('says what a block and a mute keep, that only you see them, and that they go with your account', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
@@ -32,6 +32,9 @@ const BOX = 48;
  *
  * Without `onMap` there is no map button: it is there once the group has an idea with a place.
  * It is filled in the button colour, where its neighbours are plain, so that it is found.
+ *
+ * `ring` is for the practice map only (src/components/tour-map.tsx), which draws this very
+ * heading and puts its mark round the map button (see `ring` on the idea's card).
  */
 export function IdeasHeading({
   find,
@@ -41,6 +44,7 @@ export function IdeasHeading({
   listsLabel,
   onLists,
   onMap,
+  ring,
 }: {
   find: string;
   onFind?: (typed: string) => void;
@@ -52,9 +56,11 @@ export function IdeasHeading({
   onLists: () => void;
   /** Open the map of the group's ideas. */
   onMap?: () => void;
+  ring?: (drawn: ReactNode) => ReactNode;
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
+  const map = onMap ? <RoundIcon icon="map" size={18} label="See ideas on a map" filled onPress={onMap} /> : null;
 
   if (onFind && (open || find)) {
     return (
@@ -88,7 +94,7 @@ export function IdeasHeading({
       {/* The circles are smaller than their tap targets, so the row is pulled out until the last circle's edge is on the page's own. */}
       <View style={{ flexDirection: 'row', marginRight: -(TAP - CIRCLE) / 2 }}>
         {onFind ? <RoundIcon icon="search" size={17} label={searchLabel} onPress={() => setOpen(true)} /> : null}
-        {onMap ? <RoundIcon icon="map" size={18} label="See ideas on a map" filled onPress={onMap} /> : null}
+        {map && ring ? ring(map) : map}
         <RoundIcon icon="lists" size={18} label={listsLabel} onPress={onLists} />
       </View>
     </View>

@@ -41,7 +41,7 @@ export const SECTIONS: Section[] = [
   {
     title: 'What is not allowed',
     blocks: [
-      'Do not put any of these into SomeDaisy, whether in an idea, a note, a comment, a picture, a link, the name of a group or a list, or your own name:',
+      'Do not put any of these into SomeDaisy, whether in an idea, a note, a comment, a picture, a link, the question of a poll, the name of a group or a list, or your own name:',
       [
         'Anything against the law, or that helps someone break it.',
         'Threats, bullying or harassment.',
@@ -64,7 +64,7 @@ export const SECTIONS: Section[] = [
   {
     title: 'Reporting, and what we do about it',
     blocks: [
-      `If someone in one of your groups adds something that breaks these terms, report it from inside SomeDaisy. "Report" is in an idea's menu, under the emoji you react to a comment with, and behind the three dots beside each person in a group's settings. You can also write to ${CONTACT}. We read every report.`,
+      `If someone in one of your groups adds something that breaks these terms, report it from inside SomeDaisy. "Report" is in an idea's menu, under the emoji you react to a comment with, behind the three dots on a poll, and behind the three dots beside each person in a group's settings. You can also write to ${CONTACT}. We read every report.`,
       'A report comes to us with a copy of what was reported. Nobody in the group is told who sent it, or that it was sent. To look into it we may need to look at what else was added to that group.',
       'You do not have to wait for us. You can block someone in one of your groups: tap the three dots beside their name in the group\'s settings, or "Block" under a comment they wrote. Once you block them, you get no notifications about what they do, their comments are folded away, and the words they add to a daily challenge are hidden. They are not told, and nothing changes for anyone else. Their ideas stay, since ideas belong to the group.',
       'You can also leave any group, and a group\'s owner can remove someone from it and replace its invite link, which stops the old link working.',

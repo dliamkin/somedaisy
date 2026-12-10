@@ -76,7 +76,7 @@ export default function Notifications() {
           <View style={{ height: 1, backgroundColor: colors.line }} />
           <Choice
             title="Nudges"
-            detail="When a friend waters an idea in the garden that you have not voted on, or is finding a day for one: asking when you are free, answering when you asked, or picking the day. And for a daily challenge: when a friend adds their day, an 8 PM reminder if you have not added yours, and who won."
+            detail="When a friend waters an idea in the garden that you have not voted on, or is finding a day for one: asking when you are free, answering when you asked, or picking the day. For a poll: when a friend starts one, nudges you to vote, or closes it with a winner. And for a daily challenge: when a friend adds their day, an 8 PM reminder if you have not added yours, and who won."
             value={settings.nudges}
             onChange={(nudges) => change({ ...settings, nudges })}
           />
