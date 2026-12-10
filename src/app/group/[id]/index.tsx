@@ -142,8 +142,8 @@ export default function GroupScreen() {
   }, [id]);
 
   // Live updates: a "something changed" signal arrives on the group's channel, and the group is
-  // loaded again. The database sends one with every change (update 016), whoever made it. The
-  // phone that made the change sends one too, which is all there is before that update is run.
+  // loaded again. The database sends one with every change (update 016), whoever made it, and
+  // only people in the group can listen (update 045, see `src/lib/live.ts`).
   // Signals that arrive together are answered with one load.
   useEffect(() => {
     if (!supabase || !id) return;

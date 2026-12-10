@@ -2042,21 +2042,64 @@ refreshing. The group's page listens on a channel of Supabase's Realtime for a "
 changed" signal and loads the group again when one arrives. The signal carries no data, so who
 may read what is still decided by the usual loading.
 
-The signal is sent twice over. The database sends it as part of saving any change to the group
+The database sends the signal as part of saving any change to the group
 (`supabase/updates/016-live-updates.sql`), so it does not depend on the phone that made the
-change. That phone also sends one itself, which is all there is until update 016 is run.
-Signals that arrive together are answered with one load (`src/lib/live.ts`).
+change. Signals that arrive together are answered with one load (`src/lib/live.ts`).
 
 The garden opens on top of the group's page and listens to the same channel. Supabase hands out one
 channel for each name, so the two screens share it through `listenToGroup` in `src/lib/live.ts`,
 which closes the channel only when the last of them has gone. A screen that makes a change tells
-the other one directly, since a channel does not play a signal back to the app that sent it.
+the other one directly. An idea's comments have a channel of their own (`listenToIdea`).
 
 A phone or a browser tab stops listening while it is in the background, so the group is also
 loaded again when the person comes back to it, and every 20 seconds while it is open. If
 Realtime is turned off or unreachable, nothing breaks: changes still save, and the 20 seconds
-is the fallback. The channels are public ones, so Realtime must allow public access (Supabase
-dashboard, Realtime, Settings).
+is the fallback.
+
+#### Signals for members only
+
+`supabase/updates/045-private-live-updates.sql` moves the signals to members-only channels. Run
+it after updates 016 and 026.
+
+- **Who may listen.** Realtime asks the database before it lets anyone onto a channel, through
+  a rule on its own table (`realtime.messages`). The rule says yes to a signed-in person for
+  `group:` and a group they are in, and for `idea:` and an idea in a group they are in
+  (`may_hear`). Anything else is a no.
+- **Who may send.** Only the database. No rule lets a person send, so on these channels the app
+  sends no signals of its own.
+- **How the app knows.** Before it opens a channel the app asks `may_hear`. If the database has
+  no such thing, the update has not been run, and the app uses the open channel as it did
+  before. After one yes it does not ask again until it is next started.
+- **Without the update** the channels are open ones. Anyone who has a group's id can listen for
+  its signal, which carries nothing, and can send one, which makes members' phones load the
+  group again. The phone that made a change sends a signal too, next to the database's.
+  Realtime must allow public access (Supabase dashboard, Realtime, Settings).
+
+To move over:
+
+1. Publish the website and the app. This build asks before it listens, and works the same as
+   before until step 2.
+2. Run update 045. It ends with one row, which should read "Live updates now go to members
+   only."
+3. Check it for real: sign in as two members of one group, on two phones or a phone and a
+   browser, and change something on one. It should show on the other within a second or two,
+   well before the 20 seconds.
+4. Once the phones have the new build, turn off "Allow public access" under Realtime, Settings
+   in the Supabase dashboard. From then on no open channel can be opened at all.
+
+A phone on an older build keeps listening on the open channel, where the database no longer
+sends after step 2. It is left with the 20-second reload until it is updated.
+
+If update 016 or 026 is ever run again, run update 045 again after it. They put the open signal
+back.
+
+Realtime checks the rule when a channel is opened and when a sign-in is renewed, which happens
+within the hour. Until then a person who has left a group, or been removed from it, can go on
+hearing that something changed. The signal carries nothing, and the database stops showing them
+the group at once, as it always has.
+
+The database's side is tested in `supabase/tests/private-live-updates.test.mjs`, against a
+stand-in for Realtime. The tests cannot reach the real Realtime, which is what step 3 is for.
 
 ### Inviting people
 
