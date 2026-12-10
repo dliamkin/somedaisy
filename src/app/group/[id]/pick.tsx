@@ -5,6 +5,7 @@ import { Switch, View } from 'react-native';
 import { PopIn, useReducedMotion } from '@/components/celebrate';
 import { Daisy } from '@/components/daisy';
 import { ListTile } from '@/components/list-tile';
+import { StartPollCard } from '@/components/poll-bits';
 import { Button, Card, Chip, ErrorNote, Loading, Screen, T, TopBar } from '@/components/ui';
 import { fetchGroup, type GroupData, type Idea } from '@/lib/data';
 import { optionsOf } from '@/lib/list-options';
@@ -245,17 +246,7 @@ export default function PickForUs() {
 
       {/* The other way to decide: put it to a vote. Not while a pick is being drawn out, and not before polls are set up. */}
       {spinning || group.polls === null ? null : (
-        <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <T size={16} weight="extra">
-              Can&apos;t agree?
-            </T>
-            <T size={14} color={colors.textMuted}>
-              Ask everyone.
-            </T>
-          </View>
-          <Button label="Start a poll" kind="outline" small onPress={() => router.push(`/group/${group.id}/new-poll${filter.listId ? `?list=${filter.listId}` : ''}` as never)} />
-        </Card>
+        <StartPollCard onStart={() => router.push(`/group/${group.id}/new-poll${filter.listId ? `?list=${filter.listId}` : ''}` as never)} />
       )}
     </Screen>
   );

@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, BackHandler, Easing, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,76 +8,51 @@ import { useSession } from '@/lib/session';
 import { avatarColors, useTheme } from '@/lib/theme';
 import {
   BACK_A_STEP,
-  canGoBack,
   endingFor,
   ENDINGS,
   KEEP_GOING,
   PRACTICE_BUTTONS,
   PRACTICE_IDEAS,
   PRACTICE_ME,
-  PRACTICE_RECAP,
-  PRACTICE_START,
-  practiceAfter,
   practiceCard,
   practiceCompletion,
   practiceDays,
   practiceFriends,
   practiceLook,
-  practiceSays,
-  STEP_COUNT,
-  stepLine,
-  stepsDone,
   tourIsDue,
   useTour,
   type Move,
   type Practice,
   type PracticeIdea,
 } from '@/lib/tour';
+import type { MapMove } from '@/lib/tour-map';
+import type { PollMove } from '@/lib/tour-poll';
+import { faceOf, MENU_BAR, MORE_TO_TRY, offered, ROUND_CARDS, roundSays, sittingAfter, sittingCanGoBack, sittingStart, stepsCount, type RoundName, type Sitting, type SittingMove } from '@/lib/tour-rounds';
 
+import { ActionIcon } from './action-icons';
 import { AvatarStack } from './avatar-stack';
 import { PopIn, SlideIn, useReducedMotion } from './celebrate';
 import { ComingUp } from './coming-up';
 import { Cover } from './cover';
 import { SeamPill } from './cover-page';
-import { BackIcon, CheckIcon, Daisy } from './daisy';
+import { BackIcon, CheckIcon, Daisy, ForwardIcon } from './daisy';
 import { IdeaCard, type CardButton } from './idea-card';
 import { ListTile } from './list-tile';
 import { YouDidIt } from './together';
+import { Glow, NATIVE, nothing, RING, RING_GAP, RING_OFF, RING_ROOM, RING_SPREAD, SHORT, ShowContext, TapLine, type Person, type Spot } from './tour-bits';
+import { MapScene } from './tour-map';
+import { PollFoot, pollHasFoot, PollScene } from './tour-poll';
 import { Button, Card, Chip, CircleButton, GUTTER, T } from './ui';
 
 // The pretend group's garden is the real garden, whose drawing code is large. It is fetched when
-// the round reaches it, and not with the first page of the website.
+// the round reaches it, and not with the first page of the website. The same goes for the
+// pretend group's map, which is the real map.
 const PracticeGarden = lazy(() => import('./tour-garden'));
-
-// Fading can run off the main thread on phones. The web has no such thing.
-const NATIVE = Platform.OS !== 'web';
-
-// The ring round the button to tap: how thick it is, how far it stands off the button, and how
-// far its echo spreads before it has faded.
-const RING = 3;
-const RING_OFF = 4;
-const RING_SPREAD = 10;
-// The space between two buttons that can both wear the ring, so one's ring never touches the other.
-const RING_ROOM = (RING_OFF + RING) * 2;
-// A screen shorter than this gets smaller words and tighter cards, so the button to tap is on it
-// without scrolling. That is a small phone, and most phones' browsers with their bars showing.
-const SHORT = 700;
-
-/** A box on the screen that can be asked where it is. */
-type Spot = ComponentRef<typeof View>;
+const PracticeMap = lazy(() => import('./tour-map-view'));
 
 /**
- * How a button that glows asks the step it is on to bring it into view (see `show` in the round).
- * Outside a step that scrolls, such as under the garden, it asks nobody.
- */
-const ShowContext = createContext<(button: Spot | null) => void>(() => {});
-
-/** Someone in the pretend group: the newcomer, or one of the two pretend friends. */
-type Person = { user_id: string; name: string; color: string; photo: string | null };
-
-/**
- * The practice round, over whatever screen is open: by itself for someone who has just picked
- * their name for the first time, and when it is asked for from the account screen. Nothing at all
+ * The tutorial, over whatever screen is open: by itself for someone who has just picked their
+ * name for the first time, and when it is asked for from the account screen. Nothing at all
  * otherwise.
  *
  * It is drawn inside the app, not as a screen of its own, so it has to be placed last in the
@@ -92,17 +67,26 @@ export function Tour() {
 }
 
 /**
- * The round itself. The words at the top say what the step is and name the one button to tap.
- * That button glows, and tapping it is what moves the round on: there is no "Next". The buttons
- * are the app's own, with the words they have in a real group, so what is learned here is found
- * again there. The idea is on the app's own card too (`IdeaCard`), and its plan is under the
- * app's own "Coming up", so the round looks like a group's page whatever that comes to look like. "Skip" at the top leaves from any step, as does the Escape key. The back arrow
- * beside it, which is the app's own, goes to the step before, from every step but the first, and
- * from the last page too. The phone's back button does the same, and leaves from the first step.
+ * The tutorial itself: three practice rounds, one on show at a time (src/lib/tour-rounds.ts).
+ * A newcomer is put straight into the first, the basics. Someone who asked for the tutorial gets
+ * a page that offers all three. The last page of a round offers the others, under "More to try".
  *
- * The last step is the garden. The button that opens one on a group's page is tapped, and the
- * pretend group's garden fills the round from the words down, with the button that leaves it
- * pinned under it.
+ * In a round, the words at the top say what the step is and name the one button to tap. That
+ * button glows, and tapping it is what moves the round on: there is no "Next". The buttons are
+ * the app's own, with the words they have in a real group, so what is learned here is found
+ * again there. What they are on is the app's own too: an idea is on the app's own card
+ * (`IdeaCard`) and its plan under the app's own "Coming up", a poll is drawn by the pieces of a
+ * poll's page, and the map is the map. So a round looks like a group's page whatever that comes
+ * to look like.
+ *
+ * "Skip" at the top leaves a round from any step: back to the page that offered it, and out of
+ * the tutorial when there is none. The Escape key leaves the tutorial. The back arrow beside
+ * "Skip", which is the app's own, goes to the step before, and from a round's first step to the
+ * page that offered it. The phone's back button does the same, and leaves the tutorial where the
+ * arrow has nowhere to go.
+ *
+ * The last step of the basics is the garden, and the last of the practice map is the map. Each
+ * fills the round from the words down, with the button that leaves it pinned under it.
  */
 function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void }) {
   const { colors } = useTheme();
@@ -113,8 +97,9 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
   const path = usePathname();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const { profile } = useSession();
-  const [practice, setPractice] = useState<Practice>(PRACTICE_START);
-  // One moment for the whole round, so the days on offer do not change under a finger.
+  // Where the tutorial is: the page on show, and each round's own place.
+  const [sitting, setSitting] = useState<Sitting>(() => sittingStart(asked));
+  // One moment for the whole tutorial, so the days on offer do not change under a finger.
   const [now] = useState(() => new Date());
   const [shown] = useState(() => new Animated.Value(0));
   // "Eh" was tapped where "I'm in" was asked for. It is a fair answer, so the round says so.
@@ -137,17 +122,24 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
     return () => run.stop();
   }, [reduced, shown]);
 
-  const move = useCallback((tap: Move) => {
+  const go = useCallback((step: SittingMove) => {
     setNudged(false);
-    setPractice((round) => practiceAfter(round, tap));
+    setSitting((was) => sittingAfter(was, step));
   }, []);
+  // A tap inside the round of that name.
+  const move = useCallback((tap: Move) => go({ do: 'basics', tap }), [go]);
+  const pollMove = useCallback((tap: PollMove) => go({ do: 'poll', tap }), [go]);
+  const mapMove = useCallback((tap: MapMove) => go({ do: 'map', tap }), [go]);
 
-  const backable = canGoBack(practice);
+  const backable = sittingCanGoBack(sitting);
+  // "Skip" goes back to the page that offered this round. With no such page it leaves the tutorial.
+  const leaves = sittingAfter(sitting, { do: 'leave' }) !== sitting;
+  const leave = () => (leaves ? go({ do: 'leave' }) : onClose());
 
   useEffect(() => {
-    // The phone's back button undoes a step, and leaves the round where there is nothing to undo.
+    // The phone's back button undoes a step, and leaves the tutorial where there is nothing to undo.
     const press = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (backable) move({ do: 'back' });
+      if (backable) go({ do: 'back' });
       else onClose();
       return true;
     });
@@ -160,9 +152,22 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
       press.remove();
       document.removeEventListener('keydown', onKey);
     };
-  }, [backable, move, onClose]);
+  }, [backable, go, onClose]);
 
-  const { at } = practice;
+  const { on } = sitting;
+  const practice = sitting.basics;
+  // Where the round on show is. Null for the two that are not.
+  const at = on === 'basics' ? practice.at : null;
+  const pollAt = on === 'poll' ? sitting.poll.at : null;
+  const mapAt = on === 'map' ? sitting.map.at : null;
+
+  // The pretend group: the newcomer as they just made themselves, and two friends in other colours.
+  const me: Person = { user_id: PRACTICE_ME, name: profile?.name ?? 'You', color: profile?.color ?? avatarColors[0], photo: profile?.photo_url ?? null };
+  const spare = avatarColors.filter((color) => color !== me.color);
+  const names = practiceFriends(profile?.name);
+  const friends: Person[] = names.map((name, i) => ({ user_id: name, name, color: spare[i % spare.length], photo: null }));
+  const people = [me, ...friends];
+  const face = faceOf(sitting, names);
 
   // Each step starts at its top. Where a step is taller than the screen (a small phone, or very
   // large text), the button to tap can be below the bottom edge: the idea's card is the app's own,
@@ -175,13 +180,16 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
   // back after the round has moved on is not acted on.
   const asking = useRef(new Set<Spot>());
   const turn = useRef(0);
+  // Marking an option in the practice poll is the one tap that leaves the page where it is: on a
+  // small phone the options are below the words, and the mark that was just made has to stay in view.
+  const stepKey = on === 'poll' && sitting.poll.at === 'save' ? 'poll-vote' : face.key;
   useLayoutEffect(() => {
     turn.current += 1;
     asking.current = new Set();
     scrolledTo.current = 0;
     movedTo.current = 0;
     page.current?.scrollTo({ y: 0, animated: false });
-  }, [at]);
+  }, [stepKey]);
   const bringUp = useCallback((button: Spot) => {
     const within = frame.current;
     const asked = turn.current;
@@ -215,8 +223,11 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
   // What is on the step can change height after it is first drawn (the words' font arriving, a
   // button moving to a line of its own), which moves a button without it being placed afresh.
   const settled = useCallback(() => asking.current.forEach(bringUp), [bringUp]);
-  const finished = stepsDone(at);
-  const end = at === 'end';
+
+  const menu = on === 'menu';
+  const { end } = face;
+  // The rounds this page offers: all of them on the page that offers the rounds, and on a last page the ones not yet finished.
+  const rounds = offered(sitting);
   const ending = ENDINGS[endingFor(asked, path)];
   const finish = () => {
     onClose();
@@ -224,20 +235,18 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
     if (endingFor(asked, path) === 'start') router.push('/new-group');
   };
 
-  // The pretend group: the newcomer as they just made themselves, and two friends in other colours.
-  const me: Person = { user_id: PRACTICE_ME, name: profile?.name ?? 'You', color: profile?.color ?? avatarColors[0], photo: profile?.photo_url ?? null };
-  const spare = avatarColors.filter((color) => color !== me.color);
-  const names = practiceFriends(profile?.name);
-  const friends: Person[] = names.map((name, i) => ({ user_id: name, name, color: spare[i % spare.length], photo: null }));
-  const says = practiceSays(practice, names);
   // The idea's card stays put while it is voted on, so that is one scene. The words over it change.
   // Picking the day is another, as it is another page in a real group, and the plan a third.
-  const scene = at === 'add' ? 'add' : at === 'day' ? 'day' : at === 'done' || at === 'cheer' ? 'plan' : at === 'garden' ? 'door' : 'idea';
+  const scene = at === null ? null : at === 'add' ? 'add' : at === 'day' ? 'day' : at === 'done' || at === 'cheer' ? 'plan' : at === 'garden' ? 'door' : 'idea';
+  // In the same way a poll's options stay put while one is marked and the vote is saved.
+  const sceneKey = on === 'poll' ? `poll-${pollAt === 'save' ? 'vote' : pollAt}` : on === 'map' ? `map-${mapAt}` : `basics-${scene}`;
+  // The garden and the map each fill the round from the words down.
   const yard = at === 'yard';
+  const mapped = mapAt === 'look';
 
   // The words arrive afresh at every step, and are read out as they do.
   const words = (
-    <SlideIn key={at === 'cheer' ? 'done' : at}>
+    <SlideIn key={face.key}>
       <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
         {end ? (
           <PopIn style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
@@ -245,63 +254,76 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
           </PopIn>
         ) : null}
         <T size={compact ? 26 : 30} weight="black" style={{ lineHeight: compact ? 30 : 34, letterSpacing: -0.5 }}>
-          {says.title}
+          {face.title}
         </T>
         <T size={compact ? 15 : 17} weight="medium" color={colors.textMuted} style={{ lineHeight: compact ? 21 : 24 }}>
-          {says.words}
+          {face.words}
         </T>
-        {says.tap ? <TapLine words={says.tap} /> : null}
+        {face.tap ? <TapLine words={face.tap} /> : null}
       </View>
     </SlideIn>
   );
+
+  const roundCards = rounds.map((round) => <RoundCard key={round} round={round} compact={compact} onOpen={() => go({ do: 'open', round })} />);
 
   return (
     <Animated.View testID="practice-round" accessibilityViewIsModal style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, opacity: shown }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingTop: insets.top + 12, paddingBottom: insets.bottom > 0 ? insets.bottom + 4 : 12 }}>
         <View style={{ paddingHorizontal: GUTTER, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
-            {/* The app's own back arrow, where every screen has it. Not at the first step, which has nothing before it. */}
+            {/* The app's own back arrow, where every screen has it. Not where there is nothing before this page. */}
             {backable ? (
-              <CircleButton label={BACK_A_STEP} onPress={() => move({ do: 'back' })}>
+              <CircleButton label={BACK_A_STEP} onPress={() => go({ do: 'back' })}>
                 <BackIcon />
               </CircleButton>
             ) : null}
             {/* Always on show, so nobody takes the pretend group for something they have made. */}
             <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.today }}>
               <T size={13} weight="extra" lines={1}>
-                Practice round
+                {menu ? MENU_BAR.pill : 'Practice round'}
               </T>
             </View>
             <View style={{ flex: 1 }} />
             {end ? null : (
-              <Pressable accessibilityRole="button" accessibilityLabel="Skip the practice round" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 12, opacity: pressed ? 0.6 : 1 })}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={menu ? MENU_BAR.closeSays : 'Skip the practice round'}
+                onPress={leave}
+                hitSlop={8}
+                style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 12, opacity: pressed ? 0.6 : 1 })}>
                 <T size={15} weight="extra" color={colors.link}>
-                  Skip
+                  {menu ? MENU_BAR.close : 'Skip'}
                 </T>
               </Pressable>
             )}
           </View>
-          {/* One piece of the bar for each step: filled once done, pink for the one on show. */}
-          <View accessible accessibilityLabel={stepLine(at)} style={{ gap: 6 }}>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {Array.from({ length: STEP_COUNT }, (_, i) => (
-                <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < finished ? colors.button : i === finished ? colors.accent : colors.line }} />
-              ))}
+          {/* One piece of the bar for each step of the round: filled once done, pink for the one on show. */}
+          {face.steps ? (
+            <View accessible accessibilityLabel={face.steps.line} style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {Array.from({ length: face.steps.of }, (_, i) => (
+                  <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < (face.steps?.done ?? 0) ? colors.button : i === face.steps?.done ? colors.accent : colors.line }} />
+                ))}
+              </View>
+              <T size={13} weight="extra" color={colors.textMuted}>
+                {face.steps.line}
+              </T>
             </View>
-            <T size={13} weight="extra" color={colors.textMuted}>
-              {stepLine(at)}
-            </T>
-          </View>
+          ) : null}
         </View>
 
-        {yard ? (
-          // The garden does not scroll: it takes all the room the words leave, from edge to edge.
+        {yard || mapped ? (
+          // The garden and the map do not scroll: each takes all the room the words leave, from edge to edge.
           <View style={{ flex: 1, paddingTop: compact ? 10 : 14, gap: compact ? 10 : 14 }}>
             <View style={{ paddingHorizontal: GUTTER }}>{words}</View>
             <View style={{ flex: 1, minHeight: 0 }}>
               <Suspense fallback={null}>
-                {/* A device that cannot draw the garden goes on to the last page, which still says a group has one. */}
-                <PracticeGarden practice={practice} leaves={[me.color, ...friends.map((friend) => friend.color)]} now={now} onFailed={() => move({ do: 'seen', failed: true })} />
+                {/* A device that cannot draw one goes on to the last page, which still says a group has it. */}
+                {yard ? (
+                  <PracticeGarden practice={practice} leaves={people.map((person) => person.color)} now={now} onFailed={() => move({ do: 'seen', failed: true })} />
+                ) : (
+                  <PracticeMap practice={sitting.map} now={now} onFailed={() => mapMove({ do: 'seen', failed: true })} />
+                )}
               </Suspense>
             </View>
           </View>
@@ -320,38 +342,51 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
           contentContainerStyle={{ flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: compact ? 10 : 14, paddingBottom: 16, gap: compact ? 14 : 18 }}>
           {words}
 
-          {end ? (
-            <Card style={{ padding: compact ? 14 : 18, gap: compact ? 10 : 14 }}>
-              {PRACTICE_RECAP.map((line) => (
-                <View key={line.title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.button, alignItems: 'center', justifyContent: 'center' }}>
-                    <CheckIcon size={14} />
+          {menu ? (
+            <View style={{ gap: 10 }}>{roundCards}</View>
+          ) : end ? (
+            <>
+              <Card style={{ padding: compact ? 14 : 18, gap: compact ? 10 : 14 }}>
+                {face.recap.map((line) => (
+                  <View key={line.title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.button, alignItems: 'center', justifyContent: 'center' }}>
+                      <CheckIcon size={14} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                      <T size={16} weight="extra">
+                        {line.title}
+                      </T>
+                      <T size={14} weight="medium" color={colors.textMuted}>
+                        {line.words}
+                      </T>
+                    </View>
                   </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <T size={16} weight="extra">
-                      {line.title}
-                    </T>
-                    <T size={14} weight="medium" color={colors.textMuted}>
-                      {line.words}
-                    </T>
-                  </View>
+                ))}
+              </Card>
+              {/* The other rounds, for anyone who wants them. Nobody has to: the button that goes on is at the foot. */}
+              {rounds.length > 0 ? (
+                <View style={{ gap: 10 }}>
+                  <T size={15} weight="black">
+                    {MORE_TO_TRY}
+                  </T>
+                  {roundCards}
                 </View>
-              ))}
-            </Card>
+              ) : null}
+            </>
           ) : (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <AvatarStack members={[me, ...friends]} size={compact ? 26 : 30} ring={colors.background} />
+                <AvatarStack members={people} size={compact ? 26 : 30} ring={colors.background} />
                 <T size={compact ? 13 : 14} weight="extra" lines={2} style={{ flex: 1, minWidth: 0 }}>
                   Your pretend group: you, {friends[0].name} and {friends[1].name}
                 </T>
               </View>
-              <SlideIn key={scene} style={{ gap: compact ? 10 : 14 }}>
+              <SlideIn key={sceneKey} style={{ gap: compact ? 10 : 14 }}>
                 {scene === 'add' ? <AddScene compact={compact} onAdd={(idea) => move({ do: 'add', idea })} /> : null}
                 {scene === 'idea' || scene === 'plan' ? (
                   <CardScene
                     practice={practice}
-                    people={[me, ...friends]}
+                    people={people}
                     nudged={nudged}
                     now={now}
                     onIn={() => move({ do: 'in' })}
@@ -361,7 +396,9 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
                   />
                 ) : null}
                 {scene === 'day' && practice.idea ? <DayScene title={practice.idea.title} now={now} onDay={(when) => move({ do: 'day', when })} /> : null}
-                {scene === 'door' ? <DoorScene people={[me, ...friends]} onGarden={() => move({ do: 'garden' })} /> : null}
+                {scene === 'door' ? <DoorScene people={people} onGarden={() => move({ do: 'garden' })} /> : null}
+                {on === 'poll' ? <PollScene practice={sitting.poll} people={people} now={now} compact={compact} onMove={pollMove} /> : null}
+                {on === 'map' ? <MapScene practice={sitting.map} people={people} now={now} compact={compact} onMove={mapMove} /> : null}
               </SlideIn>
             </>
           )}
@@ -371,7 +408,7 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
         )}
 
         <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 8 }}>
-          {end ? (
+          {menu ? null : end ? (
             <>
               <Button label={ending.button} onPress={finish} />
               {ending.next ? (
@@ -380,12 +417,15 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
                 </T>
               ) : null}
             </>
-          ) : yard ? (
+          ) : yard || mapped ? (
             <View style={{ padding: RING_OFF }}>
               <Glow>
-                <Button label={KEEP_GOING} onPress={() => move({ do: 'seen' })} />
+                <Button label={KEEP_GOING} onPress={() => (yard ? move({ do: 'seen' }) : mapMove({ do: 'seen' }))} />
               </Glow>
             </View>
+          ) : pollAt && pollHasFoot(pollAt) ? (
+            // A poll's buttons are pinned to the foot of its page, so that is where they are here.
+            <PollFoot practice={sitting.poll} onMove={pollMove} />
           ) : (
             <T size={13} color={colors.textMuted} center>
               {compact ? 'Practice only. Nothing here is saved.' : 'The glowing button is the one to tap. Nothing here is saved or sent to anyone.'}
@@ -411,16 +451,33 @@ function PracticeRound({ asked, onClose }: { asked: boolean; onClose: () => void
   );
 }
 
-/** The one thing to do at this step, on a line of its own, behind a small ring like the one the button wears. */
-function TapLine({ words }: { words: string }) {
+/**
+ * One round, where it is offered: a picture for it, what it is called, a line about it and how
+ * many steps it has. Tapping anywhere on it opens the round at its first step.
+ */
+function RoundCard({ round, compact, onOpen }: { round: RoundName; /** Tighter, for a short screen. */ compact: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
+  const card = ROUND_CARDS[round];
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 }}>
-      <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: RING, borderColor: colors.accent }} />
-      <T size={17} weight="black" style={{ flex: 1, minWidth: 0 }}>
-        {words}
-      </T>
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={roundSays(round)} onPress={onOpen} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', padding: compact ? 10 : 14 }}>
+        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' }}>
+          {round === 'basics' ? <Daisy size={26} /> : <ActionIcon name={round === 'poll' ? 'poll' : 'map'} size={22} color={colors.accentText} />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <T size={16} weight="extra">
+            {card.title}
+          </T>
+          <T size={13} weight="medium" color={colors.textMuted}>
+            {card.words}
+          </T>
+          <T size={12} weight="extra" color={colors.textMuted}>
+            {stepsCount(card.steps)}
+          </T>
+        </View>
+        <ForwardIcon size={12} color={colors.link} />
+      </Card>
+    </Pressable>
   );
 }
 
@@ -459,12 +516,7 @@ function AddScene({ compact, onAdd }: { /** Tighter cards, for a short screen. *
   );
 }
 
-// A tap on a part of the card the round does not use: the menu, the comments, an emoji.
-const nothing = () => {};
-
-// The room a marked button keeps from the one beside it on the card, so its ring touches nothing.
-// The card's own buttons are closer together than the ring is wide.
-const RING_GAP = RING_OFF + RING + 1;
+// The card's own buttons are closer together than the ring is wide, so a marked one keeps some room from the one beside it.
 const ROOM: Record<CardButton, { marginLeft?: number; marginRight?: number }> = { in: { marginRight: RING_GAP }, plan: { marginLeft: RING_GAP }, finish: { marginLeft: RING_GAP } };
 
 /**
@@ -620,60 +672,3 @@ function DoorScene({ people, onGarden }: { people: Person[]; onGarden: () => voi
 
 // The pretend group's cover: the first of the ready-made looks.
 const DOOR_LOOK = { background: LOOKS[0].background, shape1: LOOKS[0].shape1, shape2: LOOKS[0].shape2 };
-
-/**
- * Marks the button to tap: a pink ring round it, and an echo of the ring that spreads and fades
- * over and over. It wraps the button and takes its shape, so the ring is always where the button
- * is, on any screen. For someone who wants less motion the ring keeps still. With `on` false the
- * button is left as it is.
- */
-function Glow({ children, on = true }: { children: ReactNode; on?: boolean }) {
-  const { colors } = useTheme();
-  const reduced = useReducedMotion();
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [echo] = useState(() => new Animated.Value(0));
-  const box = useRef<Spot>(null);
-  const show = useContext(ShowContext);
-
-  useEffect(() => {
-    if (!on || reduced !== false) return;
-    echo.setValue(0);
-    const spread = Animated.loop(Animated.timing(echo, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }));
-    spread.start();
-    return () => spread.stop();
-  }, [on, reduced, echo]);
-
-  const wide = size ? size.width + RING_OFF * 2 : 0;
-  const tall = size ? size.height + RING_OFF * 2 : 0;
-  const round = { position: 'absolute' as const, left: -RING_OFF, top: -RING_OFF, width: wide, height: tall, borderRadius: tall / 2, borderWidth: RING, borderColor: colors.accent };
-  return (
-    <View
-      ref={box}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        if (size?.width !== width || size?.height !== height) setSize({ width, height });
-        // Each time it is placed, the button to tap makes sure it can be seen.
-        if (on) show(box.current);
-      }}>
-      {children}
-      {on && size ? (
-        // Decoration only: a tap goes through to the button, and nothing here is read out.
-        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          {reduced === false ? (
-            <Animated.View
-              style={[
-                round,
-                {
-                  opacity: echo.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0] }),
-                  // A long button and a round one both spread by the same distance all the way round.
-                  transform: [{ scaleX: echo.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (RING_SPREAD * 2) / wide] }) }, { scaleY: echo.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + (RING_SPREAD * 2) / tall] }) }],
-                },
-              ]}
-            />
-          ) : null}
-          <View style={round} />
-        </View>
-      ) : null}
-    </View>
-  );
-}

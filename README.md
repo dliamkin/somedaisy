@@ -1213,6 +1213,39 @@ A last page goes over the five steps, and for a newcomer with no group its butto
 first group**, leads straight on to making one. For someone who came by an invite link it reads
 **Go to my group**, and for someone who opened the round again it reads **Done**.
 
+Those five steps are **the basics**, and they are the only round that opens by itself. Two
+shorter rounds teach what a group can also do, and nobody has to take them. The last page of a
+round offers the others under **More to try**, above the button that goes on, so a newcomer who
+has had enough taps **Start my first group** and is done. A round that has been finished since
+the tutorial was opened is not offered again.
+
+**Polls** (four steps) is the practice poll. It starts where a real poll starts, which people
+did not find by themselves: behind **Pick for us**.
+
+1. **Find where a poll starts**: the pretend group has three ideas and each person is in on a
+   different one. Tap **Pick for us** at the foot of its page, then **Start a poll** on the
+   card that says "Can't agree?".
+2. **Start the poll**: a new poll, filled in, with its question and the three ideas as its
+   options. Tap **Start the poll**.
+3. **Vote**: both friends have voted, and what they chose is hidden, as it is in a real poll
+   until you have voted. Tap an option, then **Save my vote**.
+4. **Close the poll**: how it stands, with the newcomer's choice ahead by two votes to one. Tap
+   **Close the poll**, and the closed poll shows what the group picked. **Keep going** leaves it.
+
+**The map** (three steps) is the practice map.
+
+1. **Give it a place**: three places that a search for a beach would find. Tap one.
+2. **Open the map**: the idea's card now says where it is, and the map button has appeared
+   beside "Ideas", which is when it appears in a real group. Tap it. **Map** on the card opens
+   it too.
+3. **Look round**: the pretend group's map opens, the real map (see "The map" above),
+   drawn from four made-up ideas in Barcelona, one of them with a date. Tapping a daisy moves in
+   on it, and a line at the foot says which idea it is. **Keep going** leaves it.
+
+The pretend places are well-known public spots whose positions come from OpenStreetMap. A map has
+to be of somewhere, and the round never asks where anyone is, so it cannot be of the newcomer's
+own town.
+
 The round was made this way because the tour it replaced, six pages of pictures with Next and
 Back, did not work: people did not know they had to press Next, the buttons ringed in the
 pictures could not be tapped, and at the end they still could not say what the app was for. So
@@ -1233,11 +1266,20 @@ the rules of the round are these, and a change to it should keep them:
   remembered to redraw them. Now a change to the card is a change to the round. The card takes
   one thing for the round's sake, `ring`, which is how the round puts its mark round one of the
   card's buttons. The card's other buttons (the menu, "+ emoji", the comments, "Change date",
-  "Calendar") are there as in a group and do nothing in the round.
+  "Calendar") are there as in a group and do nothing in the round. The two shorter rounds are
+  built the same way. The pretend poll is handed to the code that reads a real one (`viewPoll`)
+  and drawn by the pieces of a poll's page in `src/components/poll-bits.tsx` and by
+  `ClosedPoll`. The buttons at the foot of a group's page (`GroupFoot`), the card of places a
+  search finds (`FoundPlaces`) and the heading over a group's ideas (`IdeasHeading`) each take
+  the same `ring`, and the pretend pins are made by the code that makes a real group's
+  (`toPins`). Where a piece was only ever written inside a page, it was moved out to be shared
+  and not written twice.
 - The step is never moved further than it has to be. On a small phone the plan's card is taller
   than the room under the words, so the button that glows asks to be seen and the step moves up
   by just enough for it (`show` in `tour.tsx`). The line that names the button stays on screen
-  with it.
+  with it. A button that a real page pins to its foot (the two at the foot of a group's page,
+  and a poll's) is pinned to the foot of the round, so it is always on the screen. Marking an
+  option in the practice poll leaves the page where it is, so the mark stays in view.
 - It always says that it is practice: "Practice round" at the top, "Your pretend group" over the
   idea, and a line at the foot saying nothing is saved or sent. Nothing is: the round keeps what
   was tapped in memory and never talks to the database.
@@ -1247,19 +1289,33 @@ the rules of the round are these, and a change to it should keep them:
   a day, where a group's page for it has a calendar, a time and a button to save. And **We did
   it!** finishes the plan at once, where a group is asked to be sure first. The round pretends
   the day has come, so the plan reads "Today" and "Now" and its button is the filled **We did
-  it!**, not the quiet "Did it early" a plan has before its time.
+  it!**, not the quiet "Did it early" a plan has before its time. The shorter rounds are
+  simpler in the same way. The new poll and the search for a place are shown already filled in,
+  with nothing to type. **Close the poll** closes at once, where a group is asked to be sure.
+  Tapping the marked option again leaves it marked, where a real poll clears it. And the
+  practice map draws every daisy, where a real map draws ideas that are close together as one
+  daisy with a count.
 
 The garden's drawing code is large, so the round fetches it only when it reaches that step
 (`src/components/tour-garden.tsx`, loaded by `tour.tsx`), and the website's first page is no
-heavier for it. On a device that cannot draw the garden the round goes on to its last page. For
+heavier for it. The map is fetched the same way (`src/components/tour-map-view.tsx`). It needs
+the internet for its tiles, as every map in the app does. On a device that cannot draw the
+garden, or cannot reach the map, the round goes on to its last page. For
 someone whose device asks for less motion the garden stands still and nothing flies: the line at
 the foot says the done idea is framed in the house. The house stays shut in the round, and a tap
 on its door says what is inside.
 
-**Skip** at the top leaves from any step, as does the Escape key. **Redo the tutorial** opens
-the round again at any time. It is on the account screen and at the foot of a group's settings
-(`REDO_TOUR` in `src/lib/tour.ts`), and ends back on the page it was opened from. For someone whose device asks for less motion,
-the ring keeps still.
+**Skip** at the top leaves a round from any step. From a round that was opened under "More to
+try" it goes back to the last page that offered it, and otherwise it leaves the tutorial. The
+Escape key always leaves the tutorial.
+
+**Redo the tutorial** opens it again at any time. It is on the account screen and at the foot of
+a group's settings (`REDO_TOUR` in `src/lib/tour.ts`). It opens on a page that offers all three
+rounds, **Pick a round**, so someone who has used the app for a while can try only what is new
+to them. That page has **Close** where a round has "Skip". A round opened from it starts at its
+first step every time, and "Skip" and the back arrow lead back to it. The tutorial ends back on
+the page it was opened from. For someone whose device asks for less motion, the ring keeps
+still.
 
 A **back arrow** at the top left goes to the step before, for someone who wants another look at
 one. It was asked for by a tester who liked the round and wanted to see a step again. It is the
@@ -1269,7 +1325,10 @@ what that step chose, so another idea or another day can be picked. It never goe
 "You did it" screen, which is a moment: from the garden's button it goes to **We did it!**, and
 tapping that celebrates again. The phone's own back button does the same, and leaves the round
 from the first step. On a device that could not draw the garden, back from the last page stops
-at the garden's button (`canGoBack` and the "back" move in `src/lib/tour.ts`).
+at the garden's button (`canGoBack` and the "back" move in `src/lib/tour.ts`). The shorter
+rounds go back a step in the same way. From the first step of a round that another page
+offered, the arrow goes back to that page, so the only place with no arrow is the page the
+tutorial opened on.
 
 Whether the round is due is kept on the device, like the choice of light or dark mode: "due" from
 the moment a name is first picked until the round is finished or skipped, and "seen" after that.
@@ -1279,7 +1338,11 @@ in on a new phone to an account they already have. Nothing about it is kept in t
 
 The round is drawn over the screens and is not a screen of its own, so a newcomer who came by an
 invite link lands in their group underneath it. The steps, their words and what each tap leads
-to are in `src/lib/tour.ts`, and the drawing is `src/components/tour.tsx`.
+to are in `src/lib/tour.ts` for the basics, `src/lib/tour-poll.ts` for the practice poll and
+`src/lib/tour-map.ts` for the practice map. Which round is on show, which are on offer and
+where "Skip" and the back arrow lead are in `src/lib/tour-rounds.ts`. The drawing is
+`src/components/tour.tsx`, with the two shorter rounds' screens in `tour-poll.tsx` and
+`tour-map.tsx` and the ring in `tour-bits.tsx`.
 
 ### Points, stamps and the do-again shelf
 
@@ -2464,16 +2527,18 @@ private browser window or on another device.
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
 | `src/lib/polls.ts`, `src/lib/poll-page.ts`, `src/lib/poll-draft.ts`, `src/lib/poll-data.ts` | Polls: the rules for scores, order and ties, what a poll's page and card show, a poll before it is started, and the database functions that change one |
-| `src/components/poll-card.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: the card on a group's page, the rows and labels, the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
+| `src/components/poll-card.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: the card on a group's page, the rows and labels and the parts of a poll's page that the practice poll draws too (the question, the standings, the buttons at its foot, the "Can't agree?" card), the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
+| `src/components/group-foot.tsx` | The two buttons pinned to the foot of a group's page, "Pick for us" and "Add an idea" |
 | `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy: the rules and words, and the sheet that asks |
 | `src/lib/blocks.ts`, `src/components/block-sheet.tsx`, `src/app/blocked.tsx` | Blocking a person, for yourself only: the rules and words, the question before a block, and the list of people you have blocked |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |
+| `src/lib/tour-rounds.ts`, `src/lib/tour-poll.ts`, `src/lib/tour-map.ts`, `src/components/tour-poll.tsx`, `src/components/tour-map.tsx`, `src/components/tour-map-view.tsx`, `src/components/tour-bits.tsx` | The two shorter practice rounds and how the three fit together: which round is on show and which are offered, the rules of the practice poll and the practice map, their screens, the pretend group's map, and the ring round the button to tap |
 | `src/lib/daisy-dive.ts`, `src/components/daisy-dive.tsx` | The dive from the daisy on a group's cover into the group's garden: its rules, and the drawing of it over the screens |
 | `src/lib/pictures.ts`, `src/lib/picture-files.ts` | An idea's own picture: the rules, and choosing, shrinking and keeping it |
 | `src/lib/picture-crop.ts`, `src/components/picture-crop.tsx` | Choosing which part of a photo an idea shows: the sums, and the frame to drag it behind |
 | `src/lib/idea-photos.ts` | A photo found by search as an idea's picture: only its address and credit are kept |
 | `src/lib/places.ts` | Where an idea is: what a place is, the sums done with it (distance, the middle, what is nearby), reading a place from a map link, and the link that opens it in a maps app |
-| `src/lib/place-search.ts`, `src/components/place-box.tsx` | Looking a place up while it is typed: the app's side of the search, and the box on the forms for an idea |
+| `src/lib/place-search.ts`, `src/components/place-box.tsx`, `src/components/found-places.tsx` | Looking a place up while it is typed: the app's side of the search, the box on the forms for an idea, and the card of places it finds |
 | `src/components/place-card.tsx` | The line on a card that says where an idea is, and the card on its page with "Open in Maps" |
 | `src/app/group/[id]/map.tsx` | The map: a group's ideas as daisies where their places are, a day's plans as stops in order, and the things the group did |
 | `src/map/` | The map's own code, drawn with MapLibre GL JS. Web code, shown through `src/components/map-view.tsx`. Its provider, its colours and the copy of its worker are here |

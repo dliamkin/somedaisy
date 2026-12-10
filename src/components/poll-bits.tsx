@@ -2,18 +2,22 @@ import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import type { List } from '@/lib/data';
-import type { Each } from '@/lib/polls';
+import type { GroupData, Idea, List } from '@/lib/data';
 import { lookFor } from '@/lib/looks';
+import { cardPicture } from '@/lib/pictures';
+import { barPart, foldLabel, foldUnpicked, isAhead, scoreParts, type PollView } from '@/lib/poll-page';
+import { tapHint, type Each, type Standing } from '@/lib/polls';
 import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
 import { CheckIcon } from './daisy';
 import { ListIcon, ListTile } from './list-tile';
-import { Avatar, T } from './ui';
+import { Avatar, Button, Card, T } from './ui';
 
 // Small pieces the pages of a poll share (src/lib/polls.ts): an option's picture, the labels on
-// a poll's card and on its winner, and the row an option is drawn as.
+// a poll's card and on its winner, the row an option is drawn as, and the parts of a poll's own
+// page that the practice poll draws too (src/components/tour-poll.tsx), so the practice is never
+// a copy of the page.
 
 /**
  * An option's picture: the one its link gave or the person chose, or its list's tile when it has
@@ -229,10 +233,62 @@ export function MarkCircle({ mark, each }: { mark: 1 | 2 | null; each: Each }) {
   );
 }
 
+/** The question at the top of a poll's page, with one line under it: who asked, how many have voted, or who closed it. */
+export function PollHead({ question, line }: { question: string; line: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: 6 }}>
+      <T size={24} weight="black" style={{ letterSpacing: -0.4, lineHeight: 28 }}>
+        {question}
+      </T>
+      <T size={14} color={colors.textMuted}>
+        {line}
+      </T>
+    </View>
+  );
+}
+
+/** What to do, said over the options while voting: "Tap your choice." */
+export function TapHint({ each }: { each: Each }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.selected }}>
+      <ActionIcon name="poll" size={18} color={colors.accentText} />
+      <T size={14} weight="extra" style={{ flex: 1 }}>
+        {tapHint(each)}
+      </T>
+    </View>
+  );
+}
+
+/**
+ * The way to a group's first poll, on the "Pick for us" page: "Can't agree? Ask everyone." and
+ * the button that opens a new poll. `ring` is for the practice poll only, which draws this very
+ * card and puts its mark round the button (see `ring` on the idea's card).
+ */
+export function StartPollCard({ onStart, ring }: { onStart: () => void; ring?: (drawn: ReactNode) => ReactNode }) {
+  const { colors } = useTheme();
+  const button = <Button label="Start a poll" kind="outline" small onPress={onStart} />;
+  return (
+    <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ flex: 1 }}>
+        <T size={16} weight="extra">
+          Can&apos;t agree?
+        </T>
+        <T size={14} color={colors.textMuted}>
+          Ask everyone.
+        </T>
+      </View>
+      {ring ? ring(button) : button}
+    </Card>
+  );
+}
+
 /**
  * One option on a poll's page while voting: its picture, its name on up to two lines, one line
  * about it, "Open the idea", and its mark at the end. Tapping anywhere on the row marks it.
- * `onMore` opens the option's own menu.
+ * `onMore` opens the option's own menu. `ring` is for the practice poll only, which puts its mark
+ * round the circle at the end.
  */
 export function VoteRow({
   picture,
@@ -243,6 +299,7 @@ export function VoteRow({
   onTap,
   onOpen,
   onMore,
+  ring,
 }: {
   picture: ReactNode;
   name: string;
@@ -252,9 +309,15 @@ export function VoteRow({
   onTap: () => void;
   onOpen: () => void;
   onMore?: () => void;
+  ring?: (drawn: ReactNode) => ReactNode;
 }) {
   const { colors } = useTheme();
   const says = mark === null ? `${name}. Not chosen. Tap to choose it.` : `${name}. ${each === 1 ? 'Your choice' : mark === 1 ? 'Your first choice' : 'Your second choice'}. Tap to clear it.`;
+  const circle = (
+    <Pressable accessibilityRole="button" accessibilityLabel={says} accessibilityState={{ selected: mark !== null }} onPress={onTap} hitSlop={6}>
+      <MarkCircle mark={mark} each={each} />
+    </Pressable>
+  );
   return (
     // Tapping anywhere on the row marks it. A screen reader is given the mark at the end instead.
     <Pressable
@@ -285,9 +348,7 @@ export function VoteRow({
           {onMore ? <MoreDots label={`More about ${name}`} onPress={onMore} /> : null}
         </View>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={says} accessibilityState={{ selected: mark !== null }} onPress={onTap} hitSlop={6}>
-        <MarkCircle mark={mark} each={each} />
-      </Pressable>
+      {ring ? ring(circle) : circle}
     </Pressable>
   );
 }
@@ -414,5 +475,76 @@ export function StandingRow({
         )}
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * How a poll stands, for someone who has voted: the options in order, the one ahead outlined,
+ * with the ones nobody picked folded away after the rest. `onOpen` opens an option's idea and
+ * `onMore` its menu.
+ */
+export function Standings({
+  view,
+  group,
+  unfolded,
+  onUnfold,
+  onOpen,
+  onMore,
+}: {
+  view: PollView;
+  group: Pick<GroupData, 'members' | 'lists'>;
+  unfolded: boolean;
+  onUnfold: () => void;
+  onOpen: (idea: Idea) => void;
+  onMore?: (idea: Idea) => void;
+}) {
+  const { shown, folded } = foldUnpicked(view.standing);
+  const row = (standing: Standing) => {
+    const idea = view.options.find((option) => option.id === standing.ideaId);
+    if (!idea) return null;
+    // Someone who leaves the group takes their vote with them, so everyone here is a member.
+    const pickers: Picker[] = standing.pickers.flatMap((pick) => {
+      const member = group.members.find((m) => m.user_id === pick.userId);
+      return member ? [{ key: `${pick.userId}:${pick.place}`, name: member.name, color: member.color, photo: member.photo, place: pick.place }] : [];
+    });
+    return (
+      <StandingRow
+        key={idea.id}
+        place={standing.place}
+        picture={<OptionPicture picture={cardPicture(idea)} list={group.lists.find((l) => l.id === idea.list_id)} all={group.lists} size={40} round={12} />}
+        name={idea.title}
+        score={scoreParts(standing.score, view.each)}
+        part={barPart(standing.score, view.ballots, view.each)}
+        pickers={pickers}
+        ahead={isAhead(standing)}
+        each={view.each}
+        onOpen={() => onOpen(idea)}
+        onMore={onMore ? () => onMore(idea) : undefined}
+      />
+    );
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      {shown.map(row)}
+      {folded.length > 0 && !unfolded ? <Button label={foldLabel(folded.length)} kind="ghost" small onPress={onUnfold} /> : null}
+      {unfolded ? folded.map(row) : null}
+    </View>
+  );
+}
+
+/**
+ * The two buttons at the foot of a poll someone has voted in: "Change my vote" and "Close the
+ * poll". They share a row, so each is a little shorter and tighter than a button on its own.
+ * `ring` is for the practice poll only, which puts its mark round "Close the poll".
+ */
+export function PollFootPair({ onChange, onClosePoll, ring }: { onChange: () => void; onClosePoll: () => void; ring?: (drawn: ReactNode) => ReactNode }) {
+  const pair = { height: 52, borderRadius: 26, paddingHorizontal: 10 };
+  const close = <Button label="Close the poll" small style={ring ? pair : [pair, { flex: 1 }]} onPress={onClosePoll} />;
+  return (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Button label="Change my vote" kind="outline" small style={[pair, { flex: 1 }]} onPress={onChange} />
+      {/* With a mark round it, the box that holds the mark is what takes the button's half of the row. */}
+      {ring ? <View style={{ flex: 1 }}>{ring(close)}</View> : close}
+    </View>
   );
 }

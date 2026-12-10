@@ -9,6 +9,10 @@
 // It opens by itself once, the first time a person picks their name, and can be opened again from
 // the account screen. "Skip" leaves it at any step.
 //
+// This round is the basics. Two shorter ones come after it, for anyone who wants them: a practice
+// poll (src/lib/tour-poll.ts) and a practice map (src/lib/tour-map.ts). How the three are offered,
+// and how one leads to another, is in src/lib/tour-rounds.ts.
+//
 // This file is the rules, with nothing in it that needs a phone: the steps and their words, what
 // each tap leads to, and what is remembered about the round. The remembering is
 // src/lib/tour-state.tsx, and drawing it is src/components/tour.tsx.
@@ -17,7 +21,7 @@ import { createContext, useContext } from 'react';
 
 import type { Flower, Stage as Grown } from '../garden/plan';
 import type { Comment } from './comments';
-import type { Idea, Reaction } from './data';
+import type { Idea, List, Reaction } from './data';
 import { lookFor, type ListLook } from './looks';
 import { daysFromToday, thisSaturday } from './plans';
 import { POINTS, type Completion } from './points';
@@ -39,6 +43,24 @@ export const PRACTICE_IDEAS: PracticeIdea[] = [
 /** How a practice idea's list looks: the icon and colour that list has in a group that has changed nothing. */
 export function practiceLook(idea: PracticeIdea): ListLook {
   return lookFor({ name: idea.list }, Math.max(0, STARTER_LISTS.indexOf(idea.list)));
+}
+
+/** The id a practice idea has wherever the app's own pieces are handed it as an idea. */
+export function practiceIdeaId(key: string): string {
+  return `practice-${key}`;
+}
+
+/**
+ * The pretend group's lists: the ones a new group starts with, in their usual order, so each has
+ * the icon and colour it has in a group that has changed nothing (`practiceLook` agrees).
+ */
+export function practiceLists(): List[] {
+  return STARTER_LISTS.map((name, position) => ({ id: `practice-list-${position}`, name, position }));
+}
+
+/** The id of the pretend group's list of that name. */
+export function practiceListId(name: string): string {
+  return `practice-list-${Math.max(0, STARTER_LISTS.indexOf(name))}`;
 }
 
 /** Who the pretend friends can be. One more than is needed, so nobody practises with a namesake. */
@@ -77,7 +99,7 @@ export function practiceCard(
   now: Date,
 ): { idea: Idea; reactions: Reaction[]; allIn: boolean; latest: Comment; now: Date } | null {
   if (!practice.idea) return null;
-  const id = `practice-${practice.idea.key}`;
+  const id = practiceIdeaId(practice.idea.key);
   const planned = stepsDone(practice.at) >= 3 ? practice.when : null;
   const allIn = practice.at !== 'in';
   return {
@@ -192,10 +214,14 @@ export function stepsDone(at: Stage): number {
   return STEP_COUNT;
 }
 
-/** The line beside the bar at the top: which step this is, or that they are all done. */
+/** The line beside the bar at the top of any round: which step this is, or that they are all done. */
+export function stepWords(done: number, of: number): string {
+  return done >= of ? `All ${of} steps done` : `Step ${done + 1} of ${of}`;
+}
+
+/** That line for this round. */
 export function stepLine(at: Stage): string {
-  const done = stepsDone(at);
-  return done >= STEP_COUNT ? `All ${STEP_COUNT} steps done` : `Step ${done + 1} of ${STEP_COUNT}`;
+  return stepWords(stepsDone(at), STEP_COUNT);
 }
 
 /** What the buttons of the practice round say: the same words as the buttons of a real group. */

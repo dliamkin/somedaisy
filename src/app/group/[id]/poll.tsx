@@ -5,7 +5,7 @@ import { AppState, View } from 'react-native';
 import { ActionIcon } from '@/components/action-icons';
 import { AddOptionSheet } from '@/components/add-option';
 import { PlusIcon } from '@/components/daisy';
-import { DashedButton, OptionPicture, StandingRow, VoteRow, type Picker } from '@/components/poll-bits';
+import { DashedButton, OptionPicture, PollFootPair, PollHead, Standings, TapHint, VoteRow } from '@/components/poll-bits';
 import { ClosePollSheet } from '@/components/poll-close';
 import { ClosedPoll } from '@/components/poll-closed';
 import { DeletePollDialog, OptionMenuSheet, PollMenuSheet, RemoveOptionDialog, RenamePollSheet } from '@/components/poll-menu';
@@ -17,24 +17,8 @@ import { optionsOf as listOptions } from '@/lib/list-options';
 import { gather, listenToGroup } from '@/lib/live';
 import { cardPicture } from '@/lib/pictures';
 import { addPollOptions, clearPollPicks, NO_POLLS, nudgePoll, reopenPoll, savePollPicks } from '@/lib/poll-data';
-import {
-  askedLine,
-  barPart,
-  closedLine,
-  closedParts,
-  foldLabel,
-  foldUnpicked,
-  isAhead,
-  nudgedLine,
-  optionAbout,
-  pollMenu,
-  scoreParts,
-  undoMinutesLeft,
-  viewPoll,
-  waitingLine,
-  type PollView,
-} from '@/lib/poll-page';
-import { COUNTS, marksAmong, marksLine, markOf, OPTIONS_MAX, ruleWords, sameMarks, tapHint, tapMark, votedLine, type Marks, type Standing } from '@/lib/polls';
+import { askedLine, closedLine, closedParts, nudgedLine, optionAbout, pollMenu, undoMinutesLeft, viewPoll, waitingLine, type PollView } from '@/lib/poll-page';
+import { COUNTS, marksAmong, marksLine, markOf, OPTIONS_MAX, ruleWords, sameMarks, tapMark, votedLine, type Marks } from '@/lib/polls';
 import { canReport, type Reporting } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -215,16 +199,7 @@ export default function PollPage() {
     setUndoing(false);
   };
 
-  const head = (line: string) => (
-    <View style={{ gap: 6 }}>
-      <T size={24} weight="black" style={{ letterSpacing: -0.4, lineHeight: 28 }}>
-        {poll.question}
-      </T>
-      <T size={14} color={colors.textMuted}>
-        {line}
-      </T>
-    </View>
-  );
+  const head = (line: string) => <PollHead question={poll.question} line={line} />;
 
   const menu = pollMenu(view, userId);
   const top = (
@@ -425,12 +400,7 @@ export default function PollPage() {
           }>
           {top}
           {head(askedLine(poll.started_by ? nameOf(poll.started_by) : null, view.votedCount, view.of))}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.selected }}>
-            <ActionIcon name="poll" size={18} color={colors.accentText} />
-            <T size={14} weight="extra" style={{ flex: 1 }}>
-              {tapHint(each)}
-            </T>
-          </View>
+          <TapHint each={each} />
           {notes}
           <View style={{ gap: 8 }}>
             {options.map((idea) => (
@@ -458,28 +428,20 @@ export default function PollPage() {
     );
   }
 
-  // The two buttons share a row, so each is a little shorter and tighter than a button on its own.
-  const PAIR = { flex: 1, height: 52, borderRadius: 26, paddingHorizontal: 10 };
   return (
     <>
       <Screen
         footer={
           <>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button
-                label="Change my vote"
-                kind="outline"
-                small
-                style={PAIR}
-                onPress={() => {
-                  setMarks(null);
-                  setChanging(true);
-                  setRefused(null);
-                  setSaid(null);
-                }}
-              />
-              <Button label="Close the poll" small style={PAIR} onPress={() => setOver('close')} />
-            </View>
+            <PollFootPair
+              onChange={() => {
+                setMarks(null);
+                setChanging(true);
+                setRefused(null);
+                setSaid(null);
+              }}
+              onClosePoll={() => setOver('close')}
+            />
             {each === 2 ? (
               <T size={12} color={colors.textMuted} center>
                 {COUNTS}
@@ -517,56 +479,6 @@ function Waiting({ view, nameOf, onNudge, busy, said }: { view: PollView; nameOf
           {said}
         </T>
       ) : null}
-    </View>
-  );
-}
-
-/** The options in order, the one ahead outlined, with the ones nobody picked folded away after the rest. */
-function Standings({
-  view,
-  group,
-  unfolded,
-  onUnfold,
-  onOpen,
-  onMore,
-}: {
-  view: PollView;
-  group: GroupData;
-  unfolded: boolean;
-  onUnfold: () => void;
-  onOpen: (idea: Idea) => void;
-  onMore: (idea: Idea) => void;
-}) {
-  const { shown, folded } = foldUnpicked(view.standing);
-  const row = (standing: Standing) => {
-    const idea = view.options.find((option) => option.id === standing.ideaId);
-    if (!idea) return null;
-    // Someone who leaves the group takes their vote with them, so everyone here is a member.
-    const pickers: Picker[] = standing.pickers.flatMap((pick) => {
-      const member = group.members.find((m) => m.user_id === pick.userId);
-      return member ? [{ key: `${pick.userId}:${pick.place}`, name: member.name, color: member.color, photo: member.photo, place: pick.place }] : [];
-    });
-    return (
-      <StandingRow
-        key={idea.id}
-        place={standing.place}
-        picture={<OptionPicture picture={cardPicture(idea)} list={group.lists.find((l) => l.id === idea.list_id)} all={group.lists} size={40} round={12} />}
-        name={idea.title}
-        score={scoreParts(standing.score, view.each)}
-        part={barPart(standing.score, view.ballots, view.each)}
-        pickers={pickers}
-        ahead={isAhead(standing)}
-        each={view.each}
-        onOpen={() => onOpen(idea)}
-        onMore={() => onMore(idea)}
-      />
-    );
-  };
-  return (
-    <View style={{ gap: 8 }}>
-      {shown.map(row)}
-      {folded.length > 0 && !unfolded ? <Button label={foldLabel(folded.length)} kind="ghost" small onPress={onUnfold} /> : null}
-      {unfolded ? folded.map(row) : null}
     </View>
   );
 }

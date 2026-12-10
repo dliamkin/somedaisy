@@ -9,12 +9,10 @@ import { deviceSpot } from '@/lib/zone-spots';
 
 import { ActionIcon } from './action-icons';
 import { TextLink } from './cover-credit';
+import { FoundPlaces, PLACE_LABEL } from './found-places';
 import { PinDrop } from './pin-drop';
 import { SmallMap } from './small-map';
 import { Card, Field, T } from './ui';
-
-/** What the box is called, on the form and to a screen reader. */
-export const PLACE_LABEL = 'Where? (optional)';
 
 /** What the last search found, and the words it was for. */
 type Looked = { words: string; places: FoundPlace[]; trouble: PlaceTrouble | null };
@@ -234,47 +232,18 @@ export function PlaceBox({
         </T>
       ) : null}
       {answer && answer.places.length > 0 ? (
-        <Card style={{ padding: 6, gap: 0 }}>
-          {answer.places.map((place, i) => (
-            <Pressable
-              key={`${place.name} ${place.area} ${place.lat} ${place.lng}`}
-              accessibilityRole="button"
-              accessibilityLabel={place.area ? `${place.name}, ${place.area}` : place.name}
-              onPress={() => {
-                setChanging(false);
-                onChange(placeFromFound(place));
-              }}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                minHeight: 52,
-                paddingVertical: 8,
-                paddingHorizontal: 8,
-                borderRadius: 16,
-                borderTopWidth: i === 0 ? 0 : 1,
-                borderTopColor: colors.line,
-                backgroundColor: pressed ? colors.voteOn : 'transparent',
-              })}>
-              <ActionIcon name="pin" size={18} color={colors.textMuted} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T size={15} weight="extra" lines={1}>
-                  {place.name}
-                </T>
-                {place.area ? (
-                  <T size={13} color={colors.textMuted} lines={1}>
-                    {place.area}
-                  </T>
-                ) : null}
-              </View>
-            </Pressable>
-          ))}
+        <FoundPlaces
+          places={answer.places}
+          onChoose={(place) => {
+            setChanging(false);
+            onChange(placeFromFound(place));
+          }}>
           {/* Both ask to be named wherever their places show. */}
           <T size={12} weight="medium" color={colors.textMuted} style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4, lineHeight: 17 }}>
             Places from <TextLink to={CREDIT.data.link}>{CREDIT.data.label}</TextLink>, powered by <TextLink to={CREDIT.search.link}>{CREDIT.search.label}</TextLink>
           </T>
           <View style={{ paddingHorizontal: 8, paddingBottom: 2 }}>{dropPin('Not here? Drop a pin')}</View>
-        </Card>
+        </FoundPlaces>
       ) : null}
       {/* It needs no search, so it is there before anything is typed and when search cannot be reached. */}
       {found ? null : <View style={{ alignSelf: 'flex-start' }}>{dropPin('Drop a pin on the map')}</View>}
