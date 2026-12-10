@@ -7,6 +7,7 @@ import { LegalLinks } from '@/components/legal-links';
 import { NameForm } from '@/components/name-form';
 import { Button, ErrorNote, Loading, Screen, T } from '@/components/ui';
 import { joinGroup, previewGroup } from '@/lib/data';
+import { joinTrouble } from '@/lib/links';
 import { useSession } from '@/lib/session';
 import { covers, useTheme } from '@/lib/theme';
 
@@ -46,13 +47,14 @@ export default function Join() {
   if (!ready || (preview === undefined && !error && !sessionError)) return <Loading />;
 
   if (sessionError || preview === null || (preview === undefined && error)) {
+    const trouble = joinTrouble(preview === null, sessionError ?? error);
     return (
       <Screen footer={<Button label="Go to SomeDaisy" kind="soft" onPress={() => router.replace('/')} />}>
         <T size={28} weight="black">
-          {preview === null ? 'This invite link is not valid' : 'Could not connect'}
+          {trouble.title}
         </T>
         <T weight="medium" color={colors.textMuted}>
-          {preview === null ? 'Ask your friend to send the link again.' : (sessionError ?? error)}
+          {trouble.body}
         </T>
       </Screen>
     );

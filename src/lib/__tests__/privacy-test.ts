@@ -138,6 +138,16 @@ describe('the privacy policy', () => {
     expect(words).toContain('We do not collect your contacts, or where you are beyond the country in that count');
   });
 
+  it('says that links read for their pictures are counted for each person, and what is kept of them', () => {
+    expect(words).toContain('we count how many links each person has read in an hour');
+    expect(words).toContain('We keep when each one was read, not the link, and remove it within a day');
+  });
+
+  it('says that invite links that did not work are counted, why, and what is kept of them', () => {
+    expect(words).toContain('So that invite links cannot be guessed, we count how many links that did not work each person opens');
+    expect(words).toContain('We keep when each one was opened, not the link, and remove it within two days');
+  });
+
   it('says that place searches are counted for each person, and what is kept of them', () => {
     expect(words).toContain('we count how many place searches each person makes in an hour');
   });

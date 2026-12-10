@@ -11,10 +11,12 @@ type Helper = {
   searchedFor: (at: URL) => string | null;
   preview: (input: unknown, fetcher: (url: string, init?: unknown) => Promise<Response>) => Promise<{ image: string | null; title: string | null }>;
   previewPicture: (input: unknown, fetcher: (url: string, init?: unknown) => Promise<Response>) => Promise<string | null>;
-  default: { fetch: (req: Request) => Promise<Response> };
+  withinShare: (client: Asker | null | undefined) => Promise<boolean>;
+  default: { fetch: (req: Request, ctx?: { supabase?: Asker }) => Promise<Response> };
 };
+type Asker = { rpc: (name: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
 const helper = jest.requireActual<Helper>('../../../supabase/functions/link-preview/index');
-const { safeTarget, pictureFrom, previewPicture, titleFrom, searchedFor, preview } = helper;
+const { safeTarget, pictureFrom, previewPicture, titleFrom, searchedFor, preview, withinShare } = helper;
 
 const page = (head: string) => `<!doctype html><html><head>${head}</head><body>hi</body></html>`;
 
@@ -380,5 +382,83 @@ describe('where a link ended up, for a short link shared from a maps app', () =>
       expect(said).toContain('maps.app.goo.gl');
       expect(said).not.toMatch(/41\.41|2\.15|Park|AbCdEf123/);
     });
+  });
+});
+
+describe('withinShare', () => {
+  const asker = (answer: { data?: unknown; error?: unknown }) => ({ rpc: jest.fn(async () => ({ data: null, error: null, ...answer })) });
+
+  it('asks the database, as the person', async () => {
+    const client = asker({ data: true });
+    expect(await withinShare(client)).toBe(true);
+    expect(client.rpc).toHaveBeenCalledWith('take_link_preview');
+  });
+
+  it('is no when the database says the share is used up', async () => {
+    expect(await withinShare(asker({ data: false }))).toBe(false);
+  });
+
+  it('is yes when the count cannot be kept: the update is not run, the database is down, or there is nobody to ask', async () => {
+    expect(await withinShare(asker({ error: { code: 'PGRST202', message: 'Could not find the function' } }))).toBe(true);
+    expect(await withinShare({ rpc: jest.fn(async () => Promise.reject(new Error('down'))) })).toBe(true);
+    expect(await withinShare(null)).toBe(true);
+    expect(await withinShare(undefined)).toBe(true);
+  });
+});
+
+describe("the helper and each person's share", () => {
+  const realFetch = globalThis.fetch;
+  const LINK = 'https://example.org/menu';
+  let fetcher: jest.Mock;
+  let logged: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetcher = jest.fn(async () => new Response(page('<title>Taco Spot</title>'), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    globalThis.fetch = fetcher as never;
+    logged = jest.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    logged.mockRestore();
+  });
+
+  const call = (body: unknown, client?: Asker) =>
+    helper.default.fetch(new Request('https://project.example.org/functions/v1/link-preview', { method: 'POST', body: JSON.stringify(body) }), client ? { supabase: client } : undefined);
+  const share = (data: unknown) => ({ rpc: jest.fn(async () => ({ data, error: null })) });
+
+  it('reads the page when the person is within their share', async () => {
+    const client = share(true);
+    expect(await (await call({ url: LINK }, client)).json()).toEqual({ image: null, title: 'Taco Spot' });
+    expect(client.rpc).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalled();
+  });
+
+  it('fetches nothing once the share is used up, and answers as for a page with no picture', async () => {
+    const response = await call({ url: LINK }, share(false));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ image: null, title: null });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('reads pages without a share until update 044 has been run', async () => {
+    const client = { rpc: jest.fn(async () => ({ data: null, error: { code: 'PGRST202' } })) };
+    expect(await (await call({ url: LINK }, client)).json()).toEqual({ image: null, title: 'Taco Spot' });
+    expect(await (await call({ url: LINK })).json()).toEqual({ image: null, title: 'Taco Spot' });
+  });
+
+  it('counts nothing for an address it would not fetch anyway', async () => {
+    const client = share(true);
+    await call({ url: 'http://localhost/admin' }, client);
+    await call({ url: 'tacos' }, client);
+    await call({}, client);
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('logs that the share is used up with the site only, never the whole address', async () => {
+    await call({ url: 'https://example.org/private/menu?table=7' }, share(false));
+    const said = logged.mock.calls.map((line) => line.join(' ')).join('\n');
+    expect(said).toContain('example.org: not read, this person has had their share for the hour');
+    expect(said).not.toMatch(/private|table=7/);
   });
 });

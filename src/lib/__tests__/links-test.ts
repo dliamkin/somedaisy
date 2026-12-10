@@ -1,6 +1,6 @@
 import { Linking, Platform } from 'react-native';
 
-import { inviteLink, inviteMessage, LINK_MAX, openLink, tidyLink, looksLikeLink, siteName } from '../links';
+import { inviteLink, inviteMessage, joinTrouble, LINK_MAX, openLink, tidyLink, looksLikeLink, siteName } from '../links';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openURL: jest.fn(() => Promise.resolve()) } }));
 jest.mock('expo-linking', () => ({ createURL: (path: string) => `http://localhost:8081${path}` }));
@@ -8,6 +8,31 @@ jest.mock('expo-linking', () => ({ createURL: (path: string) => `http://localhos
 const on = (os: string) => {
   (Platform as { OS: string }).OS = os;
 };
+
+describe('joinTrouble', () => {
+  it('says the link is not valid when its code belongs to no group, whatever else went wrong', () => {
+    expect(joinTrouble(true, null)).toEqual({ title: 'This invite link is not valid', body: 'Ask your friend to send the link again.' });
+    expect(joinTrouble(true, 'Network request failed').title).toBe('This invite link is not valid');
+  });
+
+  it('says to try again later when the database has stopped someone with too many wrong links', () => {
+    const said = joinTrouble(false, 'Too many invite links that did not work. Try again later.');
+    expect(said).toEqual({ title: 'Try again later', body: 'You have opened too many invite links that did not work.' });
+    expect(joinTrouble(false, '  too many invite links  ').title).toBe('Try again later');
+  });
+
+  it('says it could not connect for anything else, with what went wrong under it', () => {
+    expect(joinTrouble(false, 'Network request failed')).toEqual({ title: 'Could not connect', body: 'Network request failed' });
+    expect(joinTrouble(false, null)).toEqual({ title: 'Could not connect', body: 'Check your connection and try again.' });
+    expect(joinTrouble(false, '  ').body).toBe('Check your connection and try again.');
+  });
+
+  it('uses plain words: no long dashes, and nothing about codes or limits', () => {
+    for (const said of [joinTrouble(true, null), joinTrouble(false, 'Too many invite links that did not work.'), joinTrouble(false, null)]) {
+      expect(`${said.title} ${said.body}`).not.toMatch(/[\u2013\u2014]|\bcode\b|\blimit\b/i);
+    }
+  });
+});
 
 describe('inviteMessage', () => {
   it('names the group and ends with the link, so the link is what gets tapped', () => {

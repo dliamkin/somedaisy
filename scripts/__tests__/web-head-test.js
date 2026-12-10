@@ -100,6 +100,19 @@ describe('the files the tags point at', () => {
     expect(fs.readFileSync(path.join(root, 'public', 'sitemap.xml'), 'utf8')).toContain(`<loc>${SITE}/</loc>`);
   });
 
+  it('send every page with the headers that stop it being framed, and that keep its address from other websites', () => {
+    const headers = fs.readFileSync(path.join(root, 'public', '_headers'), 'utf8').replace(/\r/g, '');
+    const forAll = /\n\/\*\n((?:  .+\n)+)/.exec(headers)?.[1] ?? '';
+    const sent = Object.fromEntries(forAll.trim().split('\n').map((line) => line.trim().split(/:\s*/)).map(([name, ...rest]) => [name, rest.join(': ')]));
+    expect(sent).toEqual({
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'geolocation=()',
+    });
+  });
+
   it('keep the admin page out of search engines, without pointing anyone at it', () => {
     const headers = fs.readFileSync(path.join(root, 'public', '_headers'), 'utf8').replace(/\r/g, '');
     expect(headers).toContain('\n/admin\n  X-Robots-Tag: noindex, nofollow\n');
