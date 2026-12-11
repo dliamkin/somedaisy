@@ -13,7 +13,7 @@ import { useTheme } from '@/lib/theme';
 
 import { ActionIcon } from './action-icons';
 import { Daisy, ForwardIcon } from './daisy';
-import { useFinger } from './list-strip';
+import { useFinger } from './sideways-row';
 import { T } from './ui';
 
 type Scroller = ComponentRef<typeof ScrollView>;

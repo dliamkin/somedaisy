@@ -3,11 +3,11 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { stampLook, type IconName, type StampList } from '@/lib/looks';
-import { breakdown, levelFor, TITLES, type Completion, type Level } from '@/lib/points';
+import { breakdown, levelFor, rankLine, TITLES, type Completion, type Level } from '@/lib/points';
 import { useTheme } from '@/lib/theme';
 
 import { Blooming, Confetti, Overlay, PopIn, useReducedMotion } from './celebrate';
-import { ArrowIcon, Daisy, ForwardIcon } from './daisy';
+import { Daisy, ForwardIcon } from './daisy';
 import { ListTile } from './list-tile';
 import { Button, Card, Chip, T } from './ui';
 
@@ -93,73 +93,48 @@ export function ThinBar({ progress }: { progress: number }) {
   );
 }
 
-// The ring at the end of the strip's bar: how big it is, and how far it hangs past the bar's end.
-const GOAL = 14;
-const GOAL_PAST = 2;
+// The rank line is drawn this tall, in a tap target of the second height. It takes the difference
+// back from the space above and below it, so it sits as if it were only as tall as it is drawn.
+// (A tap target that only hung out past its row would not be felt there on Android.)
+const RANK = 32;
+const RANK_TAP = 44;
+const RANK_BAR = 6;
+/** How far the rank line's tap target reaches above and below what is drawn. */
+export const RANK_REACH = (RANK_TAP - RANK) / 2;
 
 /**
- * The group's rank, across the top of its page, and the way to the things the group did. A few
- * words on what the bar is for, then the rank the group holds, the one it is working towards, the
- * points to go and a caret, with a thin bar under them all. The bar ends in a dashed ring, like
- * the petals of the group's daisy that have not grown yet: the next rank. Each rank reached is a
- * petal, which is what the words at the top are about.
+ * The group's rank, on one line across the top of its page, and the way to its stamps: the rank
+ * the group holds, a thin bar that takes the room between, how far it is to the next rank by
+ * name ("30 to Dabblers"), and a caret. The whole line is one button. Its words are `rankLine`
+ * in src/lib/points.ts.
  *
- * Nothing here wraps. When there is not room, the next rank's name is the one cut short. At the
- * top rank there is no next one, so the arrow, the name and the ring are left out and the bar is
- * full. Without points (see `GroupData.points`) it is one plain row, so the page is still reached.
+ * Nothing here wraps. When there is not room, the words at the right are the ones cut short. At
+ * the top rank the bar is full and the right says "Top rank". Without points (see
+ * `GroupData.points`) there is no line at all: the things the group did are still reached from
+ * the shortcuts under it.
  */
-export function RankStrip({ points, onPress }: { points: number | null; onPress: () => void }) {
+export function RankLine({ points, onPress }: { points: number | null; onPress: () => void }) {
   const { colors } = useTheme();
-  // One tap target, never shorter than a finger needs, and dimmed while it is pressed like the app's other rows.
-  const row = ({ pressed }: { pressed: boolean }) => ({ minHeight: 44, justifyContent: 'center' as const, opacity: pressed ? 0.7 : 1 });
-  if (points === null) {
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Things we did" onPress={onPress} style={row}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <T size={15} weight="black" lines={1} style={{ flex: 1 }}>
-            Things we did
-          </T>
-          <ForwardIcon color={colors.link} />
-        </View>
-      </Pressable>
-    );
-  }
+  if (points === null) return null;
   const level = levelFor(points);
+  const words = rankLine(level);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${barSays(level)}. See the things you did`} onPress={onPress} style={row}>
-      <T size={12} weight="extra" color={colors.link} lines={1} style={{ lineHeight: 16, marginBottom: 4 }}>
-        {level.next ? "Grow your group's petals!" : 'Every petal has grown!'}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={words.says}
+      onPress={onPress}
+      style={({ pressed }) => ({ height: RANK_TAP, marginVertical: -RANK_REACH, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.7 : 1 })}>
+      <T size={14} weight="black" lines={1} style={{ flexShrink: 0 }}>
+        {level.title}
       </T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 20 }}>
-        <T size={15} weight="black" lines={1} style={{ lineHeight: 20, flexShrink: 0 }}>
-          {level.title}
-        </T>
-        {level.next ? (
-          <>
-            <ArrowIcon color={colors.textMuted} />
-            <T size={14} weight="extra" color={colors.textMuted} lines={1} style={{ lineHeight: 20, flexShrink: 1, minWidth: 0 }}>
-              {level.next.title}
-            </T>
-          </>
-        ) : null}
-        <View style={{ flexGrow: 1 }} />
-        <T size={13} color={colors.textMuted} lines={1} style={{ lineHeight: 20, flexShrink: 0 }}>
-          {level.next ? `${level.toNext} to go` : 'Top rank'}
-        </T>
-        <ForwardIcon color={colors.link} />
-      </View>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.today, marginTop: 5 }}>
+      <View style={{ flex: 1, minWidth: 24, height: RANK_BAR, borderRadius: RANK_BAR / 2, backgroundColor: colors.today }}>
         {/* Never narrower than it is tall, so with no points on this rank yet it is a dot. */}
-        <View style={{ width: percent(level.progress), minWidth: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />
-        {level.next ? (
-          <View pointerEvents="none" style={{ position: 'absolute', right: -GOAL_PAST, top: (8 - GOAL) / 2 }}>
-            <Svg width={GOAL} height={GOAL} viewBox="0 0 14 14">
-              {/* Six dashes round the ring. Filled with the page's colour, so the bar stops at its edge. */}
-              <Circle cx={7} cy={7} r={6} fill={colors.background} stroke={colors.link} strokeWidth={2} strokeDasharray="3.3 2.98" />
-            </Svg>
-          </View>
-        ) : null}
+        <View style={{ width: percent(level.progress), minWidth: RANK_BAR, height: RANK_BAR, borderRadius: RANK_BAR / 2, backgroundColor: colors.accent }} />
       </View>
+      <T size={12} color={colors.textMuted} lines={1} style={{ flexShrink: 1 }}>
+        {words.toGo}
+      </T>
+      <ForwardIcon size={12} color={colors.textMuted} />
     </Pressable>
   );
 }

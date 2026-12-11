@@ -8,6 +8,7 @@ import {
   myAnswer,
   onShelf,
   POINTS,
+  rankLine,
   remembered,
   stampsFor,
   TITLES,
@@ -85,6 +86,29 @@ describe('levelLine', () => {
 
   it('shows the total at the top', () => {
     expect(levelLine(levelFor(700))).toBe('Legends, 700 points');
+  });
+});
+
+describe('rankLine', () => {
+  it('says how far it is to the next rank, by name', () => {
+    expect(rankLine(levelFor(0))).toEqual({ toGo: '30 to Dabblers', says: 'Rank: Homebodies. 30 points to Dabblers. Opens your stamps.' });
+    expect(rankLine(levelFor(90)).toGo).toBe('40 to Go-Getters');
+  });
+
+  it('uses the singular for one point when spoken', () => {
+    expect(rankLine(levelFor(29))).toEqual({ toGo: '1 to Dabblers', says: 'Rank: Homebodies. 1 point to Dabblers. Opens your stamps.' });
+  });
+
+  it('says so at the top rank', () => {
+    expect(rankLine(levelFor(700))).toEqual({ toGo: 'Top rank', says: 'Rank: Legends. The top rank. Opens your stamps.' });
+  });
+
+  it('has no dash in it and ends each sentence, for every rank', () => {
+    for (const { at } of TITLES) {
+      const { toGo, says } = rankLine(levelFor(at));
+      expect(toGo + says).not.toMatch(/[\u2013\u2014]/);
+      expect(says.endsWith('Opens your stamps.')).toBe(true);
+    }
   });
 });
 

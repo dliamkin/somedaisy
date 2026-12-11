@@ -111,10 +111,10 @@ export function mapStepLine(at: MapStage): string {
 }
 
 /**
- * What the two ways onto the map are called. The round button beside "Ideas" has a picture and no
- * words, so `button` is what a screen reader calls it. `card` is the word on an idea's card.
+ * What the two ways onto the map are called: `shortcut` is the word on its chip among the
+ * shortcuts at the top of a group's page, and `card` is the word on an idea's card.
  */
-export const MAP_BUTTONS = { button: 'See ideas on a map', card: 'Map' } as const;
+export const MAP_BUTTONS = { shortcut: 'Map', card: 'Map' } as const;
 
 /**
  * The words over each step, as in the first round: a short title, a sentence or two that say
@@ -126,7 +126,7 @@ export function mapSays(practice: MapPractice): { title: string; words: string; 
     case 'place':
       return { title: 'Give it a place', words: `An idea can say where it is. You search for the place when you add or change the idea. These are for ${idea}.`, tap: 'Tap a place' };
     case 'open':
-      return { title: 'Open the map', words: `${idea} has a place now. Once an idea has one, a map button shows up beside Ideas on your group's page. ${MAP_BUTTONS.card} on the card opens it too.`, tap: 'Tap the map button' };
+      return { title: 'Open the map', words: `${idea} has a place now. Once an idea has one, a ${MAP_BUTTONS.shortcut} shortcut shows up at the top of your group's page. ${MAP_BUTTONS.card} on the card opens it too.`, tap: `Tap ${MAP_BUTTONS.shortcut}` };
     case 'look':
       return { title: 'Your ideas, mapped', words: 'Every idea with a place is a daisy in the colour of its list. Tap one to see which idea it is.', tap: `Tap ${KEEP_GOING} when you have looked` };
     case 'end':
@@ -137,7 +137,7 @@ export function mapSays(practice: MapPractice): { title: string; words: string; 
 /** What the last page lists: the three steps again, each in a line. */
 export const MAP_RECAP: { title: string; words: string }[] = [
   { title: 'Give ideas a place', words: 'Search for it or drop a pin, as you add or edit an idea.' },
-  { title: 'Open the map', words: "Tap the map button beside Ideas on your group's page." },
+  { title: 'Open the map', words: `Tap ${MAP_BUTTONS.shortcut} at the top of your group's page.` },
   { title: 'Tap a daisy', words: 'See the idea, open it in your maps app, or plan it.' },
 ];
 

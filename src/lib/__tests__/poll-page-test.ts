@@ -21,11 +21,16 @@ import {
   optionAbout,
   othersHeading,
   othersNote,
+  newPollPage,
+  NO_OPEN_POLLS,
+  openPollsSays,
   pastPolls,
   pickedByLine,
   pollMenu,
+  POLLS_INTRO,
   removedLine,
   scoreParts,
+  START_A_POLL,
   undoLine,
   undoMinutesLeft,
   viewPoll,
@@ -33,7 +38,7 @@ import {
   winsLine,
   wonLine,
 } from '../poll-page';
-import { standing, type GroupPolls, type Poll, type PollOption, type PollPick } from '../polls';
+import { QUESTION_MAX, standing, type GroupPolls, type Poll, type PollOption, type PollPick } from '../polls';
 
 const member = (user_id: string, name: string): Member => ({ user_id, name, color: 'pink', photo: null });
 const MEMBERS = [member('ann', 'Ann'), member('bo', 'Bo'), member('cy', 'Cy')];
@@ -453,9 +458,62 @@ describe('past polls', () => {
       now,
     );
     expect(list).toEqual([
-      { id: 'new', question: 'Where do we stay?', won: 'Garden flat won', when: 'Closed today' },
-      { id: 'mid', question: 'Where to eat?', won: 'No winner', when: 'Closed yesterday' },
-      { id: 'old', question: 'Which film?', won: 'Paddington won', when: 'Closed Tue 1 Dec' },
+      { id: 'new', question: 'Where do we stay?', won: 'Garden flat won', when: 'Closed today', winner: 'Garden flat', line: 'Garden flat won · today', tail: 'won · today' },
+      { id: 'mid', question: 'Where to eat?', won: 'No winner', when: 'Closed yesterday', winner: null, line: 'No winner · closed yesterday', tail: '' },
+      { id: 'old', question: 'Which film?', won: 'Paddington won', when: 'Closed Tue 1 Dec', winner: 'Paddington', line: 'Paddington won · Tue 1 Dec', tail: 'won · Tue 1 Dec' },
     ]);
+  });
+
+  it('is empty for a group with no closed poll', () => {
+    expect(pastPolls([poll('open')], new Date(2026, 11, 9))).toEqual([]);
+    expect(pastPolls([], new Date(2026, 11, 9))).toEqual([]);
+  });
+});
+
+describe('the Polls page', () => {
+  it('tells a group that has never had a poll what one is for, in the words of the design', () => {
+    expect(POLLS_INTRO.title).toBe("Can't agree? Ask everyone.");
+    expect(POLLS_INTRO.words).toBe('Put a few options to a vote. Everyone picks a favorite, and the winner goes on your list.');
+    expect(POLLS_INTRO.startFrom).toBe('Start from one of these');
+    expect(START_A_POLL).toBe('Start a poll');
+  });
+
+  it('offers three questions to start from, each short enough to be a question', () => {
+    expect(POLLS_INTRO.starters).toEqual(['Where do we stay?', 'Which restaurant?', 'What do we watch?']);
+    for (const question of POLLS_INTRO.starters) {
+      expect(question.length).toBeLessThanOrEqual(QUESTION_MAX);
+      expect(question).toMatch(/\?$/);
+    }
+  });
+
+  it('draws a made-up poll of three options, asking one of those questions', () => {
+    expect(POLLS_INTRO.starters).toContain(POLLS_INTRO.picture.question);
+    expect(POLLS_INTRO.picture.options).toHaveLength(3);
+  });
+
+  it('uses plain words, with no long dashes', () => {
+    const all = [POLLS_INTRO.title, POLLS_INTRO.words, POLLS_INTRO.startFrom, ...POLLS_INTRO.starters, POLLS_INTRO.picture.question, ...POLLS_INTRO.picture.options, START_A_POLL, NO_OPEN_POLLS];
+    for (const words of all) expect(words).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('counts the open polls for a screen reader', () => {
+    expect(openPollsSays(1)).toBe('1 open poll');
+    expect(openPollsSays(2)).toBe('2 open polls');
+    expect(NO_OPEN_POLLS).toBe('No open polls');
+  });
+
+  it('opens a new poll plain, or with a question filled in, or with the list its winner goes on', () => {
+    expect(newPollPage()).toBe('new-poll');
+    expect(newPollPage({ question: null, listId: null })).toBe('new-poll');
+    expect(newPollPage({ listId: 'list-1' })).toBe('new-poll?list=list-1');
+    expect(newPollPage({ question: 'Where do we stay?' })).toBe('new-poll?question=Where%20do%20we%20stay%3F');
+    expect(newPollPage({ question: 'Tea & cake?', listId: 'list-1' })).toBe('new-poll?list=list-1&question=Tea%20%26%20cake%3F');
+  });
+
+  it('hands every question it offers over whole', () => {
+    for (const question of POLLS_INTRO.starters) {
+      const asked = new URLSearchParams(newPollPage({ question }).split('?')[1]).get('question');
+      expect(asked).toBe(question);
+    }
   });
 });

@@ -4,25 +4,27 @@ import { AppState, View } from 'react-native';
 
 import { ActionIcon } from '@/components/action-icons';
 import { AvatarStack } from '@/components/avatar-stack';
-import { ComingUp, ComingUpRow, HeadedRow, RowAction, RowHeading } from '@/components/coming-up';
 import { DidItCard } from '@/components/did-it-card';
-import { CoverPage, SeamPill } from '@/components/cover-page';
-import { Daisy, PlusIcon } from '@/components/daisy';
+import { CoverPage } from '@/components/cover-page';
+import { Daisy } from '@/components/daisy';
 import { Dialog } from '@/components/dialog';
 import { GroupFoot } from '@/components/group-foot';
+import { HelpPickSheet } from '@/components/help-pick';
 import { IdeaCard } from '@/components/idea-card';
+import { IdeaRow, ROW_GAP } from '@/components/idea-row';
 import { IDEAS_REACH, IdeasHeading } from '@/components/ideas-heading';
-import { EveryonesIn, NewTitle, RankStrip, YouDidIt } from '@/components/together';
+import { EveryonesIn, NewTitle, RANK_REACH, RankLine, YouDidIt } from '@/components/together';
 import { SlideIn } from '@/components/celebrate';
 import { MutedNote } from '@/components/list-mute';
 import { ListStrip } from '@/components/list-strip';
+import { Shortcuts } from '@/components/shortcuts';
 import { ListIcon } from '@/components/list-tile';
 import { PeopleButton, PeopleCard, usePeopleCard } from '@/components/people-card';
-import { PollCard } from '@/components/poll-card';
 import { RemovePlanDialog } from '@/components/remove-plan';
 import { ReportSheet } from '@/components/report-sheet';
 import { Sheet, SheetRow } from '@/components/sheet';
-import { Button, Card, ErrorNote, Loading, Screen, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
+import { Button, Card, ErrorNote, GUTTER, Loading, Screen, SHOW_AT_ONCE, ShowMore, T } from '@/components/ui';
+import { UpNext } from '@/components/up-next';
 import { everyoneIn, fetchGroup, LIST_HAS_OPTIONS, LIST_HAS_POLL, markDone, newlyAllIn, onLateChange, removeList, setIdeaChecked, setListMuted, setReaction, takeChanged, takeListToOpen, type GroupData, type Idea } from '@/lib/data';
 import { boardSummary } from '@/lib/board';
 import { doneLast, progressLine, withCheck } from '@/lib/checklist';
@@ -30,22 +32,26 @@ import { useCoverPhotos } from '@/lib/cover-addresses';
 import { startDive } from '@/lib/daisy-dive';
 import { coverOf } from '@/lib/covers';
 import { askSummary } from '@/lib/free-days';
+import { dayIdeaLine, helpButton, helpWays, ideasForADay, opensSheet } from '@/lib/help-pick';
 import { openLink } from '@/lib/links';
 import { plannedIdeas } from '@/lib/plans';
-import { openPollViews, type PollView } from '@/lib/poll-page';
-import { closedPolls, openPolls, pollWonBy } from '@/lib/polls';
+import { newPollPage, openPollViews } from '@/lib/poll-page';
+import { openPolls, pollWonBy } from '@/lib/polls';
 import { blockAfterReport } from '@/lib/blocks';
 import { canReport, type Reporting } from '@/lib/reports';
 import { isChecklist, isToDo, optionsOf } from '@/lib/list-options';
 import { hasPlaces } from '@/lib/map-pins';
+import { useIdeaView } from '@/lib/idea-view-state';
 import { followed, MUTE_ABOUT, mutedIds, mutedLine, withMute } from '@/lib/list-mutes';
 import { gather, listenToGroup } from '@/lib/live';
 import { lookFor } from '@/lib/looks';
 import { levelFor, levelUp, TITLES, type Completion, type Level } from '@/lib/points';
 import { FIND_MAX, findIdeas, findWords, foundLine, SEARCH_FROM } from '@/lib/search';
+import { shortcutsFor } from '@/lib/shortcuts';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
+import { findingLine, upNext, type UpNextCard } from '@/lib/up-next';
 import { fetchAgainPrompts, fetchFreshCompletion, setDoAgain, undoDone, type AgainPrompt } from '@/lib/together';
 
 export default function GroupScreen() {
@@ -59,10 +65,18 @@ export default function GroupScreen() {
   const [undoing, setUndoing] = useState(false);
   const [slideFrom, setSlideFrom] = useState<1 | -1>(1);
   const [celebrate, setCelebrate] = useState<Idea | null>(null);
-  // Which "mark as done" is asking to be sure: a plan's id for its card under "Coming up", or
-  // "card:" and the id for the same idea's card among what a search found, so only the one that
-  // was tapped changes.
+  // Which "mark as done" is asking to be sure: a plan's id for its card on its sheet, or "card:"
+  // and the id for the same idea's card among what a search found, so only the one that was
+  // tapped changes.
   const [confirmDone, setConfirmDone] = useState<string | null>(null);
+  // The plan whose small card under "Up next" was tapped: its whole card shows on a sheet.
+  const [planSheet, setPlanSheet] = useState<string | null>(null);
+  // Big cards or small rows, as this person chose on this device. With small rows, the idea whose
+  // row was tapped: its whole card shows on a sheet, as a plan's does.
+  const { view, ready: viewKnown, choose: chooseView } = useIdeaView();
+  const [ideaSheet, setIdeaSheet] = useState<string | null>(null);
+  // Whether "Help us pick" was tapped, at the foot of the page: its sheet of ways to decide is open.
+  const [helping, setHelping] = useState(false);
   // The plan whose "Delete" was tapped, in its menu, while the app asks which is meant: its date, or the idea itself.
   const [removingPlan, setRemovingPlan] = useState<string | null>(null);
   // The idea whose "..." was tapped: its menu shows on a sheet.
@@ -188,7 +202,7 @@ export default function GroupScreen() {
         }
       });
       const timer = setInterval(() => void load(), 20000);
-      // The countdown on a plan that is coming up moves on once a minute, whether or not a load gets through.
+      // The countdown on a plan moves on once a minute, whether or not a load gets through.
       const tick = setInterval(() => setNow(new Date()), 60000);
       // And when the person comes back to the app, or to this browser tab, from somewhere else.
       // A phone stops listening while the app is in the background, so anything that changed
@@ -213,7 +227,9 @@ export default function GroupScreen() {
   // Where the cover's photo loads from, when the group has one.
   const photoOf = useCoverPhotos(group ? [coverOf(group)] : []);
 
-  if (group === undefined && !error) return <Loading />;
+  // A phone takes a moment to say which of big cards and small rows was chosen. The page waits for
+  // it, so it does not draw one and then turn into the other.
+  if ((group === undefined && !error) || !viewKnown) return <Loading />;
   if (group === undefined) {
     // The group may well exist: it just could not be fetched, for example with no connection.
     return (
@@ -408,7 +424,7 @@ export default function GroupScreen() {
     }
   };
 
-  // The lists this person has muted. Their ideas stay out of "Newest" and "Coming up" for them,
+  // The lists this person has muted. Their ideas stay out of "Newest" and "Up next" for them,
   // except while one of those lists is the one they have opened: opening it is asking to see it.
   // Lists can only be muted once the database has update 038.
   const muted = mutedIds(group.mutedLists);
@@ -420,13 +436,13 @@ export default function GroupScreen() {
   // also turns round, so whatever has waited longest is at its top. "Newest" stays newest first.
   const ticks = Boolean(activeList && isChecklist(activeList));
   const onList = doneLast(activeList ? newestFirst.filter((i) => i.list_id === activeList.id) : newestFirst, ticks);
-  // An idea with a date is shown once, under "Coming up" at the top, whichever list is picked. It is
+  // An idea with a date is shown once, under "Up next" at the top, whichever list is picked. It is
   // not also among the ideas under it. Its list's tab still counts it.
   const undated = onList.filter((i) => !i.planned_for);
   const dated = onList.length - undated.length;
   // Search looks where the person is looking: in the list that is picked, or in every list on
   // "Newest". In a list, it also counts what the other lists hold, so nothing seems to be missing.
-  // It finds an idea with a date as well, since by then "Coming up" may be off the top of the screen.
+  // It finds an idea with a date as well, since by then "Up next" may be off the top of the screen.
   const searching = findWords(find).length > 0;
   const ideas = searching ? findIdeas(find, onList, group.lists) : undated;
   const elsewhere = searching && activeList ? findIdeas(find, newestFirst, group.lists).length - ideas.length : 0;
@@ -439,6 +455,20 @@ export default function GroupScreen() {
   const pollFound = searching ? findIdeas(find, inPolls, group.lists).length : 0;
   // A long list shows its first few. "Show more" brings the next few.
   const shown = ideas.slice(0, most);
+  // With small rows: the idea whose sheet is open. The sheet goes when its row does: the idea given
+  // a date, which moves it up to "Up next", or removed, or the page turned back to big cards. So
+  // does the note of it, or the sheet would open by itself if the idea came back.
+  const sheetIdea = view === 'rows' ? (ideas.find((idea) => idea.id === ideaSheet) ?? null) : null;
+  if (ideaSheet && !sheetIdea) {
+    setIdeaSheet(null);
+    if (pickerFor === ideaSheet) setPickerFor(null);
+  }
+  const closeIdeaSheet = () => {
+    // A "We did it!" left unanswered, or the grid of emoji left open, is not waiting there the next time.
+    if (ideaSheet && confirmDone === `card:${ideaSheet}`) setConfirmDone(null);
+    if (pickerFor === ideaSheet) setPickerFor(null);
+    setIdeaSheet(null);
+  };
   // Whether the ideas on a list can be given a date. A list such as "Song titles" may say no.
   const canDate = (idea: Idea) => optionsOf(group.lists.find((l) => l.id === idea.list_id)).dates;
 
@@ -449,14 +479,13 @@ export default function GroupScreen() {
   const counts: Record<string, number> = {};
   for (const idea of group.ideas) counts[idea.list_id] = (counts[idea.list_id] ?? 0) + 1;
   const go = (page: string) => router.push(`/group/${group.id}/${page}` as never);
-  // The group's polls: each open one as a card, newest first, and how many are closed.
+  // The group's open polls, newest first. Each is a small card under "Up next". The ones this
+  // person has not voted in are counted on the Polls shortcut, which opens the page that has
+  // every poll, open and closed.
   const pollViews = openPollViews(group, userId);
-  const pastPolls = closedPolls(group.polls?.polls ?? []).length;
-  // The winner's list starts on the list that is showing.
-  const newPoll = () => go(`new-poll${activeList ? `?list=${activeList.id}` : ''}`);
-  const pollCard = (view: PollView) => (
-    <PollCard key={view.poll.id} poll={view.poll} options={view.options} all={group.lists} voted={view.voted} votedCount={view.votedCount} of={view.of} onOpen={() => go(`poll?poll=${view.poll.id}`)} onMore={() => go(`poll?poll=${view.poll.id}&menu=1`)} />
-  );
+  const toVote = pollViews.filter((view) => !view.voted).length;
+  // A poll started from "Help us pick". Its winner's list starts on the list that is showing.
+  const newPoll = () => go(newPollPage({ listId: activeList?.id }));
   // Why the list being removed cannot be: a poll holds ideas on it, or an open poll puts its winner on it.
   const pollKeeps = (listId: string) =>
     group.held.some((i) => i.list_id === listId) ? LIST_HAS_OPTIONS : (group.polls?.polls ?? []).some((p) => !p.closed_at && p.list_id === listId) ? LIST_HAS_POLL : null;
@@ -473,8 +502,9 @@ export default function GroupScreen() {
   const menuMuted = menuList ? muted.has(menuList.id) : false;
 
   // What an idea's card is given, wherever it is drawn: among the ideas, or for an idea with a date as
-  // a plan under "Coming up" (`comingUp`), where the same card has the date and the buttons a plan
-  // needs. What the card saves (a vote, a tick, "done") is given beside this, where the card is drawn.
+  // a plan on the sheet its small card under "Up next" opens (`comingUp`), where the same card has the
+  // date and the buttons a plan needs. What the card saves (a vote, a tick, "done") is given beside
+  // this, where the card is drawn.
   const cardProps = (idea: Idea, comingUp: boolean) => {
     const place = group.lists.findIndex((l) => l.id === idea.list_id);
     const ideaList = place === -1 ? null : group.lists[place];
@@ -522,6 +552,82 @@ export default function GroupScreen() {
     };
   };
 
+  // What an idea's small row is drawn from: the part of its card that a row has room for.
+  const rowProps = (idea: Idea) => {
+    const { listName, look, members, reactions, toDo, checkable, comments } = cardProps(idea, false);
+    return {
+      idea,
+      listName,
+      look,
+      members,
+      reactions,
+      userId,
+      toDo,
+      checkable,
+      comments,
+      onOpen: () => setIdeaSheet(idea.id),
+      onReact: (emoji: string) => void react(idea, emoji),
+      onCheck: (done: boolean) => void tick(idea, done),
+    };
+  };
+
+  // "Up next": a small card for each plan, for each idea without a date that the group is
+  // finding a day for, and for each open poll. What the cards say and their order is `upNext`.
+  // A daily challenge is its plan's card.
+  const upNextCards = upNext(
+    {
+      plans: plans.map((plan) => ({ id: plan.id, title: plan.title, planned_for: plan.planned_for, planned_until: plan.planned_until, board: boardSummary(plan, group.checkIns, memberIds, userId, now) })),
+      asks: newestFirst
+        .filter((idea) => !idea.planned_for)
+        .flatMap((idea) => {
+          const ask = askSummary(group.asks, group.freeDays, idea.id, group.members, userId);
+          return ask ? [{ id: idea.id, title: idea.title, ...ask }] : [];
+        }),
+      polls: pollViews.map((view) => ({ id: view.poll.id, question: view.poll.question, created_at: view.poll.created_at, voted: view.voted, votedCount: view.votedCount, of: view.of })),
+    },
+    now,
+  );
+  // "Help us pick", at the foot of the page: the ways this group can decide (`helpWays`), and the
+  // ideas a day could be found for, the ones the group is already asking about first. With
+  // "Surprise us" as the only way, the button keeps its old name and opens "Pick for us" itself.
+  const dayIdeas = ideasForADay(newestFirst, group.lists, new Set((group.asks ?? []).map((ask) => ask.idea_id)));
+  const ways = helpWays({ polls: group.polls !== null, days: group.asks !== null, people: group.members.length, toDate: dayIdeas.length });
+  // The plan whose sheet is open. The sheet goes when its plan does: marked as done, its date taken
+  // off, the idea deleted. So does the note of it, or the sheet would open by itself if the idea
+  // were given a date again.
+  const sheetPlan = plans.find((plan) => plan.id === planSheet) ?? null;
+  if (planSheet && !sheetPlan) {
+    setPlanSheet(null);
+    if (confirmDone === planSheet) setConfirmDone(null);
+  }
+  const closePlanSheet = () => {
+    // A "We did it!" left unanswered, or the grid of emoji left open, is not waiting there the next time.
+    if (confirmDone === planSheet) setConfirmDone(null);
+    if (pickerFor === planSheet) setPickerFor(null);
+    setPlanSheet(null);
+  };
+  // A tap on a small card opens what it is about: a plan's whole card on a sheet, the page where
+  // everyone marks the days they are free, a poll.
+  const openUpNext = (card: UpNextCard) => {
+    if (card.kind === 'poll') return go(`poll?poll=${card.id}`);
+    const idea = group.ideas.find((i) => i.id === card.id);
+    if (!idea) return;
+    if (card.kind === 'ask') return openWhen(idea);
+    setPlanSheet(idea.id);
+  };
+  // A tap on its button does the one thing the card is waiting on this person for. "We did it!"
+  // opens the plan's sheet with the question already asked, so the answer is one more tap and
+  // "Not yet" is beside it, as on the plan's card.
+  const actUpNext = (card: UpNextCard) => {
+    if (card.kind === 'poll') return go(`poll?poll=${card.id}`);
+    const idea = group.ideas.find((i) => i.id === card.id);
+    if (!idea) return;
+    if (card.action === 'days') return openWhen(idea);
+    if (card.action === 'board') return openBoard(idea, true);
+    setConfirmDone(idea.id);
+    setPlanSheet(idea.id);
+  };
+
   return (
     <View ref={page} style={{ flex: 1 }}>
       <CoverPage
@@ -543,15 +649,14 @@ export default function GroupScreen() {
             </T>
           </PeopleButton>
         )}
-        // The same ideas as a garden, on the line where the panel meets the cover. Only once there is something that could grow in it.
-        seam={group.ideas.length > 0 ? <SeamPill label="Garden" says="Garden view" icon="tulip" onPress={() => go('garden')} /> : undefined}
-        // The daisy leads there too, whenever the pill is there: it turns, and the screen dives into its
-        // middle and comes out in the garden. With less motion asked for, it simply opens the garden.
+        // The daisy leads to the garden, once there is something that could grow in it, as the Garden
+        // shortcut under the cover does: it turns, and the screen dives into its middle and comes out
+        // in the garden. With less motion asked for, it simply opens the garden.
         onDaisy={group.ideas.length > 0 ? (from) => (from ? startDive(from, petals, `/group/${group.id}/garden`) : go('garden')) : undefined}
         footer={
           group.lists.length > 0 ? (
-            // "Pick for us" is there as soon as there is a list: it is also the way to a group's first poll.
-            <GroupFoot onPick={() => go('pick')} onAdd={() => go(`add${activeList ? `?list=${activeList.id}` : ''}`)} />
+            // "Help us pick" is there as soon as there is a list: it is also the way to a group's first poll.
+            <GroupFoot pick={helpButton(ways)} onPick={() => (opensSheet(ways) ? setHelping(true) : go('pick'))} onAdd={() => go(`add${activeList ? `?list=${activeList.id}` : ''}`)} />
           ) : null
         }>
         {/* A group of one has nobody to plan with. Until someone joins, the way to invite them stays in
@@ -569,60 +674,29 @@ export default function GroupScreen() {
             <Button label="Invite" small onPress={() => go('invite')} />
           </Card>
         ) : null}
-        {/* The group's rank across the page, kept at the top so nobody has to scroll past every idea to
-            reach it. The whole strip opens the things the group did, which is where its stamps are. */}
-        <RankStrip points={group.points} onPress={() => go('done')} />
+        {/* The group's rank on one line, which opens its stamps, and under it the shortcuts: one chip for
+            each other page of the group. They are at the top so nobody has to scroll past every idea to
+            reach them, and they scroll away with the page. Both have tap targets taller than what
+            is drawn, and the row of chips reaches both edges of the screen. This box is bigger than
+            what it holds by those amounts and takes the room back, so that no tap target hangs out
+            of the box it is in, where Android would not feel it. */}
+        <View style={{ gap: 12, marginVertical: -RANK_REACH, paddingVertical: RANK_REACH, marginHorizontal: -GUTTER, paddingHorizontal: GUTTER }}>
+          <RankLine points={group.points} onPress={() => go('stamps')} />
+          {/* A shortcut's key is the name of the page it opens. */}
+          <Shortcuts items={shortcutsFor({ ideas: group.ideas.length > 0, places: hasPlaces(group.ideas), polls: group.polls !== null, toVote })} onOpen={go} />
+        </View>
         <ErrorNote message={error} />
 
-        {/* Every plan that is coming up, under a heading with the way to the calendar. A plan is its idea's
-            own card, marked as a plan, and it is here and not among the ideas further down. More than one
-            go in a row that slides sideways, soonest first. With none, only the heading is here. */}
-        <ComingUp count={plans.length} onCalendar={() => go('calendar')}>
-          {plans.length === 0 ? null : plans.length === 1 ? (
-            <IdeaCard {...cardProps(plans[0], true)} onCheck={(done) => void tick(plans[0], done)} onReact={(emoji) => void react(plans[0], emoji)} onDone={() => void finish(plans[0])} />
-          ) : (
-            <ComingUpRow>
-              {plans.map((plan) => (
-                <IdeaCard key={plan.id} {...cardProps(plan, true)} onCheck={(done) => void tick(plan, done)} onReact={(emoji) => void react(plan, emoji)} onDone={() => void finish(plan)} />
-              ))}
-            </ComingUpRow>
-          )}
-        </ComingUp>
-
-        {/* The group's polls, between what is coming up and the ideas. Open ones are cards in a row like the
-            plans' row. With none open there is one quiet line, with the way to the polls that are closed.
-            A group that has never had a poll has nothing here: its way in is on "Pick for us". */}
-        {pollViews.length > 0 || pastPolls > 0 ? (
-          <HeadedRow
-            heading={
-              <RowHeading
-                title="Polls"
-                none="No open polls"
-                count={pollViews.length}
-                countSays={pollViews.length === 1 ? '1 open poll' : `${pollViews.length} open polls`}
-                action={
-                  pollViews.length > 0
-                    ? { label: 'New poll', icon: <PlusIcon size={14} color={colors.link} />, onPress: newPoll }
-                    : { label: 'Past polls', says: `Past polls, ${pastPolls}`, count: pastPolls, forward: true, onPress: () => go('polls') }
-                }
-              />
-            }>
-            {pollViews.length === 0 ? null : (
-              <View>
-                {pollViews.length === 1 ? pollCard(pollViews[0]) : <ComingUpRow>{pollViews.map(pollCard)}</ComingUpRow>}
-                {/* With polls open, the closed ones are still a tap away. */}
-                {pastPolls > 0 ? (
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <RowAction label="Past polls" says={`Past polls, ${pastPolls}`} count={pastPolls} forward onPress={() => go('polls')} />
-                  </View>
-                ) : null}
-              </View>
-            )}
-          </HeadedRow>
-        ) : null}
+        {/* What is up next, under its heading: a small card for each plan, each idea the group is
+            finding a day for and each open poll, with what needs this person first. A plan is here
+            and not among the ideas further down, and a tap on its small card opens its whole card
+            on a sheet. A poll's small card opens the poll. More than one go in a row that slides
+            sideways. With none there is nothing here, not even the heading. Every poll, open and
+            closed, is on the Polls page, behind its shortcut above. */}
+        <UpNext cards={upNextCards} onOpen={openUpNext} onAct={actUpNext} />
 
         {/* Something the group did that this person has not said whether they would do again. It comes
-            after what is coming up, which is the more pressing, and can be put off until the next visit. */}
+            after what is up next, which is the more pressing, and can be put off until the next visit. */}
         {prompt && !didIt ? (
           <DidItCard
             prompt={prompt}
@@ -634,9 +708,9 @@ export default function GroupScreen() {
           />
         ) : null}
 
-        {/* The ideas start the way the plans do: a heading at the left, its shortcuts at the right. Here
-            those are search, once there are enough ideas to lose one among them, and the page of every
-            list. Under it, the tabs that pick a list. The numbers place the heading's words 24 under
+        {/* The ideas start the way the plans do, under a heading. At its right is search, once there are
+            enough ideas to lose one among them. Under it, the tabs that pick a list, with the button for
+            the page of every list at their start. The numbers place the heading's words 24 under
             what is above them, the tabs 14 under the words and the first idea 16 under the tabs, given
             the page's own 18 between things and how far the heading's tap targets reach past its words. */}
         {group.lists.length > 0 ? (
@@ -646,10 +720,9 @@ export default function GroupScreen() {
               onFind={group.ideas.length >= SEARCH_FROM || find ? search : undefined}
               searchLabel={activeList ? `Search ${activeList.name}` : 'Search ideas'}
               maxLength={FIND_MAX}
-              listsLabel={group.lists.length === 1 ? 'All lists, and new list' : `All ${group.lists.length} lists, and new list`}
-              onLists={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
-              // The map is offered once there is something to put on it.
-              onMap={hasPlaces(group.ideas) ? () => go('map') : undefined}
+              // The switch between big cards and small rows, once there is an idea to show either way.
+              view={group.ideas.length > 0 ? view : undefined}
+              onView={chooseView}
             />
             <ListStrip
               lists={group.lists}
@@ -660,6 +733,8 @@ export default function GroupScreen() {
               onPick={pickList}
               onNew={openNewList}
               onMenu={setListMenu}
+              listsLabel={group.lists.length === 1 ? 'All lists, and new list' : `All ${group.lists.length} lists, and new list`}
+              onLists={() => go(`lists${activeList ? `?list=${activeList.id}` : ''}`)}
             />
           </View>
         ) : null}
@@ -712,7 +787,7 @@ export default function GroupScreen() {
                 {activeList ? `Everything in ${activeList.name} has a date` : 'Every idea has a date'}
               </T>
               <T weight="medium" color={colors.textMuted} center>
-                {dated === 1 ? 'It is under "Coming up", at the top of the page.' : 'They are under "Coming up", at the top of the page.'}
+                {dated === 1 ? 'It is under "Up next", at the top of the page.' : 'They are under "Up next", at the top of the page.'}
               </T>
             </View>
           ) : null}
@@ -741,9 +816,21 @@ export default function GroupScreen() {
             </View>
           ) : null}
 
-          {shown.map((idea) => (
-            <IdeaCard key={idea.id} {...cardProps(idea, false)} onCheck={(done) => void tick(idea, done)} onReact={(emoji) => void react(idea, emoji)} onDone={() => void finish(idea)} />
-          ))}
+          {view === 'rows' ? (
+            // Small rows, closer together than the cards are. Each has one thing to tap, and the rest of
+            // it brings up the idea's whole card on a sheet (below).
+            shown.length > 0 ? (
+              <View style={{ gap: ROW_GAP }}>
+                {shown.map((idea) => (
+                  <IdeaRow key={idea.id} {...rowProps(idea)} />
+                ))}
+              </View>
+            ) : null
+          ) : (
+            shown.map((idea) => (
+              <IdeaCard key={idea.id} {...cardProps(idea, false)} onCheck={(done) => void tick(idea, done)} onReact={(emoji) => void react(idea, emoji)} onDone={() => void finish(idea)} />
+            ))
+          )}
           <ShowMore shown={shown.length} total={ideas.length} onMore={() => setMost(most + SHOW_AT_ONCE)} />
           {/* At the foot of "Newest", so nobody wonders where a muted list's ideas went. A search says how much of what it looked for is there. */}
           {searching && mutedFound > 0 ? (
@@ -776,6 +863,57 @@ export default function GroupScreen() {
 
       {/* Who is in the group, on a small card under the circles on the cover, and the way to add more. */}
       <PeopleCard people={people} members={group.members} me={userId} owner={group.owner} onAdd={() => go('invite')} />
+
+      {/* "Help us pick": the ways a group can decide. Each leads to a page, and the sheet is put away
+          first, so coming back finds the group's page. "Find a day" asks which idea before it goes. */}
+      {helping ? (
+        <HelpPickSheet
+          ways={ways}
+          ideas={dayIdeas}
+          lists={group.lists}
+          lineFor={(idea) => {
+            const ask = askSummary(group.asks, group.freeDays, idea.id, group.members, userId);
+            return dayIdeaLine(group.lists.find((l) => l.id === idea.list_id)?.name, ask ? findingLine(ask.answered, ask.of) : null);
+          }}
+          onWay={(way) => {
+            setHelping(false);
+            if (way === 'poll') newPoll();
+            else go('pick');
+          }}
+          onIdea={(idea) => {
+            setHelping(false);
+            openWhen(idea);
+          }}
+          onClose={() => setHelping(false)}
+        />
+      ) : null}
+
+      {/* A plan's whole card, on a sheet: what a tap on its small card under "Up next" opens. Everything
+          the card does is here: the votes, "Did it early" or "We did it!", "Change date", the comments
+          and the "..." menu. It stays open under whatever one of those opens, a page or the menu, so
+          coming back finds the plan again. It is placed before the menu and the questions a card can
+          open, which are drawn over it. */}
+      {sheetPlan ? (
+        <Sheet page onClose={closePlanSheet}>
+          {/* Why something on the card could not be saved is said here too: the page's own note is behind the sheet. */}
+          <View style={{ gap: 12 }}>
+            <ErrorNote message={error} />
+            <IdeaCard {...cardProps(sheetPlan, true)} onCheck={(done) => void tick(sheetPlan, done)} onReact={(emoji) => void react(sheetPlan, emoji)} onDone={() => void finish(sheetPlan)} />
+          </View>
+        </Sheet>
+      ) : null}
+
+      {/* With small rows: an idea's whole card, on a sheet. It is the card the page shows when it is set
+          to big cards, with everything that card does, and it stays open under whatever one of those
+          opens, as a plan's sheet does. */}
+      {sheetIdea ? (
+        <Sheet page onClose={closeIdeaSheet}>
+          <View style={{ gap: 12 }}>
+            <ErrorNote message={error} />
+            <IdeaCard {...cardProps(sheetIdea, false)} onCheck={(done) => void tick(sheetIdea, done)} onReact={(emoji) => void react(sheetIdea, emoji)} onDone={() => void finish(sheetIdea)} />
+          </View>
+        </Sheet>
+      ) : null}
 
       {/* "Delete" in a plan's menu: take it off the calendar, or delete the idea itself. */}
       {planGoing ? (
@@ -863,7 +1001,7 @@ export default function GroupScreen() {
               <SheetRow
                 icon={<ActionIcon name={menuMuted ? 'bell' : 'muted'} />}
                 label={menuMuted ? 'Unmute' : 'Mute for me'}
-                about={menuMuted ? 'Its ideas come back to your Newest and Coming up, and so do its notifications.' : MUTE_ABOUT}
+                about={menuMuted ? 'Its ideas come back to your Newest and Up next, and so do its notifications.' : MUTE_ABOUT}
                 onPress={() => {
                   setListMenu(null);
                   void muteList(menuList.id, !menuMuted);

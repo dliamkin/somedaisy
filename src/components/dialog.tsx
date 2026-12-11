@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
 
 import { useReducedMotion } from './celebrate';
+import { useTopLayer } from './layers';
 import { T } from './ui';
 
 // Moving and fading can run off the main thread on phones. The web has no such thing.
@@ -17,7 +18,8 @@ const NATIVE = Platform.OS !== 'web';
  * is being acted on.
  *
  * Like a sheet, it is drawn inside the page, not as a window of its own, so it has to be placed
- * last in the page's outermost box, after everything it should cover.
+ * last in the page's outermost box, after everything it should cover. Over a sheet that is open,
+ * the back button and the Escape key shut only the box (see `useTopLayer`).
  */
 export function Dialog({ title, onClose, locked, children }: { title: string; onClose: () => void; locked?: boolean; children: ReactNode }) {
   const { colors } = useTheme();
@@ -25,6 +27,7 @@ export function Dialog({ title, onClose, locked, children }: { title: string; on
   const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(0));
+  const onTop = useTopLayer();
 
   useEffect(() => {
     // Wait to hear whether the person wants less motion. Those who do get the box in place at once.
@@ -42,20 +45,22 @@ export function Dialog({ title, onClose, locked, children }: { title: string; on
     const shut = () => {
       if (!locked) onClose();
     };
+    // Not this box's to answer while something else is open over it, or while its screen is out of view.
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!onTop()) return false;
       shut();
       return true;
     });
     if (Platform.OS !== 'web' || typeof document === 'undefined') return () => back.remove();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') shut();
+      if (event.key === 'Escape' && onTop(event)) shut();
     };
     document.addEventListener('keydown', onKey);
     return () => {
       back.remove();
       document.removeEventListener('keydown', onKey);
     };
-  }, [onClose, locked]);
+  }, [onClose, locked, onTop]);
 
   return (
     <View accessibilityViewIsModal style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>

@@ -2,7 +2,7 @@
 //
 // A group can keep a list that only some of its people care about: a trip has a list for each
 // city, and not everyone is going to every city. Whoever is not going mutes that list. For them
-// alone its ideas stay out of "Newest", "Coming up" and "Pick for us", and it sends them no
+// alone its ideas stay out of "Newest", "Up next" and "Pick for us", and it sends them no
 // notifications. The list keeps its tab, after the lists they follow, so it can still be opened
 // and unmuted. Nobody else can see who has muted what.
 //
@@ -55,4 +55,4 @@ export function mutedLine(lists: readonly { id: string; name: string }[], ideas:
 }
 
 /** What muting does, in one line, wherever it is offered. */
-export const MUTE_ABOUT = 'Its ideas stay out of your Newest and Coming up, and it sends you no notifications. Nobody else is affected.';
+export const MUTE_ABOUT = 'Its ideas stay out of your Newest and Up next, and it sends you no notifications. Nobody else is affected.';

@@ -381,9 +381,9 @@ export function removedLine(title: string, made: boolean, pickers: number): stri
   return `${gone} ${pickers === 1 ? '1 person had picked it.' : `${pickers} people had picked it.`}`;
 }
 
-// ---------- Past polls ----------
+// ---------- The Polls page ----------
 
-/** One closed poll as the Past polls page lists it. */
+/** One closed poll as the Polls page lists it, under "Past polls". */
 export type PastPoll = {
   id: string;
   question: string;
@@ -391,17 +391,69 @@ export type PastPoll = {
   won: string;
   /** "Closed today", "Closed yesterday", "Closed Sat 21 Nov". */
   when: string;
+  /** The winner's name, which the poll keeps. Null for a poll closed before anyone voted, which has no winner. */
+  winner: string | null;
+  /** The one line under the question: "Garden flat won · Sat 21 Nov", "No winner · closed today". */
+  line: string;
+  /**
+   * The end of that line, after the winner's name: "won · Sat 21 Nov". The row draws it whole and
+   * cuts a long name short to make room, since it is the part that says what happened. Empty for
+   * a poll with no winner, whose line is drawn as it is.
+   */
+  tail: string;
 };
 
 /** A group's closed polls, the one closed last first. */
 export function pastPolls(polls: readonly Poll[], now: Date): PastPoll[] {
   return closedPolls(polls).map((poll) => {
-    const day = dayLabel(new Date(poll.closed_at), now);
+    const label = dayLabel(new Date(poll.closed_at), now);
+    const day = label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : label;
+    const winner = poll.winner_title || null;
+    // "Won" already says it is over. With no winner the line has to say so itself.
+    const tail = winner ? `won · ${day}` : '';
     return {
       id: poll.id,
       question: poll.question,
-      won: poll.winner_title ? `${poll.winner_title} won` : 'No winner',
-      when: `Closed ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day}`,
+      won: winner ? `${winner} won` : 'No winner',
+      when: `Closed ${day}`,
+      winner,
+      line: winner ? `${winner} ${tail}` : `No winner · closed ${day}`,
+      tail,
     };
   });
+}
+
+/** The button that starts a poll, pinned to the foot of the Polls page. */
+export const START_A_POLL = 'Start a poll';
+
+/**
+ * What the Polls page says to a group that has never had a poll: what a poll is for, in two
+ * lines, and three questions to start from. A tap on one opens a new poll with it filled in.
+ * `picture` is the small made-up poll drawn over the words: decoration, which a screen reader
+ * passes by.
+ */
+export const POLLS_INTRO = {
+  title: "Can't agree? Ask everyone.",
+  words: 'Put a few options to a vote. Everyone picks a favorite, and the winner goes on your list.',
+  startFrom: 'Start from one of these',
+  starters: ['Where do we stay?', 'Which restaurant?', 'What do we watch?'],
+  picture: { question: 'Where do we stay?', options: ['Loft near the cathedral', 'Garden apartment', 'Beach studio'] },
+} as const;
+
+/** "2 open polls", for a screen reader, beside the heading over the open ones. */
+export function openPollsSays(count: number): string {
+  return count === 1 ? '1 open poll' : `${count} open polls`;
+}
+
+/** What the page says in place of that heading when no poll is open. */
+export const NO_OPEN_POLLS = 'No open polls';
+
+/**
+ * The New poll page, as the part of a group's address after its id. `question` is one to fill
+ * in, for a poll started from one of the questions above. `listId` is the list its winner goes
+ * on to begin with.
+ */
+export function newPollPage({ question, listId }: { question?: string | null; listId?: string | null } = {}): string {
+  const asked = [listId ? `list=${encodeURIComponent(listId)}` : null, question ? `question=${encodeURIComponent(question)}` : null].filter(Boolean);
+  return asked.length ? `new-poll?${asked.join('&')}` : 'new-poll';
 }

@@ -20,6 +20,7 @@ import {
   MAX_PLAN_DAYS,
   planDays,
   planPill,
+  restOfSpan,
   shortSpan,
   spanLength,
   spanState,
@@ -377,6 +378,15 @@ describe('plans that last more than a day', () => {
     // A plan of one moment reads as it always has.
     expect(formatSpan(start, null, now)).toBe('Fri 4 Dec, 7 PM');
     expect(shortSpan(start, null, now)).toBe('Fri 4 Dec, 7 PM');
+  });
+
+  it('can leave its first day out, for a card that shows that day in a box', () => {
+    expect(restOfSpan(start, until, on(1))).toBe('to Thu 10 Dec');
+    expect(restOfSpan(start, until, on(9))).toBe('to tomorrow');
+    expect(restOfSpan(start, until, on(10))).toBe('to today');
+    // A plan of one moment has only its time left to say.
+    expect(restOfSpan(start, null, on(1))).toBe('7 PM');
+    expect(restOfSpan(start, undefined, on(4))).toBe('7 PM');
   });
 
   it('counts down on its pill, then says which day it is, then that it has ended', () => {

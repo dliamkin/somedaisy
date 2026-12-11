@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { shortcutsFor } from '@/lib/shortcuts';
 import { useTheme } from '@/lib/theme';
 import { PRACTICE_ME, practiceLook } from '@/lib/tour';
 import { MAP_IDEA, MAP_SEARCH, PRACTICE_PLACES, practiceMapIdea, type MapMove, type MapPractice } from '@/lib/tour-map';
@@ -8,13 +9,14 @@ import { FoundPlaces, PLACE_LABEL } from './found-places';
 import { IdeaCard } from './idea-card';
 import { IdeasHeading } from './ideas-heading';
 import { ListTile } from './list-tile';
-import { Glow, nothing, RING_GAP, TypedBox, type Person } from './tour-bits';
+import { Shortcuts } from './shortcuts';
+import { Glow, nothing, TypedBox, type Person } from './tour-bits';
 import { Card, T } from './ui';
 
 // The practice map's first two steps, drawn (the rules are src/lib/tour-map.ts): choosing a place
-// for an idea, and the button that opens a group's map. The pieces are the app's own, handed the
-// pretend group: the card of places a search finds, the heading over a group's ideas with its map
-// button, and an idea's card with the line that says where it is.
+// for an idea, and the shortcut that opens a group's map. The pieces are the app's own, handed the
+// pretend group: the card of places a search finds, the shortcuts at the top of a group's page
+// with the map among them, and an idea's card with the line that says where it is.
 //
 // The map itself is src/components/tour-map-view.tsx, which is fetched only when the round
 // reaches it.
@@ -69,20 +71,11 @@ export function MapScene({
     const open = () => onMove({ do: 'open' });
     return (
       <>
-        <IdeasHeading
-          find=""
-          searchLabel="Search ideas"
-          listsLabel="All lists, and new list"
-          onLists={nothing}
-          onMap={open}
-          // The button beside it is closer than the ring is wide.
-          ring={(drawn) => (
-            <View style={{ marginHorizontal: RING_GAP }}>
-              <Glow>{drawn}</Glow>
-            </View>
-          )}
-        />
-        {/* The words say "Map" on the card opens it too, so it does, though only the round button glows. */}
+        {/* The top of a group's page once an idea has a place: the map is among its shortcuts. The
+            others are a real group's too, and do nothing here. */}
+        <Shortcuts items={MAP_SHORTCUTS} onOpen={(key) => (key === 'map' ? open() : undefined)} ring={{ key: 'map', mark: (drawn) => <Glow>{drawn}</Glow> }} />
+        <IdeasHeading find="" searchLabel="Search ideas" />
+        {/* The words say "Map" on the card opens it too, so it does, though only the shortcut glows. */}
         <IdeaCard
           idea={idea}
           listName={MAP_IDEA.list}
@@ -117,3 +110,6 @@ export function MapScene({
 
   return null;
 }
+
+// What the pretend group's page has for shortcuts once an idea has a place: every one of them.
+const MAP_SHORTCUTS = shortcutsFor({ ideas: true, places: true, polls: true });

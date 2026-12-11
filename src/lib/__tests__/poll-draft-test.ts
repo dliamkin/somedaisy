@@ -4,6 +4,7 @@ import {
   borrowable,
   borrowedIn,
   canStart,
+  draftFrom,
   emptyDraft,
   keepKnown,
   leavePicked,
@@ -41,6 +42,22 @@ describe('a poll being made', () => {
   it('starts with no question and no options, picking one', () => {
     expect(emptyDraft('list-1')).toEqual({ question: '', listId: 'list-1', each: 1, options: [], made: 0 });
     expect(roomIn(emptyDraft(null))).toBe(OPTIONS_MAX);
+  });
+
+  it('can start with a question filled in, when the page was opened from one', () => {
+    expect(draftFrom('list-1', 'Where do we stay?')).toEqual({ ...emptyDraft('list-1'), question: 'Where do we stay?' });
+    expect(draftFrom(null)).toEqual(emptyDraft(null));
+    expect(draftFrom('list-1', null)).toEqual(emptyDraft('list-1'));
+    expect(draftFrom('list-1', '')).toEqual(emptyDraft('list-1'));
+  });
+
+  it('tidies a question that came in the address, and cuts one that is too long', () => {
+    expect(draftFrom(null, '  Where   do we\nstay?  ').question).toBe('Where do we stay?');
+    const long = draftFrom(null, `${'word '.repeat(40)}end`).question;
+    expect(long.length).toBeLessThanOrEqual(QUESTION_MAX);
+    expect(long).toBe(long.trim());
+    // Something that is not words at all, as a mangled address can hand over.
+    expect(draftFrom(null, ['a', 'b'] as unknown as string).question).toBe('');
   });
 
   it('adds new options in the order given, each with a key of its own', () => {
