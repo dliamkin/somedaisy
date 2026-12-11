@@ -31,7 +31,7 @@ import { Avatar, Button, Card, Chip, T } from './ui';
 const RADIUS = 26;
 // The space between the side of a card and what is on it.
 const SIDE = 14;
-// How wide the outline round a plan's card is, under "Coming up".
+// How wide the outline round a plan's card is.
 const OUTLINE = 2;
 // What takes up whatever room is left over in the box it is in.
 const FILL = { flexGrow: 1 } as const;
@@ -39,7 +39,7 @@ const FILL = { flexGrow: 1 } as const;
 const WHEN_LINE = 18;
 
 /** The buttons of a card that the practice round can put its mark round (see `ring`). */
-export type CardButton = 'in' | 'plan' | 'finish';
+export type CardButton = 'in' | 'plan';
 
 /**
  * One idea on a group's page.
@@ -66,15 +66,16 @@ export type CardButton = 'in' | 'plan' | 'finish';
  * it, and "Undo" where the button was. It keeps all of that on any list, so a mark made before a
  * list changed its kind can still be seen and taken off.
  *
- * An idea with a date is shown once, under "Coming up" at the top of the page, and there this same
- * card is drawn with `comingUp`. Three things mark it: an outline in the button colour round the
+ * An idea with a date is a plan. On the page it is a small card under "Up next" at the top
+ * (src/components/up-next.tsx), and a tap on that opens this same card on a sheet, drawn with
+ * `comingUp`. Three things mark it: an outline in the button colour round the
  * whole card, the faint flowers behind everything below the picture, and the date. The day is in
  * a box at the foot of the picture, beside the name. "Did it early" is where "Plan it" was, and a
  * line under the votes says when it is and how long there is to go, with "Change date" at its
  * right. A plan without a picture has its list's colour and icon where the picture would be, the
- * same shape, so every plan's card is built the same way. In the row of several plans the cards
- * are all as tall as the tallest: the room left over goes above the votes, so the votes, the date
- * and the comments line up along the foot of every card.
+ * same shape, so every plan's card is built the same way. The card fills whatever height it is
+ * given: the room left over goes above the votes, so the votes, the date and the comments are
+ * along its foot.
  */
 export function IdeaCard({
   idea,
@@ -128,7 +129,7 @@ export function IdeaCard({
   canDate: boolean;
   /** Whether this idea can be marked as done here: it is on a checklist. One that is already marked can always be unmarked. */
   checkable?: boolean;
-  /** Drawn as a plan under "Coming up" (see above). Only an idea with a date is. */
+  /** Drawn as a plan, on the sheet its small card under "Up next" opens (see above). Only an idea with a date is. */
   comingUp?: boolean;
   /** Mark the idea as done on its list (true), or take the mark off (false). */
   onCheck?: (done: boolean) => void;
@@ -171,8 +172,8 @@ export function IdeaCard({
   onGroupPick?: () => void;
   /**
    * For the practice round only (src/components/tour.tsx), which draws this very card and marks
-   * the one button to tap: it is handed "I'm in", "Plan it" or the button that finishes a plan,
-   * and gives back that button with its mark round it. A group's page never passes it.
+   * the one button to tap: it is handed "I'm in" or "Plan it", and gives back that button with
+   * its mark round it. A group's page never passes it.
    */
   ring?: (button: CardButton, drawn: ReactNode) => ReactNode;
 }) {
@@ -206,7 +207,7 @@ export function IdeaCard({
   const pickLabel = groupPick ? <GroupPickLabel onPress={onGroupPick} /> : null;
   const agreed = allIn && toDo ? (members.length === 2 ? 'Both in' : "Everyone's in") : null;
   const planned = idea.planned_for ? shortSpan(idea.planned_for, idea.planned_until, now) : null;
-  // The plan this card is drawn as, under "Coming up": its day, and how long there is to go.
+  // The plan this card is drawn as, on its sheet: its day, and how long there is to go.
   const plan = comingUp && idea.planned_for ? { day: new Date(idea.planned_for), pill: planPill(idea.planned_for, idea.planned_until, now), started: finishable(idea.planned_for, idea.planned_until, now) } : null;
   const commenter = latest ? members.find((m) => m.user_id === latest.user_id) : null;
 
@@ -261,7 +262,7 @@ export function IdeaCard({
     // The whole card can be tapped. It is left out of what a keyboard and a screen reader step
     // through, since the row at its foot is the button that says where a tap leads, and a button
     // must not hold other buttons.
-    // A plan's card fills whatever height it is given: in the row of plans, that of the tallest card.
+    // A plan's card fills whatever height it is given.
     <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onComments} style={[Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null, plan ? FILL : null]}>
     <Card style={[{ padding: 0, gap: 0, borderRadius: RADIUS }, done ? { borderWidth: edge, borderColor: colors.done } : null, plan ? FILL : null]}>
       {/* A plan's outline goes round the outside of the card, so the card keeps its size and nothing on it moves. */}
@@ -425,8 +426,8 @@ export function IdeaCard({
         </View>
       ) : null}
 
-      {/* The votes, and at the right "Plan it" until the idea has a date, or on a checklist "Mark as done". A plan under
-          "Coming up" has the button that finishes it there. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
+      {/* The votes, and at the right "Plan it" until the idea has a date, or on a checklist "Mark as done". A plan
+          has the button that finishes it there. A list that is only for keeping things has thumbs in place of "I'm in" and "Eh". */}
       <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: toDo ? 6 : 2, paddingHorizontal: 12, paddingVertical: 10 }, plan ? { paddingBottom: 0 } : null]}>
         {toDo ? (
           <>
@@ -459,7 +460,7 @@ export function IdeaCard({
         {plan || planIt || tickIt ? (
           <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {tickIt}
-            {plan ? marked('finish', <FinishChip started={plan.started} confirming={confirming} onAskDone={onAskDone} onDone={onDone} />) : planIt}
+            {plan ? <FinishChip started={plan.started} confirming={confirming} onAskDone={onAskDone} onDone={onDone} /> : planIt}
           </View>
         ) : null}
       </View>
@@ -531,7 +532,7 @@ export function IdeaCard({
         </View>
       ) : null}
 
-      {/* Under "Coming up": when the plan is and how long there is to go, and the way to change its date. Where
+      {/* On a plan's card: when the plan is and how long there is to go, and the way to change its date. Where
           the two will not fit on one line, how long there is to go is left out: it drops to a second line, which is cut off. */}
       {plan ? (
         <>

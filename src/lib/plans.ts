@@ -260,6 +260,16 @@ export function shortSpan(start: string, until: string | null | undefined, now: 
 }
 
 /**
+ * A plan's dates for somewhere its first day is already on show, such as beside a box with that
+ * day in it: only the time for a plan of one moment ("7 PM"), and only the last day for one that
+ * lasts several ("to Thu 10 Dec").
+ */
+export function restOfSpan(start: string, until: string | null | undefined, now: Date): string {
+  const last = lastDayOf(start, until);
+  return last ? `to ${endLabel(last, now)}` : timeLabel(new Date(start));
+}
+
+/**
  * The words on a plan's pill. Until it starts, how long there is to go. Then "Now" for a plan of
  * one moment. One that lasts several days says "Day 3 of 7" while it runs and "Ended" after its
  * last day. `live` is true from the start on, when the pill is drawn in green.

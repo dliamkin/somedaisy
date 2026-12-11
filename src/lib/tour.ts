@@ -83,8 +83,8 @@ export const PRACTICE_ME = 'me';
  * The practice idea as a real group would have it, so the round can draw it on the app's own idea
  * card (`IdeaCard`) and not on a copy of one. A copy went out of date each time the card changed.
  *
- * - `idea` has no date until a day is picked, and from then on is a plan, which the card shows
- *   under "Coming up".
+ * - `idea` has no date until a day is picked, and from then on is a plan, which the round shows
+ *   as a group's page does: a small card under "Up next".
  * - `reactions` are the two friends' "I'm in" and, once the newcomer has tapped it, their own.
  * - `latest` is what the first friend said under it.
  * - `now` is the moment to show the card at. Once the idea is a plan, that is the moment the plan

@@ -1,5 +1,6 @@
 import type { Member } from '../data';
 import { closedParts, viewPoll } from '../poll-page';
+import { HELP_SAYS, HELP_TITLE, helpButton } from '../help-pick';
 import { OPTIONS_MIN, winnerOf } from '../polls';
 import { STARTER_LISTS } from '../theme';
 import { KEEP_GOING, PRACTICE_IDEAS, PRACTICE_ME, practiceFriends, practiceIdeaId, practiceLists } from '../tour';
@@ -189,7 +190,18 @@ describe('the words over each step of the practice poll', () => {
   });
 
   it('use the same words for the buttons as a real group does', () => {
-    expect(POLL_BUTTONS).toEqual({ pick: 'Pick for us', ask: 'Start a poll', start: 'Start the poll', save: 'Save my vote', change: 'Change my vote', close: 'Close the poll' });
+    expect(POLL_BUTTONS).toEqual({ pick: 'Help us pick', ask: 'Ask everyone', start: 'Start the poll', save: 'Save my vote', change: 'Change my vote', close: 'Close the poll' });
+  });
+
+  it('take the first two from the button at the foot of a group and the row on its sheet', () => {
+    expect(POLL_BUTTONS.pick).toBe(HELP_TITLE);
+    expect(POLL_BUTTONS.pick).toBe(helpButton(['surprise', 'poll']));
+    expect(POLL_BUTTONS.ask).toBe(HELP_SAYS.poll.title);
+  });
+
+  it('say what the other way on the sheet does, by its name', () => {
+    expect(pollSays(pollAt('ask')).words).toContain(HELP_SAYS.surprise.title);
+    expect(pollSays(pollAt('ask')).words).toContain(`${POLL_BUTTONS.ask} starts a poll`);
   });
 
   it('say where a poll starts in a real group', () => {

@@ -13,7 +13,7 @@ import { fetchGroup, markChanged, type GroupData } from '@/lib/data';
 import { siteName } from '@/lib/links';
 import { cardPicture } from '@/lib/pictures';
 import { NO_POLLS, startPoll } from '@/lib/poll-data';
-import { borrowable, borrowedIn, canStart, emptyDraft, keepKnown, roomIn, soFar, startNeeds, startPicking, takePicked, tidyQuestion, toStart, withIdeas, withNew, without, worthKeeping, type PollDraft } from '@/lib/poll-draft';
+import { borrowable, borrowedIn, canStart, draftFrom, keepKnown, roomIn, soFar, startNeeds, startPicking, takePicked, tidyQuestion, toStart, withIdeas, withNew, without, worthKeeping, type PollDraft } from '@/lib/poll-draft';
 import { COUNTS, OPTIONS_MAX, QUESTION_MAX, type Each } from '@/lib/polls';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
@@ -28,13 +28,16 @@ const EACH: { key: 'one' | 'two'; label: string }[] = [
  * New poll: a question, the list the winner goes on, the options, and whether each person picks
  * one or their top two. Nothing is saved until "Start the poll", which makes the poll and its
  * new ideas in one go and tells the group. What is held until then is in `src/lib/poll-draft.ts`.
+ *
+ * The page's address can name the list the winner goes on to begin with (`list`), and a question
+ * to fill in (`question`), which is how the Polls page starts a poll from one of its questions.
  */
 export default function NewPoll() {
   const { colors } = useTheme();
-  const { id, list } = useLocalSearchParams<{ id: string; list?: string }>();
+  const { id, list, question } = useLocalSearchParams<{ id: string; list?: string; question?: string }>();
   const { userId } = useSession();
   const [group, setGroup] = useState<GroupData | null | undefined>(undefined);
-  const [draft, setDraft] = useState<PollDraft>(() => emptyDraft(list ?? null));
+  const [draft, setDraft] = useState<PollDraft>(() => draftFrom(list ?? null, question));
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

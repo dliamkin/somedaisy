@@ -1,13 +1,11 @@
 import { Children, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { WEEKDAYS } from '@/lib/plans';
 import { useTheme } from '@/lib/theme';
 
-import { ForwardIcon } from './daisy';
-import { useFinger } from './list-strip';
-import { ListIcon } from './list-tile';
 import { MorphChip } from './morph-chip';
+import { useFinger } from './sideways-row';
 import { GUTTER, T } from './ui';
 
 /**
@@ -89,152 +87,93 @@ export function DoneButtons({
 }
 
 /**
- * The day a plan is for, in a box: the day of the week over the date. It sits over a picture, so
- * it has a shadow to lift it off whatever the picture is.
+ * The day a plan is for, in a box: the day of the week over the date. On a plan's card it sits
+ * over a picture, so it has a shadow to lift it off whatever the picture is. `small` is the box
+ * on a plan's small card under "Up next", which sits on the card's own colour and has none.
  */
-export function DateTile({ when }: { when: Date }) {
+export function DateTile({ when, small }: { when: Date; small?: boolean }) {
   const { colors } = useTheme();
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: 52, height: 56, borderRadius: 14, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center', gap: 1, boxShadow: `0 4px 10px ${colors.shadowStrong}` }}>
-      <T size={12} weight="extra" color={colors.accentText} style={{ lineHeight: 13, letterSpacing: 0.5 }}>
+      style={[
+        { borderRadius: 14, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' },
+        small ? { width: 44, height: 44 } : { width: 52, height: 56, gap: 1, boxShadow: `0 4px 10px ${colors.shadowStrong}` },
+      ]}>
+      <T size={small ? 10 : 12} weight="extra" color={colors.accentText} style={{ lineHeight: small ? 11 : 13, letterSpacing: 0.5 }}>
         {WEEKDAYS[when.getDay()].toUpperCase()}
       </T>
-      <T size={22} weight="black" style={{ lineHeight: 24 }}>
+      <T size={small ? 18 : 22} weight="black" style={{ lineHeight: small ? 20 : 24 }}>
         {when.getDate()}
       </T>
     </View>
   );
 }
 
-// The heading's words are this tall, and the Calendar link beside them is a tap target of the
-// second height. The row is made as tall as the tap target, and the block takes the difference
-// back from the space around the row, so the row sits as if it were only as tall as its words.
-// (A tap target that only hung out past its row would not be felt there on Android.)
+// The heading's words are this tall. Nothing in a heading is tapped, so its row is no taller.
 const WORDS = 20;
-const TAP = 44;
-const REACH = (TAP - WORDS) / 2;
-// The space between the heading and the plans under it, and how much closer the heading sits to
+// The space between the heading and the cards under it, and how much closer the heading sits to
 // what is above it than the page's own space between things would put it.
 const UNDER_HEADING = 16;
 const CLOSER = 4;
 
 /**
- * A row of cards on a group's page under its heading: the plans that are coming up, the open
- * polls. `heading` is a `RowHeading`. `children` are the cards: one card, or a row of them
- * (`ComingUpRow`). With none there is only the heading.
+ * Cards under their heading: what is up next on a group's page, the open polls on the Polls page.
+ * `heading` is a `RowHeading`. `children` are the cards: one card, or a row of them
+ * (`ComingUpRow`). With none there is only the heading, for a heading that has something to say
+ * then (see `none` on `RowHeading`). `under` is the space between the heading's words and the
+ * cards, for a row of small cards, which sit closer to their heading.
  */
-export function HeadedRow({ heading, children }: { heading: ReactNode; children?: ReactNode }) {
+export function HeadedRow({ heading, under = UNDER_HEADING, children }: { heading: ReactNode; under?: number; children?: ReactNode }) {
   return (
-    <View style={{ marginTop: -REACH - CLOSER, marginBottom: children ? 0 : -REACH, gap: UNDER_HEADING - REACH }}>
+    <View style={{ marginTop: -CLOSER }}>
       {heading}
-      {children}
+      {children ? <View style={{ marginTop: under }}>{children}</View> : null}
     </View>
   );
 }
 
 /**
- * The words over a row of cards: what they are, how many there are, and one thing to do at the
- * right. With none, `none` is said instead, more quietly, and the thing to do stays.
+ * The words over a row of cards: what they are, and how many there are. With no cards, `none`
+ * is said instead, more quietly. A heading that does not count what is under it leaves `count`
+ * out, and is its words alone: "Past polls".
  */
 export function RowHeading({
   title,
   none,
   count,
   countSays,
-  action,
 }: {
   title: string;
-  /** What the heading says when there is nothing under it: "Nothing coming up". */
-  none: string;
-  count: number;
+  /** What the heading says when there is nothing under it: "No open polls". Left out by a heading that is only there with cards under it. */
+  none?: string;
+  count?: number;
   /** The count for a screen reader: "2 plans". */
-  countSays: string;
-  action?: RowActionProps;
+  countSays?: string;
 }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: TAP }}>
-      {count > 0 ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: WORDS }}>
+      {count === undefined || count > 0 ? (
         <>
           <T size={15} weight="black" lines={1}>
             {title}
           </T>
-          <View accessibilityLabel={countSays} style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: colors.today }}>
-            <T size={12} weight="extra">
-              {count}
-            </T>
-          </View>
+          {count === undefined ? null : (
+            <View accessibilityLabel={countSays} style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: colors.today }}>
+              <T size={12} weight="extra">
+                {count}
+              </T>
+            </View>
+          )}
         </>
       ) : (
         <T size={15} weight="black" color={colors.textMuted} lines={1}>
           {none}
         </T>
       )}
-      <View style={{ flex: 1 }} />
-      {action ? <RowAction {...action} /> : null}
     </View>
-  );
-}
-
-/** The one thing to do at the right of a row's heading, as quiet words in the link colour: "Calendar", "New poll". */
-export type RowActionProps = {
-  label: string;
-  /** What a screen reader says in place of the label. */
-  says?: string;
-  /** A small picture before the label. */
-  icon?: ReactNode;
-  /** A number after the label, such as how many past polls there are. */
-  count?: number;
-  /** An arrow after the label, for something that opens another page. */
-  forward?: boolean;
-  onPress: () => void;
-};
-
-export function RowAction({ label, says, icon, count, forward, onPress }: RowActionProps) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={says ?? label}
-      onPress={onPress}
-      style={({ pressed }) => ({ height: TAP, flexDirection: 'row', alignItems: 'center', gap: 5, opacity: pressed ? 0.7 : 1 })}>
-      {icon}
-      <T size={13} weight="extra" color={colors.link}>
-        {label}
-      </T>
-      {count === undefined ? null : (
-        <T size={13} weight="extra" color={colors.link} style={{ opacity: 0.7 }}>
-          {count}
-        </T>
-      )}
-      {forward ? <ForwardIcon size={12} color={colors.link} /> : null}
-    </Pressable>
-  );
-}
-
-/**
- * The plans that are coming up, under their heading. `children` are the plans: one idea's card,
- * or the row of them (`ComingUpRow`). With none there is only the heading, which then says so and
- * keeps the way to the calendar, since the calendar also shows what the group has done.
- */
-export function ComingUp({ count, onCalendar, children }: { count: number; onCalendar: () => void; children?: ReactNode }) {
-  const { colors } = useTheme();
-  return (
-    <HeadedRow
-      heading={
-        <RowHeading
-          title="Coming up"
-          none="Nothing coming up"
-          count={count}
-          countSays={count === 1 ? '1 plan' : `${count} plans`}
-          action={{ label: 'Calendar', says: count > 0 ? 'Calendar. See all plans' : 'Calendar', icon: <ListIcon name="calendar" size={17} color={colors.link} />, forward: true, onPress: onCalendar }}
-        />
-      }>
-      {children}
-    </HeadedRow>
   );
 }
 
@@ -250,10 +189,11 @@ const BELOW = 14;
 const PAGE = 480;
 
 /**
- * Every plan that is coming up, soonest first, in one row that slides sideways. `children` are
- * the plans' cards, each given the same width: a little less than the page, so the next one shows
- * at the edge. They are all as tall as the tallest of them. The row reaches both edges of the screen, so a card slides off the edge and not
- * off an invisible line, and it stops with a card at the page's own left edge.
+ * Several cards under one heading, in one row that slides sideways: the small cards under "Up
+ * next" (src/components/up-next.tsx), the open polls. `children` are the cards, each given the
+ * same width: a little less than the page, so the next one shows at the edge. They are all as
+ * tall as the tallest of them. The row reaches both edges of the screen, so a card slides off the
+ * edge and not off an invisible line, and it stops with a card at the page's own left edge.
  */
 export function ComingUpRow({ children }: { children: ReactNode }) {
   const screen = useWindowDimensions();
@@ -278,8 +218,8 @@ export function ComingUpRow({ children }: { children: ReactNode }) {
       // single card. Not with a mouse: the bar it drags is in that room.
       style={{ marginHorizontal: -GUTTER, marginTop: -ABOVE, marginBottom: finger ? -BELOW : 0, flexGrow: 0 }}
       contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: ABOVE, paddingBottom: BELOW, gap: BETWEEN, alignItems: 'stretch' }}>
-      {Children.map(children, (plan) => (
-        <View style={{ width: card }}>{plan}</View>
+      {Children.map(children, (one) => (
+        <View style={{ width: card }}>{one}</View>
       ))}
     </ScrollView>
   );

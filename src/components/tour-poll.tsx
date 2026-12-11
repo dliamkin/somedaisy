@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 
 import type { Idea } from '@/lib/data';
+import { HELP_TITLE, HELP_WAYS } from '@/lib/help-pick';
 import { cardPicture } from '@/lib/pictures';
 import { soFar } from '@/lib/poll-draft';
 import { askedLine, closedLine, optionAbout, viewPoll } from '@/lib/poll-page';
@@ -10,17 +11,18 @@ import { KEEP_GOING, PRACTICE_ME, practiceLook } from '@/lib/tour';
 import { POLL_BUTTONS, POLL_OPTIONS, PRACTICE_POLL, PRACTICE_QUESTION, practicePollGroup, practiceUndecided, type PollMove, type PollPractice, type PollStage } from '@/lib/tour-poll';
 
 import { GroupFoot } from './group-foot';
+import { HelpWays, WAY_ROUND } from './help-pick';
 import { IdeaCard } from './idea-card';
 import { IdeasHeading } from './ideas-heading';
-import { OptionPicture, OptionRow, PollFootPair, PollHead, Standings, StartPollCard, TapHint, VoteRow } from './poll-bits';
+import { OptionPicture, OptionRow, PollFootPair, PollHead, Standings, TapHint, VoteRow } from './poll-bits';
 import { ClosedPoll } from './poll-closed';
-import { Glow, nothing, RING_GAP, RING_OFF, TypedBox, type Person } from './tour-bits';
+import { Glow, nothing, RING_OFF, TypedBox, type Person } from './tour-bits';
 import { Button, T } from './ui';
 
 // The practice poll, drawn (the rules are src/lib/tour-poll.ts). Every piece here is the app's
-// own, handed the pretend group: the buttons at the foot of a group's page, the card that starts
-// a poll, the rows to vote on, how a poll stands and how it looks closed. So the practice shows
-// a poll as a group sees it, and changes whenever a real one does.
+// own, handed the pretend group: the buttons at the foot of a group's page, the ways to decide
+// that "Help us pick" lists, the rows to vote on, how a poll stands and how it looks closed. So
+// the practice shows a poll as a group sees it, and changes whenever a real one does.
 //
 // It is in two parts, as a real poll's page is: what scrolls (`PollScene`), and what is pinned
 // to the foot of the screen (`PollFoot`), which is where most of a poll's buttons are.
@@ -46,14 +48,15 @@ export function PollScene({ practice, people, now, compact, onMove }: Props & { 
   if (at === 'pick') return <Undecided people={people} now={now} />;
   if (at === 'ask') {
     return (
-      <StartPollCard
-        onStart={() => onMove({ do: 'ask' })}
-        ring={(drawn) => (
-          <View style={{ marginLeft: RING_GAP, marginRight: RING_OFF }}>
-            <Glow>{drawn}</Glow>
-          </View>
-        )}
-      />
+      // What "Help us pick" opens in a group, with every way on it. There it is a sheet over the
+      // page. The practice is drawn over every page and opens no sheets, so here it is a card
+      // with the sheet's title, and the rows are the sheet's own. Only "Ask everyone" does anything.
+      <View style={{ backgroundColor: colors.card, borderRadius: 30, padding: 16, gap: 10 }}>
+        <T size={20} weight="black" style={{ paddingHorizontal: 4 }}>
+          {HELP_TITLE}
+        </T>
+        <HelpWays ways={HELP_WAYS} onWay={(way) => (way === 'poll' ? onMove({ do: 'ask' }) : undefined)} ring={{ way: 'poll', mark: (row) => <Glow round={WAY_ROUND}>{row}</Glow> }} />
+      </View>
     );
   }
 
@@ -139,7 +142,7 @@ export function PollFoot({ practice, onMove }: Pick<Props, 'practice' | 'onMove'
   if (at === 'pick') {
     return (
       <View style={{ paddingVertical: RING_OFF }}>
-        <GroupFoot onPick={() => onMove({ do: 'pick' })} onAdd={nothing} ring={(drawn) => <Glow>{drawn}</Glow>} />
+        <GroupFoot pick={POLL_BUTTONS.pick} onPick={() => onMove({ do: 'pick' })} onAdd={nothing} ring={(drawn) => <Glow>{drawn}</Glow>} />
       </View>
     );
   }
@@ -208,7 +211,7 @@ function Undecided({ people, now }: Pick<Props, 'people' | 'now'>) {
   const { ideas, reactions } = practiceUndecided(people, now);
   return (
     <>
-      <IdeasHeading find="" searchLabel="Search ideas" listsLabel="All lists, and new list" onLists={nothing} />
+      <IdeasHeading find="" searchLabel="Search ideas" />
       {ideas.map((idea, i) => {
         const from = POLL_OPTIONS[i];
         return (

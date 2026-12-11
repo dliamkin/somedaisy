@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LOOKS } from '@/lib/covers';
 import { useSession } from '@/lib/session';
+import { shortcutsFor } from '@/lib/shortcuts';
 import { avatarColors, useTheme } from '@/lib/theme';
 import {
   BACK_A_STEP,
@@ -27,22 +28,23 @@ import {
 } from '@/lib/tour';
 import type { MapMove } from '@/lib/tour-map';
 import type { PollMove } from '@/lib/tour-poll';
+import { upNext } from '@/lib/up-next';
 import { faceOf, MENU_BAR, MORE_TO_TRY, offered, ROUND_CARDS, roundSays, sittingAfter, sittingCanGoBack, sittingStart, stepsCount, type RoundName, type Sitting, type SittingMove } from '@/lib/tour-rounds';
 
 import { ActionIcon } from './action-icons';
 import { AvatarStack } from './avatar-stack';
 import { PopIn, SlideIn, useReducedMotion } from './celebrate';
-import { ComingUp } from './coming-up';
 import { Cover } from './cover';
-import { SeamPill } from './cover-page';
 import { BackIcon, CheckIcon, Daisy, ForwardIcon } from './daisy';
 import { IdeaCard, type CardButton } from './idea-card';
 import { ListTile } from './list-tile';
+import { Shortcuts } from './shortcuts';
 import { YouDidIt } from './together';
 import { Glow, NATIVE, nothing, RING, RING_GAP, RING_OFF, RING_ROOM, RING_SPREAD, SHORT, ShowContext, TapLine, type Person, type Spot } from './tour-bits';
 import { MapScene } from './tour-map';
 import { PollFoot, pollHasFoot, PollScene } from './tour-poll';
 import { Button, Card, Chip, CircleButton, GUTTER, T } from './ui';
+import { UpNext } from './up-next';
 
 // The pretend group's garden is the real garden, whose drawing code is large. It is fetched when
 // the round reaches it, and not with the first page of the website. The same goes for the
@@ -75,7 +77,7 @@ export function Tour() {
  * button glows, and tapping it is what moves the round on: there is no "Next". The buttons are
  * the app's own, with the words they have in a real group, so what is learned here is found
  * again there. What they are on is the app's own too: an idea is on the app's own card
- * (`IdeaCard`) and its plan under the app's own "Coming up", a poll is drawn by the pieces of a
+ * (`IdeaCard`) and its plan under the app's own "Up next", a poll is drawn by the pieces of a
  * poll's page, and the map is the map. So a round looks like a group's page whatever that comes
  * to look like.
  *
@@ -517,13 +519,14 @@ function AddScene({ compact, onAdd }: { /** Tighter cards, for a short screen. *
 }
 
 // The card's own buttons are closer together than the ring is wide, so a marked one keeps some room from the one beside it.
-const ROOM: Record<CardButton, { marginLeft?: number; marginRight?: number }> = { in: { marginRight: RING_GAP }, plan: { marginLeft: RING_GAP }, finish: { marginLeft: RING_GAP } };
+const ROOM: Record<CardButton, { marginLeft?: number; marginRight?: number }> = { in: { marginRight: RING_GAP }, plan: { marginLeft: RING_GAP } };
 
 /**
  * The idea on the app's own card (`IdeaCard`), drawn from pretend people and pretend votes, so it
  * is the card a real group has and changes whenever that one does. It stays put from "I'm in" to
- * "Plan it", and only the button that glows changes. Once a day has been picked it is a plan: the
- * same card, the way it is drawn under "Coming up" at the top of a group's page, under that heading.
+ * "Plan it", and only the button that glows changes. Once a day has been picked it is a plan, and
+ * a plan is a small card under "Up next" at the top of a group's page: the app's own (`UpNext`),
+ * under that heading, with the button a plan has once its time has come.
  *
  * The buttons the round does not ask for are there, as they are in a group, and do nothing here.
  * "Eh" is answered with a line under the card. Finishing the plan takes one tap, where a real
@@ -553,58 +556,51 @@ function CardScene({
   const chosen = practice.idea;
   const card = practiceCard(practice, [people[1].name, people[2].name], now);
   if (!chosen || !card) return null;
-  const plan = card.idea.planned_for !== null;
-  // The one button this step asks for.
-  const asked: CardButton = practice.at === 'in' ? 'in' : plan ? 'finish' : 'plan';
-  const drawn = (
-    <IdeaCard
-      idea={card.idea}
-      listName={chosen.list}
-      look={practiceLook(chosen)}
-      members={people}
-      reactions={card.reactions}
-      userId={PRACTICE_ME}
-      now={card.now}
-      toDo
-      // "Plan it" comes once everyone is in, which is when the round asks for it.
-      canDate={card.allIn}
-      comingUp={plan}
-      allIn={card.allIn}
-      comments={1}
-      latest={card.latest}
-      pickerOpen={false}
-      confirming={false}
-      onReact={(emoji) => (emoji === '👍' ? onIn() : emoji === '👎' ? onEh() : undefined)}
-      onPickEmoji={nothing}
-      onPlan={onPlan}
-      onComments={nothing}
-      onAddComment={nothing}
-      onMore={nothing}
-      onOpenLink={nothing}
-      onAskDone={onDone}
-      onDone={onDone}
-      onNotYet={nothing}
-      ring={(button, shown) =>
-        button === asked ? (
-          <View style={ROOM[button]}>
-            <Glow>{shown}</Glow>
-          </View>
-        ) : (
-          shown
-        )
-      }
-    />
-  );
-  if (plan) {
-    return (
-      <ComingUp count={1} onCalendar={nothing}>
-        {drawn}
-      </ComingUp>
-    );
+  if (card.idea.planned_for !== null) {
+    // The pretend day has come (see `practiceCard`), so the plan's small card has "We did it!" on it.
+    const cards = upNext({ plans: [{ id: card.idea.id, title: card.idea.title, planned_for: card.idea.planned_for }] }, card.now);
+    return <UpNext cards={cards} onOpen={nothing} onAct={onDone} ring={{ key: cards[0].key, mark: (button) => <Glow>{button}</Glow> }} />;
   }
+  // The one button this step asks for.
+  const asked: CardButton = practice.at === 'in' ? 'in' : 'plan';
   return (
     <>
-      {drawn}
+      <IdeaCard
+        idea={card.idea}
+        listName={chosen.list}
+        look={practiceLook(chosen)}
+        members={people}
+        reactions={card.reactions}
+        userId={PRACTICE_ME}
+        now={card.now}
+        toDo
+        // "Plan it" comes once everyone is in, which is when the round asks for it.
+        canDate={card.allIn}
+        allIn={card.allIn}
+        comments={1}
+        latest={card.latest}
+        pickerOpen={false}
+        confirming={false}
+        onReact={(emoji) => (emoji === '👍' ? onIn() : emoji === '👎' ? onEh() : undefined)}
+        onPickEmoji={nothing}
+        onPlan={onPlan}
+        onComments={nothing}
+        onAddComment={nothing}
+        onMore={nothing}
+        onOpenLink={nothing}
+        onAskDone={nothing}
+        onDone={nothing}
+        onNotYet={nothing}
+        ring={(button, shown) =>
+          button === asked ? (
+            <View style={ROOM[button]}>
+              <Glow>{shown}</Glow>
+            </View>
+          ) : (
+            shown
+          )
+        }
+      />
       {nudged ? (
         <T size={14} weight="medium" color={colors.textMuted}>
           In a real group, {PRACTICE_BUTTONS.eh} is a fine answer too. For this practice, tap {PRACTICE_BUTTONS.in}.
@@ -637,19 +633,17 @@ function DayScene({ title, now, onDay }: { title: string; now: Date; onDay: (whe
 }
 
 /**
- * The way into the garden: the top of a group's page as the pretend group would have it, its
- * cover with the daisy on it, and the Garden button hanging on the cover's bottom edge, which is
- * where a real group's is, and under the name who is in the group, as a real group's cover has.
- * The words say the daisy opens the garden too, so a tap on the cover does here, though only the
- * button glows and only the button is read out.
+ * The way into the garden: the top of a group's page as the pretend group would have it. Its
+ * cover with the daisy on it and, under the name, who is in the group, as a real group's cover
+ * has. Under the cover, the shortcuts a real group's page has there, with Garden the one to tap.
+ * The others do nothing here. The words say the daisy opens the garden too, so a tap on the
+ * cover does here, though only the shortcut glows and the cover is not read out.
  */
 function DoorScene({ people, onGarden }: { people: Person[]; onGarden: () => void }) {
   const { colors } = useTheme();
   return (
-    // The button hangs half off the cover, so the room under the cover is part of the scene.
-    <View style={{ paddingBottom: 22 }}>
+    <View style={{ gap: 16 }}>
       <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onGarden}>
-        {/* A short name, so it ends before the button that hangs over the cover's corner. */}
         <Cover cover={{ kind: 'look', ...DOOR_LOOK, pattern: true }} place="picker" name="Pretend group" earned={1} style={{ borderRadius: 26 }}>
           {(ink, shade) => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -661,14 +655,13 @@ function DoorScene({ people, onGarden }: { people: Person[]; onGarden: () => voi
           )}
         </Cover>
       </Pressable>
-      <View style={{ position: 'absolute', right: 14 + RING_OFF, bottom: RING_OFF }}>
-        <Glow>
-          <SeamPill label={PRACTICE_BUTTONS.garden} says="Garden view" icon="tulip" onPress={onGarden} />
-        </Glow>
-      </View>
+      <Shortcuts items={DOOR_SHORTCUTS} onOpen={(key) => (key === 'garden' ? onGarden() : undefined)} ring={{ key: 'garden', mark: (drawn) => <Glow>{drawn}</Glow> }} />
     </View>
   );
 }
+
+// What the pretend group's page has for shortcuts: it has ideas, and none of them has a place yet.
+const DOOR_SHORTCUTS = shortcutsFor({ ideas: true, places: false, polls: true });
 
 // The pretend group's cover: the first of the ready-made looks.
 const DOOR_LOOK = { background: LOOKS[0].background, shape1: LOOKS[0].shape1, shape2: LOOKS[0].shape2 };

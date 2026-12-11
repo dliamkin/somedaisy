@@ -7,7 +7,7 @@ Phase 1: groups, join by link with just a name, lists, ideas, thumbs and emoji r
 the "Everyone's in" moment, and live updates between members.
 
 Phase 2 so far: plans. Any idea can be given a day and a time of day, planned ideas show under
-"Coming up" at the top of the group, and marking a plan as done moves it from the lists to
+"Up next" at the top of the group, and marking a plan as done moves it from the lists to
 "Things we did" and earns the group points and a stamp.
 And accounts: a guest can add an email, or continue with Google on the website, to keep their groups and sign in on other devices.
 And push notifications on phones, kept deliberately few: a comment in one of your groups, a
@@ -927,8 +927,8 @@ location permission), and it draws no routes.
 internet, or on a device that cannot draw it, the screen says "The map couldn't load" and its
 sheet still works.
 
-**Getting to it.** Once a group has an idea with a place, the "Ideas" heading has a third round
-button, a folded map, filled in the button colour (`IdeasHeading`). The line on a card that says
+**Getting to it.** Once a group has an idea with a place, the shortcuts at the top of its page
+have a "Map" chip (see "The group's page"). The line on a card that says
 where its idea is ends in "Map" and opens the map on that idea, and so do "See what's nearby"
 and the line about ideas a short walk away on the idea's page. "Things we did" has a map button
 at its top once something the group did has a place, which opens the map on that side.
@@ -948,7 +948,7 @@ type in. "See them as a list" is every idea on the map by name, for when a list 
 map and for when the map could not be drawn.
 
 The small button at the left of the "when" row chooses which lists are on the map. A list the person has muted
-starts left off, as it is left out of "Newest", "Coming up" and "Pick for us", and can be
+starts left off, as it is left out of "Newest", "Up next" and "Pick for us", and can be
 ticked to see it. The map listens for changes the way the garden does (`listenToGroup`), so a
 place or a plan added by someone else appears without leaving it.
 
@@ -1250,19 +1250,19 @@ and two pretend friends, and the newcomer does the five things a real group does
 2. **Say you're in**: the idea is on a card, as in a group. The two friends are already in, so
    tapping **I'm in** makes it everyone.
 3. **Pick a day**: tap **Plan it** on the card, then one of the days.
-4. **Go and do it**: the idea is now a plan under "Coming up", as at the top of a group's page.
-   Tap **We did it!**, which brings the real "You did it" screen, with the points and the stamp
-   a group's first done thing earns.
-5. **See your garden**: tap **Garden**, on a small copy of the top of a group's page, which is
-   where a real group has that button. The pretend group's garden opens: the real garden (see
+4. **Go and do it**: the idea is now a plan, a small card under "Up next", as at the top of a
+   group's page. Tap **We did it!** on it, which brings the real "You did it" screen, with the
+   points and the stamp a group's first done thing earns.
+5. **See your garden**: tap **Garden**, among the shortcuts on a small copy of the top of a
+   group's page, which is where a real group has it. The pretend group's garden opens: the real garden (see
    "The garden" below), drawn from made-up flowers, one at each point of an idea's growing. A
    moment later the idea that was just done flies into the house, as a done idea does in a real
    garden. Tapping a flower moves in on it, and a line at the foot says what its shape means.
    **Keep going** leaves it.
 
 The garden was added as a step because people who had used the app for a while had not found
-it. The words of the step say where it is in a real group: the Garden button on the group's
-page, and the daisy on its cover.
+it. The words of the step say where it is in a real group: Garden on the group's page, and the
+daisy on its cover.
 
 A last page goes over the five steps, and for a newcomer with no group its button, **Start my
 first group**, leads straight on to making one. For someone who came by an invite link it reads
@@ -1274,12 +1274,14 @@ round offers the others under **More to try**, above the button that goes on, so
 has had enough taps **Start my first group** and is done. A round that has been finished since
 the tutorial was opened is not offered again.
 
-**Polls** (four steps) is the practice poll. It starts where a real poll starts, which people
-did not find by themselves: behind **Pick for us**.
+**Polls** (four steps) is the practice poll. It starts where a real poll starts: behind
+**Help us pick**.
 
 1. **Find where a poll starts**: the pretend group has three ideas and each person is in on a
-   different one. Tap **Pick for us** at the foot of its page, then **Start a poll** on the
-   card that says "Can't agree?".
+   different one. Tap **Help us pick** at the foot of its page, then **Ask everyone** among the
+   ways to decide. In a group those are on a sheet. The round is drawn over every page and
+   opens no sheets, so it shows them on a card with the sheet's title, and the rows are the
+   sheet's own.
 2. **Start the poll**: a new poll, filled in, with its question and the three ideas as its
    options. Tap **Start the poll**.
 3. **Vote**: both friends have voted, and what they chose is hidden, as it is in a real poll
@@ -1290,9 +1292,11 @@ did not find by themselves: behind **Pick for us**.
 **The map** (three steps) is the practice map.
 
 1. **Give it a place**: three places that a search for a beach would find. Tap one.
-2. **Open the map**: the idea's card now says where it is, and the map button has appeared
-   beside "Ideas", which is when it appears in a real group. Tap it. **Map** on the card opens
-   it too.
+2. **Open the map**: the idea's card now says where it is, and **Map** has appeared among the
+   shortcuts at the top of the group's page, which is when it appears in a real group. Tap it.
+   **Map** on the card opens it too. The row has the other shortcuts a group has, **Polls**
+   among them, and they do nothing in the round. On a narrow phone they do not all fit, so the
+   row starts slid along far enough for **Map** to be on the screen.
 3. **Look round**: the pretend group's map opens, the real map (see "The map" above),
    drawn from four made-up ideas in Barcelona, one of them with a date. Tapping a daisy moves in
    on it, and a line at the foot says which idea it is. **Keep going** leaves it.
@@ -1315,21 +1319,25 @@ the rules of the round are these, and a change to it should keep them:
   **Plan it**, **We did it!**), so what is learned in the round is found again in a group.
 - What the buttons are on is the app's own too, and never a copy of it. The idea is drawn by
   `IdeaCard`, the card a group's page uses, from a pretend idea, pretend people and pretend
-  votes (`practiceCard` in `src/lib/tour.ts`), and its plan sits under the real "Coming up"
-  heading (`ComingUp`). The celebration and the garden are the real ones as well. The round used
+  votes (`practiceCard` in `src/lib/tour.ts`). Once it is a plan it is the real small card under
+  the real "Up next" heading (`UpNext`), made by the code that makes a group's (`upNext`). The
+  celebration and the garden are the real ones as well. The round used
   to draw its own copies of the card, and they showed an old card for as long as nobody
   remembered to redraw them. Now a change to the card is a change to the round. The card takes
   one thing for the round's sake, `ring`, which is how the round puts its mark round one of the
-  card's buttons. The card's other buttons (the menu, "+ emoji", the comments, "Change date",
-  "Calendar") are there as in a group and do nothing in the round. The two shorter rounds are
+  card's buttons. The card's other buttons (the menu, "+ emoji", the comments)
+  are there as in a group and do nothing in the round, and neither does a tap on the plan's
+  small card anywhere but its button. The two shorter rounds are
   built the same way. The pretend poll is handed to the code that reads a real one (`viewPoll`)
   and drawn by the pieces of a poll's page in `src/components/poll-bits.tsx` and by
-  `ClosedPoll`. The buttons at the foot of a group's page (`GroupFoot`), the card of places a
-  search finds (`FoundPlaces`) and the heading over a group's ideas (`IdeasHeading`) each take
-  the same `ring`, and the pretend pins are made by the code that makes a real group's
-  (`toPins`). Where a piece was only ever written inside a page, it was moved out to be shared
+  `ClosedPoll`. The buttons at the foot of a group's page (`GroupFoot`), the ways to decide on the
+  "Help us pick" sheet (`HelpWays`, where the mark goes round a whole row, so `Glow` takes how
+  round the row's corners are), the card of places a
+  search finds (`FoundPlaces`), the small cards under "Up next" (`UpNext`) and the shortcuts at
+  the top of a group's page (`Shortcuts`, which the garden step and the map's second step both
+  draw) each take a `ring` of the same kind, and the pretend pins are made by the code that makes a real group's (`toPins`). Where a piece was only ever written inside a page, it was moved out to be shared
   and not written twice.
-- The step is never moved further than it has to be. On a small phone the plan's card is taller
+- The step is never moved further than it has to be. On a small phone the idea's card is taller
   than the room under the words, so the button that glows asks to be seen and the step moves up
   by just enough for it (`show` in `tour.tsx`). The line that names the button stays on screen
   with it. A button that a real page pins to its foot (the two at the foot of a group's page,
@@ -1404,14 +1412,14 @@ where "Skip" and the back arrow lead are in `src/lib/tour-rounds.ts`. The drawin
 Marking a plan as done opens one "You did it" screen: the points it earned, the stamp, a new
 title if the group reached one, and the question "Would you do it again?". Someone who leaves
 that screen without answering, or who was not the one to mark it done, is asked on the group's
-page instead, for anything done in the last 30 days: a card under "Coming up" with the idea's
+page instead, for anything done in the last 30 days: a card under "Up next" with the idea's
 picture (or its list's icon) with a green tick, when it was done, and the two answers
 (`src/components/did-it-card.tsx`). Its X puts the question off until the page is next opened.
 Each group has one
 shared bar and rises through eight titles, from Homebodies to Legends (shown in the app as the
-group's rank). The bar sits under the
-group's name with "Grow your group's petals!" above it (each rank is a petal on the group's
-daisy), the title shows on the home screen, and the stamps page lists everything done.
+group's rank). The rank and its bar are one line at the top of the group's page (each rank is
+a petal on the group's daisy), the title shows on the home screen, and the stamps page lists
+everything done.
 A stamp has the icon and colour its list has today (`stampLook` in `src/lib/looks.ts`); if the
 list has been removed, both are worked out from the name the list had.
 
@@ -1425,11 +1433,14 @@ When everyone in a group says they would do something again, it goes on the do-a
 Things we did. "Do it again" there puts it back on its list, to be planned and done once more.
 That is the only way a done idea goes back, apart from undo.
 
-A plan is marked as done from its card at the top of the group's page, or from the idea's own
-card on its list, which shows the same button once the idea has a date. Whoever has just given
-an idea a date comes back to that card, often with the top of the page out of sight. Before the
-plan's time the button is a quiet "Did it early"; from then on it is "We did it!". Both ask to be
-sure first (`DoneButtons` in `src/components/coming-up.tsx`).
+A plan is marked as done from its card, which is on the sheet its small card under "Up next"
+opens (see "The group's page"), or from the idea's card among what a search found, which shows
+the same button once the idea has a date. Before the plan's time the button is a quiet "Did it
+early"; from then on it is "We did it!". Both ask to be sure first (`FinishChip` and
+`DoneButtons` in `src/components/coming-up.tsx`). Once a plan's time has come its small card has
+"We did it!" on it as well. That one opens the sheet with the question already asked, so "Yes,
+mark as done" and "Not yet" are the next tap. "Did it early" is not on the small card: it is one
+tap further, on the sheet, so nobody marks a plan as done by brushing past it.
 
 On an idea's card the plan has one row of its own, under the votes: the date at the left, which
 is also the way to change it, and the button that finishes the plan at the right. The date is
@@ -1453,8 +1464,9 @@ app asks which is meant: "Take it off the calendar" removes the date and leaves 
 list, and "Delete the idea" removes the idea for everyone, as "Remove" on the page that edits an
 idea does (`src/components/remove-plan.tsx`). Neither needs anything new in the database.
 
-A plan under "Coming up" at the top of the group's page has the same "Delete", and it asks the
-same question. It is in the menu behind the "..." button on the plan's card, under "Edit".
+A plan's card, on the sheet its small card under "Up next" opens, has the same "Delete", and it
+asks the same question, over the sheet. It is in the menu behind the "..." button on the plan's
+card, under "Edit".
 
 For something the group did:
 
@@ -1600,7 +1612,7 @@ day" chosen, days that have gone cannot be tapped. Moving the first day leaves t
 where it was put. Changing a plan that is running starts from the day it really started.
 
 Everywhere a plan is shown, one that lasts several days gives its first and last day ("Fri 4 Dec
-to Thu 10 Dec"). "Coming up" counts down to it, then counts "Day 3 of 7" while it runs, then says
+to Thu 10 Dec"). "Up next" counts down to it, then counts "Day 3 of 7" while it runs, then says
 "Ended". The calendar has it on every day it covers, and Home's "Next:" line says "day 3 of 7".
 "We did it!" is the filled button from the last day on, with the quiet "Did it early" before
 then. Finishing it earns its points once, however many days it lasted. The reminder two hours
@@ -1645,7 +1657,9 @@ a guide: the winner is whoever the group names.
 
 The board is a page of its own (`src/app/group/[id]/board.tsx`). The idea's card on the group's
 page says where it stands ("Day 3 of 7 · 2 of 4 in today") with "Add today's" for whoever has not
-yet, and the idea's own page has the same line above its comments. On the board:
+yet, and the idea's own page has the same line above its comments. So does the plan's small card
+under "Up next", for whoever has not added today's: the line takes the place of the plan's date
+there, and the button is "Add today's", which opens the board ready for today. On the board:
 
 - A grid, a row for each person and a column for each day. A week fits across the page, and a
   longer board slides sideways and opens with today in view.
@@ -1737,22 +1751,36 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
   - It was checked on the website in headless Chrome, with a finger and with a mouse. It was
     not checked in the Android app.
 - **A panel** in the page's colour that rides up over the bottom of the cover and holds the rest.
-- **The top of the panel** follows the handoff in `design_handoff_group_header_1d/`. It took the
-  place of a narrower rank bar with three round buttons beside it (garden, Calendar, "Things we
-  did"), which were small and did not say what they were for.
-  - **The Garden pill**, white, at the right on the line where the panel meets the cover (see
-    "The garden" below). It is there once the group has an idea. The credit for a cover photo
-    keeps to one line and stops short of it.
-  - **The rank strip** (`RankStrip` in `src/components/together.tsx`), the full width of the page:
-    "Grow your group's petals!", then the rank the group holds, an arrow and the next rank, with
-    the points to go and a caret at the right, and a thin bar under them that ends in a dashed
-    ring for the next rank. The whole strip is one button and opens "Things we did", which shows
-    the rank and leads on to the stamps and the ladder of ranks. The handoff calls for it to
-    open what the trophy button opened, and that was "Things we did". When a name is too long
-    for the row, the next rank's name is the one cut short. At the top rank there is no arrow,
-    next name or ring, and the bar is full. A group with no points yet set up in the database
-    gets one plain row, "Things we did".
-  - **The daisy on the cover** leads to the garden, whenever the Garden pill is there. Tapped,
+- **The top of the panel** follows `docs/LAYOUT-GROUP-PAGE.md`, sections 1 and 2. It took the
+  place of a white Garden pill on the line where the panel meets the cover, a rank strip three
+  lines tall, and a "Calendar" link in the heading of "Coming up". Those were three ways to
+  another page, each drawn its own way and in its own place, and a fourth, the map, was a round
+  button with no word beside "Ideas".
+  - **The rank line** (`RankLine` in `src/components/together.tsx`), one line the full width of
+    the page: the rank the group holds, a thin bar that takes the room between, how far it is
+    to the next rank by name ("30 to Dabblers"), and a caret. The whole line is one button and
+    opens the stamps page, which has the rank, the ladder of ranks and the stamps. It is drawn
+    32 tall in a tap area of 44. When there is not room, the words at the right are the ones
+    cut short. At the top rank the bar is full and the right reads "Top rank". A group with no
+    points yet set up in the database has no rank line: "Things we did" is among the shortcuts.
+    A screen reader is told the whole of it, "Rank: Homebodies. 30 points to Dabblers. Opens
+    your stamps." The words are `rankLine` in `src/lib/points.ts`, with tests.
+  - **The shortcuts** (`src/components/shortcuts.tsx`), one row of chips under the rank line,
+    each an icon and a word on the colour of a card: **Garden** (once the group has an idea),
+    **Calendar**, **Polls** (once the database has polls), **Map** (once an idea has a place)
+    and **Done**, which opens "Things we did" and is read out as that. They are always in that
+    order. This row is the one place a person learns what else a group has, so every way in
+    looks the same. **Polls** opens the Polls page (see "Polls"). When open polls are waiting
+    for this person's vote it has their number after its word, on the accent colour, and a
+    screen reader hears "Polls. 2 waiting for your vote." No other chip has a count. Which chips
+    a group has, and the count, is `shortcutsFor` in `src/lib/shortcuts.ts`, with tests in
+    `src/lib/__tests__/shortcuts-test.ts`. A chip is 40 tall in a tap area of 44. When the
+    chips do not all fit, the row slides sideways by the rules of the list tabs (see "Finding,
+    making and changing lists"): a fade and a small arrow where there is more, and no
+    scrollbar. Its fade is 24 wide where the tabs' is 40: on a phone 360 wide the count on
+    **Polls** ends 20 from the right edge, and the wider fade dimmed it. The row reaches both
+    edges of the screen, and scrolls away with the page.
+  - **The daisy on the cover** leads to the garden, whenever the Garden shortcut is there. Tapped,
     it turns once, for about half a second. Then the screen dives into its yellow middle: the
     daisy grows, turning a little more, until the middle covers everything. The garden is
     opened behind the yellow, which lifts once the garden has been drawn, as the garden's own
@@ -1761,39 +1789,99 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
     drawn nothing after four seconds the yellow lifts anyway.
     - More taps while it turns or dives start nothing more.
     - People who have asked for less motion get no turn and no dive: the tap opens the garden.
-    - A keyboard and a screen reader pass the daisy by. The Garden pill beside it leads to the
-      same place and has a name.
-    - In a group with no ideas yet, which has no Garden pill, the daisy only spins, as it always
-      did: a tap while it turns adds a turn.
+    - A keyboard and a screen reader pass the daisy by. The Garden shortcut under the cover
+      leads to the same place and has a name.
+    - In a group with no ideas yet, which has no Garden shortcut, the daisy only spins, as it
+      always did: a tap while it turns adds a turn.
     - The rules (how long each part takes, how far the daisy grows, where a dive has got to) are
       in `src/lib/daisy-dive.ts`. The dive is drawn by `src/components/daisy-dive.tsx`, which
       sits over the screens in `src/app/_layout.tsx` because it starts on one screen and ends
       on another. The garden says when it has been drawn (`onReady` in
       `src/components/garden-view.tsx`).
     - Its taps are still counted, for a surprise that may come later; nothing reads the count.
-- **Coming up** (`src/components/coming-up.tsx`), with a "Calendar" link at the right of its
-  heading. An idea with a date is shown once, here, and not among the ideas further down. It is
-  the idea's own card (`IdeaCard` with `comingUp`), marked as a plan in three ways: an outline in
-  the button colour round the whole card, the faint flowers behind everything below the picture,
-  and the date. The day is in a box at the foot of the picture with the name beside it, "Did it
-  early" (or "We did it!") is where "Plan it" was, and a line under the votes says when the plan
-  is and how long there is to go, with "Change date" at its right. Where that line runs out of
-  room, how long there is to go is left out. A plan without a picture has its list's colour and
-  icon where the picture would be, the same shape (`ListBanner` in
-  `src/components/list-tile.tsx`), so every plan's card is built the same way. More than one plan
-  go in a row that slides sideways, soonest first, each a whole card a little narrower than the
-  page so the next one shows at the edge. The cards in the row are all as tall as the tallest: the
-  room left over goes above the votes, so the votes, the date and the comments line up along the
-  foot of every card. With no plans the heading reads "Nothing coming up" and the Calendar link
-  stays, since the calendar also shows what the group has done.
+- **Up next** (`src/components/up-next.tsx`), which follows `docs/LAYOUT-GROUP-PAGE.md`, section
+  3. One small card for everything that is under way: each plan, each idea without a date that
+  the group is finding a day for, and each open poll. It took the place of "Coming up", which
+  showed every plan as its whole card, and of the "Polls" row under it, which showed every open
+  poll as its whole card: one plan was taller than everything above it put together, and the
+  first idea started below the bottom bar. On a phone 390 wide and 844 tall, with one plan, the
+  first idea's card started 800 from the top of the screen, and with one plan and one open poll
+  1088. It now starts at 522 either way, which is above the bottom bar: the bar starts at 774.
+  That was the check the layout was held to: with one plan and one open poll, the top of the
+  first idea is on the first screen. It was measured on the website in headless Chrome, in
+  light and in dark mode. It was not measured in the Android app.
+  - **The heading** says "Up next" and how many cards there are. With no cards there is nothing
+    here, not even the heading.
+  - **A card** is 68 tall. At its left a box 44 square: a plan's day, the day of the week over
+    the date, or an icon for anything else. Then the name on one line, and under it one line that
+    says what it is and where it stands: "Plan · 7 PM · in 9 days", "Plan · to Thu 10 Dec · Day 3
+    of 7" for a plan that lasts several days, "Finding a day · 2 of 5 answered", "Poll · 3 of 5
+    voted", and "Poll · 3 of 5 voted · you voted" once the person has. A poll's name is its
+    question. A plan's line
+    leaves out the day the box already shows, and a screen reader, which has no box, hears the
+    date in full. At the right is a button when the card is waiting on the person looking, and a
+    small arrow when it is not. The outline says the kind: the button colour for a plan, the
+    accent colour for a poll, a faint line for the rest.
+  - **The buttons.** "Vote" on a poll the person has not voted in. "We did it!" on a plan whose
+    time has come. "Add today's" on a plan with a
+    daily board, for whoever has not added today's entry. That comes before "We did it!" when
+    both are true, because marking the plan as done closes its board. "Add days" on an idea the
+    group is finding a day for, for whoever has not answered. It is "Add your days" on the
+    idea's own card, and shorter here so the line beside it is not cut off. A button is 36 tall in
+    a tap area the height of the card.
+  - **The order** is `upNext` in `src/lib/up-next.ts`, with what each card says, and tests in
+    `src/lib/__tests__/up-next-test.ts`. First the cards with a button: polls to vote in, plans
+    whose time has come, daily challenges, ideas to add days for. Then the other plans, soonest
+    first. Then the ideas the person has added their days for, and last the polls they have voted
+    in, newest first.
+  - **One card** is as wide as the page. **More than one** go in a row that slides sideways
+    (`ComingUpRow` in `src/components/coming-up.tsx`, the row the plans' whole cards were in),
+    each a little narrower than the page so the next one shows at the edge.
+  - **A tap on a button** does that one thing. "Add today's" opens the board ready for today, and
+    "Add days" the page for the days. "We did it!" opens the plan's sheet with the question
+    already asked.
+  - **A tap anywhere else on a plan's card** opens the plan's whole card on a sheet over the page.
+    It is the idea's own card (`IdeaCard` with `comingUp`), as "Coming up" showed it, so nothing
+    a plan could do there is lost: the votes, "Did it early" or "We did it!", "Change date", the
+    comments and the "..." menu. It is marked as a plan in three ways: an outline in the button
+    colour round the whole card, the faint flowers behind everything below the picture, and the
+    date. The day is in a box at the foot of the picture with the name beside it, "Did it early"
+    (or "We did it!") is where "Plan it" was, and a line under the votes says when the plan is
+    and how long there is to go, with "Change date" at its right. Where that line runs out of
+    room, how long there is to go is left out. A plan without a picture has its list's colour and
+    icon where the picture would be, the same shape (`ListBanner` in
+    `src/components/list-tile.tsx`), so every plan's card is built the same way.
+  - **The sheet** is the app's ordinary one (`Sheet` in `src/components/sheet.tsx`) with `page`
+    set: the panel is the colour of the page, so the card looks as it did on the page, and what
+    it holds scrolls on a screen too short for it. A tap on the dimmed page, the back button or
+    the Escape key puts it away. It stays open under whatever the card opens: the page for the
+    date, the comments, the board, the map. Coming back finds the plan again. The card's menu
+    and the question "Delete" asks open over it. A sheet or a dialog used to answer the back
+    button and the Escape key whether or not anything was open over it, which would have shut
+    two at one press, and a sheet left open under another page would have taken that page's back
+    button. Now only the one on top answers, and only while its own screen is the one in view
+    (`useTopLayer` in `src/components/layers.ts`). The sheet goes when its plan does: marked as
+    done, its date taken off, the idea deleted.
+  - **A tap anywhere else on a finding-a-day card** opens the page for the days.
+  - **A tap anywhere on a poll's card**, its "Vote" button included, opens the poll. The poll's
+    whole card, with the options' pictures and its "..." menu, is on the Polls page.
 
-  A plan still counts on its list's tab, and "Coming up" shows every plan whichever tab is
+  An idea with a date is shown once, here, and not among the ideas further down. A plan still
+  counts on its list's tab, and "Up next" shows every plan whichever tab is
   picked. A list whose ideas all have dates says so under its tab. Search finds a plan as well,
-  on a card among what it found, since by then "Coming up" may be off the top of the screen.
+  on a card among what it found, since by then "Up next" may be off the top of the screen.
+  "Finding a day" also stays on the idea's own card further down. The small card is a second way
+  in, at the top.
+
+  It was checked on the website in headless Chrome, in both modes, at 390, 360 and 1280 wide,
+  with a finger and with a mouse. It was not checked in the Android app.
 - **The "Ideas" heading** (`src/components/ideas-heading.tsx`): "Ideas" at the left, and at the
-  right two small round buttons, search and the page of every list. The search button turns the
+  right a small round button for search, once the group has enough ideas to lose one among
+  them. The search button turns the
   whole row into the search box, with the keyboard up and "Cancel" at its right. "Cancel" empties
   the box and brings the heading back, and so does leaving the box with nothing typed in it.
+  After search is the switch between big cards and small rows (see "Big cards or small rows"
+  below), once the group has an idea.
 - **The row of lists** (see below).
 - **The ideas** (`src/components/idea-card.tsx`). An idea with a picture gets a picture card: the
   picture across the top, the name in white over its darkened foot, and small labels for its list,
@@ -1809,14 +1897,86 @@ The design is `docs/REDESIGN-HOME-AND-GROUP-2.md`, sections 3 to 5. The page is 
   Sharing and editing are behind the "..." button, which opens a sheet. The idea's page has
   "Edit" beside the idea's name as well, which opens the same form. Saving there comes back to
   the idea's page, and deleting the idea there goes on back to the group.
-- **The bottom bar**: "Pick for us" and "Add an idea" on the band of flowers.
+- **Big cards or small rows** (`src/components/idea-row.tsx`), which follows
+  `docs/LAYOUT-GROUP-PAGE.md`, section 7. A switch at the right of the "Ideas" heading shows the
+  ideas one of two ways: big cards, which are the cards above and how the page starts, or small
+  rows. A row is 72 tall, so about seven fit on a screen where one card did.
+  - **The switch** is one pill with two halves, an icon in each, and the chosen half filled in
+    the button colour. It is drawn 36 tall, as tall as the search button's circle, and each half
+    is a tap target 44 by 44. A screen reader hears "How ideas are shown", then "Big cards" and
+    "Small rows", and which is chosen. It is there once the group has an idea, and steps aside
+    while the search box is open.
+  - **The choice is kept on the device**, like light and dark mode, and not on the account
+    (`src/lib/idea-view-state.ts`). It is one choice for every group. A phone takes a moment to
+    say what was saved, and the page waits for it, so it does not draw cards and then turn them
+    into rows.
+  - **A row** starts with the idea's picture, or its list's square when it has none, 56 by 56.
+    Then its name on one line, cut short when it is long. Under the name is one line: its list
+    and who added it ("Barcelona · stef"), then a small comment mark and the number of comments
+    when there are any. A screen reader hears all of it: "Flamenco in Triana. Seville, added by
+    Syrnik. 5 comments. Opens the idea."
+  - **At the right of a row** is one thing to tap. Which one is `rowControl` in
+    `src/lib/idea-view.ts`:
+    - "I'm in" with its count, on a list that gives dates. It is drawn 36 tall in a tap area as
+      tall as the row.
+    - Thumbs up and down, on a list that only keeps things.
+    - A tick, on a checklist: an empty circle marks the idea as done, and the filled one takes
+      the mark off. A row that is done has the green edge its card has, a tick where its
+      picture was, and who marked it in its line ("Camping kit · Done by Maya").
+  - **A tap anywhere else on a row** brings up the idea's whole card on a sheet over the page, as
+    a plan's small card does under "Up next". It is the same card (`IdeaCard`), so "Eh", the
+    emoji, "Plan it", the comments and the "..." menu are all there, and nothing a card does is
+    lost. The spec has a tap open the idea's own page and says the votes are on it. They are
+    not: that page has the picture, the note, the link, the place and the comments. So the card
+    comes up, and the comments row on it still opens the idea's page. The sheet stays open under
+    whatever the card opens, and goes when its row does: the idea given a date, which moves it
+    up to "Up next", or removed.
+  - **What a search finds** is shown the same way as the rest. **The practice rounds** draw big
+    cards whatever the choice.
+  - The words and the rules are in `src/lib/idea-view.ts`, with tests in
+    `src/lib/__tests__/idea-view-test.ts`.
+  - It was checked on the website in headless Chrome, in both modes, at 390, 360, 320 and 1280
+    wide. It was not checked in the Android app.
+- **The bottom bar** (`src/components/group-foot.tsx`): "Help us pick" and "Add an idea" on the
+  band of flowers. "Add an idea" is one tap, as it was. Each button starts as wide as its own
+  words need, and what is left of the row is shared out, two parts in three to "Add an idea".
+  A plain share of the row gave "Help us pick", which is longer than the "Pick for us" it took
+  the place of, 2 dots too few on a phone 360 wide, and its words broke onto two lines. The
+  room at each end of a button's words is 12 here, where a button usually has 20, so both are
+  on one line on a phone 320 wide as well. The practice poll draws the same two buttons.
+- **Help us pick** (`src/components/help-pick.tsx`), which follows `docs/LAYOUT-GROUP-PAGE.md`,
+  section 4. A group that cannot decide has three ways out, and they were in three places. The
+  button opens the app's ordinary sheet with them side by side, as large rows: a picture, a
+  name, one line, an arrow.
+  - **Surprise us**: "One idea, picked by chance from the ones everyone is in on." It opens the
+    "Pick for us" page, which works as it did. Always there.
+  - **Ask everyone**: "Start a poll. Everyone votes on a few options." It opens the New poll
+    page, with the list that is showing as the one the winner goes on. There once the database
+    has polls.
+  - **Find a day**: "See when everyone is free for an idea." The sheet turns into **Which
+    idea?**: the ideas with no date on a list that gives dates, the ones the group is already
+    finding a day for first and then newest first. Each has its picture, its name, and under
+    it its list or how far the asking has got ("Finding a day · 2 of 5 answered", the words of
+    its card under "Up next"). Ideas on a muted list are left out, as they are under "Up next".
+    The list scrolls when it is long. A tap on an idea opens the find-a-day page for it, and
+    "Back" brings the three rows back. The row is there when the group has two or more people,
+    there is such an idea, and the database keeps the days people are free.
+
+  The sheet is put away before the page opens, so coming back finds the group's page. Escape,
+  the phone's back button and a tap outside put it away too. The line under a name is two lines
+  on most phones and takes more on a narrow one, where the row grows, so no words are cut. On
+  a screen too short for the three rows they scroll. With only "Surprise us" to list,
+  there is nothing to choose between: the button keeps its old name, **Pick for us**, and opens
+  that page itself. The garden's own "Pick for us" button is as it was. Which rows show, what
+  they say, what the button says and the list of ideas are in `src/lib/help-pick.ts`, with
+  tests in `src/lib/__tests__/help-pick-test.ts`.
 
 ### Finding, making and changing lists
 
 The group's page shows its lists as one row of tabs that slides sideways
 (`src/components/list-strip.tsx`), so the row stays one line tall however many lists there are.
-Each tab says how many ideas its list holds, and the row starts at the page's left edge. A round
-button on the "Ideas" heading over the row opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
+Each tab says how many ideas its list holds. A round button at the start of the row, which
+stays put while the tabs slide past it, opens a page of every list (`src/app/group/[id]/lists.tsx`): one under
 the other in order of name, each with its icon and how many ideas it holds, and from eight lists
 up a box to type part of a name in. Tapping a list there shuts the page and shows that list, and
 the row of tabs moves to bring its tab into view.
@@ -1824,7 +1984,9 @@ the row of tabs moves to bring its tab into view.
 A row that slides has to say so, or a tab cut off at its edge only looks broken. Wherever there
 are more tabs out of view, at the left, the right or both, the tabs fade into the page there and
 a small arrow points that way. At an end of the row that side has neither, so the row starts
-with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`.
+with nothing at the left. The rule is `moreEachWay` in `src/lib/sideways.ts`. The fade, the
+arrow and what moves the row are in `src/components/sideways-row.tsx`, which the shortcuts at
+the top of the page use as well.
 
 How the row is moved depends on what it is moved with. There is no scrollbar under it for
 either. With a finger (the phone app, and the website on a phone or a tablet) the arrows only
@@ -1832,8 +1994,8 @@ point. With a mouse an arrow can be clicked to move the row along, and the wheel
 since a wheel only turns up and down. The website decides which with one media query,
 `FINGER_QUERY` in `src/lib/sideways.ts`: a finger is the main way of pointing, or nothing can
 hover, or the screen can be touched and the page is no wider than 640 dots. The third is for
-phones with a pen, which say the pen is a mouse. The row of plans under "Coming up" goes by the
-same query, and does keep a scrollbar for a mouse, which has no arrows there.
+phones with a pen, which say the pen is a mouse. The row of small cards under "Up next" goes by
+the same query, and does keep a scrollbar for a mouse, which has no arrows there.
 
 A list's own menu is on its tab, so it takes no room on the page. The tab of the list on show
 has three small dots and opens the menu when tapped again. Holding a finger on any list's tab
@@ -1864,7 +2026,7 @@ A group can keep a list that only some of its people care about: a trip has a li
 city, and not everyone is going to every city. Whoever is not going can mute that list, for
 themselves only. Nobody else is affected, and nobody else can see who has muted what.
 
-For that person a muted list's ideas stay out of "Newest" and out of "Coming up", "Pick for us"
+For that person a muted list's ideas stay out of "Newest" and out of "Up next", "Pick for us"
 leaves them out of "Any list", and the list sends them no notifications. The garden, the
 calendar and the group's card on Home are the group's own and still show everything.
 
@@ -2112,7 +2274,9 @@ as a picture says that a picture cannot let anyone join, and links to the Invite
 
 ### Pick for us
 
-For when the group is free and cannot decide. "Pick for us" on a group's page asks how much time
+For when the group is free and cannot decide. It is "Surprise us" on the "Help us pick" sheet at
+the foot of a group's page, and the button itself, under its own name, in a group with no other
+way to decide (see "Help us pick" under the group's page). The page asks how much time
 there is, staying in or going out, and which list, then picks one idea by chance from those
 everyone is in on that have no date yet. It can also take in ideas still waiting on someone, but
 never one somebody said "Eh" to. "Any list" leaves out the lists the person picking has muted
@@ -2177,6 +2341,8 @@ work for you? No? What about Sunday?". Now one person asks everyone at once, in 
   the group can pick, as anyone can plan.
 - **While it goes on**, the idea's card on the group's page says "Finding a day" and how many
   have answered, with "Add your days" for someone who has not, and "See the days" otherwise.
+  The idea also has a small card under "Up next" at the top of the page, which says the same
+  and opens the same page (see "The group's page").
 - **When it ends.** Saving a date for the idea ends the asking, and so does marking the idea as
   done, or anyone tapping "Stop asking" (it asks to be sure first). The times everyone marked
   are removed with it. When it was a date, the people who took part are told which day, in their
@@ -2289,12 +2455,20 @@ in `src/lib/poll-data.ts`.
   their votes, except where the account has already voted in the same poll.
 - **A poll earns no points.**
 
-**Starting a poll.** "Start a poll" is on the "Pick for us" page, under its choices ("Can't
-agree? Ask everyone."), so "Pick for us" is on a group's page as soon as the group has a list.
+**Starting a poll.** There are two ways in. "Ask everyone" on the "Help us pick" sheet starts
+one, so that button is on a group's page as soon as the group has a list. And "Start a poll" is
+pinned to the foot of the Polls page, where a group that has never had a poll is also offered
+three questions to start from (see "The Polls page" below). The group's page had "New poll" at
+the right of a Polls heading, and the "Pick for us" page had a card for it ("Can't agree? Ask
+everyone."). Both are gone: the group's page has no Polls heading, and "Pick for us" is for the
+daisy's pick alone.
 The New poll page (`src/app/group/[id]/new-poll.tsx`) asks for the question, the list the winner
 goes on, the options, and whether each person picks one or their top two. **Nothing is saved
 until "Start the poll".** What has been typed is held on the device (`src/lib/poll-draft.ts`),
-and leaving with options on the page asks first. Options come two ways:
+and leaving with options on the page asks first. The page's address can carry a question to
+fill in (`new-poll?question=Which%20restaurant%3F`, made by `newPollPage` in
+`src/lib/poll-page.ts`), which is how a question tapped on the Polls page gets there. It is
+tidied and cut to the 80 characters as a typed one is (`draftFrom`). Options come two ways:
 
 - **Add an option** is a sheet (`src/components/add-option.tsx`) with the same two ways the New
   idea page has, and it shares that page's link box and "Found this" card
@@ -2309,15 +2483,50 @@ An option made for the poll takes the winner's list as its list. Its picture is 
 gave. One of the person's own can be added once the poll has started, by editing the option,
 since a stored picture needs an idea to belong to.
 
-**On the group's page.** A "Polls" section sits between "Coming up" and "Ideas". Each open poll
-is a card (`src/components/poll-card.tsx`), newest first, in the same sideways row the plans
-use, under the same kind of heading (`HeadedRow` and `RowHeading` in
-`src/components/coming-up.tsx`). The card has the question, a few of the options' pictures, how
-many have voted, and one button: "Vote" for someone who has not, "See how it stands" for
-someone who has. "New poll" is at the right of the heading. With no poll open there is one quiet
-line, "No open polls", with the way to "Past polls". A group that has never had a poll has
-nothing there. A search that would have found an option says so under its results ("1 more is in
-a poll"), as it does for a muted list.
+**On the group's page** polls are in two places and have no section of their own. Each open
+poll is a small card under "Up next" (see "Up next" above): its question, "Poll · 3 of 5 voted",
+and "Vote" for someone who has not voted. A poll that needs this person's vote comes first in
+that row. And the **Polls** shortcut at the top opens the Polls page, with the number of open
+polls waiting for this person's vote after its word. There used to be a "Polls" section between
+"Up next" and "Ideas", with every open poll as its whole card, "New poll" at the right of its
+heading, and a quiet "No open polls" with the way to "Past polls". It pushed the first idea a
+card's height further down, and its parts are on the Polls page now. A search that would have
+found an option says so under its results ("1 more is in a poll"), as it does for a muted list.
+
+**The Polls page** (`src/app/group/[id]/polls.tsx`) is the home of a group's polls. What it
+says is in `src/lib/poll-page.ts`, and its own pieces are in `src/components/polls-page.tsx`.
+It reads the group afresh each time it is come back to.
+
+- **Before the group's first poll** it says what a poll is for: a small picture of a poll (a
+  question and three options, two of them marked), "Can't agree? Ask everyone.", and "Put a few
+  options to a vote. Everyone picks a favorite, and the winner goes on your list." The picture
+  is decoration. It takes no taps and a screen reader passes it by. Under it, "Start from one
+  of these" and three questions as dashed chips: "Where do we stay?", "Which restaurant?",
+  "What do we watch?". A tap on one opens the New poll page with that question filled in.
+- **Open** and how many, over each open poll as its whole card
+  (`src/components/poll-card.tsx`), newest first, one under another at the full width of the
+  page. The card has the question, a few of the options' pictures, how many have voted, and one
+  button: "Vote" for someone who has not, "See how it stands" for someone who has. Its "..."
+  opens the poll with its menu up. With polls in the past and none open, the heading is a quiet
+  "No open polls".
+- **Past polls**, the one closed last first. Each is a row: a trophy on the daisy's yellow, the
+  question, and one line with what won and when ("Garden flat won · today", "Garden flat won ·
+  Sat 21 Nov"). A long winner's name is cut short, so "won" and the day always show. A poll
+  closed with no winner has a quiet mark in place of the trophy and says
+  "No winner · closed today". The row opens the closed poll. A long history shows its latest 25
+  and a "Show more" button.
+- **Start a poll** is pinned to the foot in every case. It opens the New poll page with nothing
+  filled in.
+
+A poll puts its winner on a list, so a group with no lists has no "Start a poll" and no
+questions to tap, and is told to make a list first. A database without update 042 has no Polls
+shortcut. Someone who opens the page's address anyway is told the update is missing.
+
+The headings are the ones "Up next" has (`HeadedRow` and `RowHeading` in
+`src/components/coming-up.tsx`). "Past polls" counts nothing, so its heading is its words alone.
+
+The page, the small cards and the shortcut's count were checked on the website in headless
+Chrome, in both modes, at 390, 360, 320 and 1280 wide. They were not checked in the Android app.
 
 **A poll's page** (`src/app/group/[id]/poll.tsx`). What it shows is worked out in
 `src/lib/poll-page.ts` from what the group's page already loaded.
@@ -2366,10 +2575,6 @@ options has been given a date, marked as done or put in another poll.
 beside its list's label, which opens the poll it won, and "Picked in a poll" on its by-line. The
 yellow is the daisy's center, the same in light and dark mode, with dark words on it.
 
-**Past polls** (`src/app/group/[id]/polls.tsx`) lists the closed polls, the one closed last
-first: the question, what won, and when it closed. Each opens its closed poll. "New poll" is
-there too.
-
 **The poll's menu** is behind "..." at the top of the poll's page, and behind "..." on a poll's
 card, which opens the page with the menu already up (`src/components/poll-menu.tsx`).
 
@@ -2401,7 +2606,7 @@ a date there, or to mark it as done, is refused with a sentence that says why.
 
 ### The garden
 
-Another way to look at a group's ideas, reached from the Garden pill on the group's page, or by
+Another way to look at a group's ideas, reached from the Garden shortcut on the group's page, or by
 tapping the daisy on the group's cover (see "The daisy on the cover" above). Newcomers are shown
 a pretend one as the last step of the practice round.
 Instead of a list, the group sees a little house on a hilltop, and every idea is a daisy in the
@@ -2611,10 +2816,10 @@ private browser window or on another device.
 | `src/app/group/[id]/comments.tsx` | An idea's own page: its details, and the conversation about it, with reactions on each comment. "Add a comment" on an idea's card opens it with the box ready to type in |
 | `src/app/group/[id]/done.tsx` | Things we did: the do-again shelf, and done ideas with the do-again question |
 | `src/app/group/[id]/stamps.tsx` | The group's rank, the ladder of ranks, points and stamps |
-| `src/app/group/[id]/pick.tsx` | Pick for us, with "Start a poll" under its choices |
+| `src/app/group/[id]/pick.tsx` | Pick for us |
 | `src/app/group/[id]/new-poll.tsx`, `src/app/group/[id]/poll-ideas.tsx` | Start a poll: its question, the list its winner goes on and its options, and choosing ideas the group already has as options |
 | `src/app/group/[id]/poll.tsx` | A poll's own page: voting, how it stands, closing it, and the closed poll |
-| `src/app/group/[id]/polls.tsx` | Past polls: the closed ones, with what won and when |
+| `src/app/group/[id]/polls.tsx` | The Polls page: what a poll is for before a group's first one, the open polls, the past ones with what won and when, and "Start a poll" |
 | `src/app/group/[id]/garden.tsx` | The garden: a group's ideas as flowers round a little house |
 | `src/app/group/[id]/share.tsx` | Share an idea as a picture |
 | `src/app/group/[id]/invite.tsx` | Invite link, a QR code of it, and members |
@@ -2624,9 +2829,15 @@ private browser window or on another device.
 | `src/lib/` | Theme colors, Supabase client, session, data access, plan dates |
 | `src/lib/theme.ts` | Every colour in the app, for light and dark mode. Screens read them with `useTheme()` |
 | `src/lib/appearance.tsx` | Which mode the app is in, and the saved choice of Auto, Light or Dark |
-| `src/lib/polls.ts`, `src/lib/poll-page.ts`, `src/lib/poll-draft.ts`, `src/lib/poll-data.ts` | Polls: the rules for scores, order and ties, what a poll's page and card show, a poll before it is started, and the database functions that change one |
-| `src/components/poll-card.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: the card on a group's page, the rows and labels and the parts of a poll's page that the practice poll draws too (the question, the standings, the buttons at its foot, the "Can't agree?" card), the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
-| `src/components/group-foot.tsx` | The two buttons pinned to the foot of a group's page, "Pick for us" and "Add an idea" |
+| `src/lib/polls.ts`, `src/lib/poll-page.ts`, `src/lib/poll-draft.ts`, `src/lib/poll-data.ts` | Polls: the rules for scores, order and ties, what a poll's page, its card and the Polls page show, a poll before it is started, and the database functions that change one |
+| `src/components/poll-card.tsx`, `src/components/polls-page.tsx`, `src/components/poll-bits.tsx`, `src/components/add-option.tsx`, `src/components/poll-close.tsx`, `src/components/poll-closed.tsx`, `src/components/poll-menu.tsx` | Polls on screen: an open poll's whole card on the Polls page, that page's own pieces (what it says before a first poll, and a past poll's row), the rows and labels and the parts of a poll's page that the practice poll draws too (the question, the standings, the buttons at its foot), the "Add an option" sheet, the sheet that asks before closing, the closed poll, and the menu with its questions |
+| `src/components/group-foot.tsx` | The two buttons pinned to the foot of a group's page, "Help us pick" and "Add an idea" |
+| `src/lib/shortcuts.ts`, `src/components/shortcuts.tsx` | The shortcuts under the rank line on a group's page: which ones a group has and in what order, the count on Polls, and the row of chips |
+| `src/lib/up-next.ts`, `src/components/up-next.tsx`, `src/components/coming-up.tsx` | "Up next" on a group's page: what each small card says, its button and the order, the heading and the cards, and the row several of them go in |
+| `src/lib/sideways.ts`, `src/components/sideways-row.tsx` | A row that slides sideways (the list tabs, the shortcuts): where there is more to see, the fade and the arrow at its edges, and what moves it |
+| `src/components/layers.ts` | Which sheet or dialog is on top, so the back button and the Escape key shut only that one |
+| `src/lib/idea-view.ts`, `src/lib/idea-view-state.ts`, `src/components/idea-row.tsx` | Big cards or small rows on a group's page: what a small row says and what is at its right, the choice kept on the device, and the row itself |
+| `src/lib/help-pick.ts`, `src/components/help-pick.tsx` | "Help us pick": which ways to decide a group can use and what they say, the ideas a day can be found for, and the sheet that lists them |
 | `src/lib/reports.ts`, `src/components/report-sheet.tsx` | Reporting an idea, a comment, a person or a poll's question to the people who run SomeDaisy: the rules and words, and the sheet that asks |
 | `src/lib/blocks.ts`, `src/components/block-sheet.tsx`, `src/app/blocked.tsx` | Blocking a person, for yourself only: the rules and words, the question before a block, and the list of people you have blocked |
 | `src/lib/tour.ts`, `src/lib/tour-state.tsx`, `src/components/tour.tsx`, `src/components/tour-garden.tsx` | The practice round for newcomers: its steps and rules, what a device remembers about it, the round drawn over the app, and the pretend group's garden |

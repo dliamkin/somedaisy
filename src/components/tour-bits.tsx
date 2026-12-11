@@ -81,8 +81,11 @@ export function TapLine({ words }: { words: string }) {
  * over and over. It wraps the button and takes its shape, so the ring is always where the button
  * is, on any screen. For someone who wants less motion the ring keeps still. With `on` false the
  * button is left as it is.
+ *
+ * A button's ends are half circles, and so are the ring's. `round` is for marking something that
+ * is not a button, such as a row on a sheet: how round its own corners are.
  */
-export function Glow({ children, on = true }: { children: ReactNode; on?: boolean }) {
+export function Glow({ children, on = true, round: corners }: { children: ReactNode; on?: boolean; round?: number }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -100,7 +103,7 @@ export function Glow({ children, on = true }: { children: ReactNode; on?: boolea
 
   const wide = size ? size.width + RING_OFF * 2 : 0;
   const tall = size ? size.height + RING_OFF * 2 : 0;
-  const round = { position: 'absolute' as const, left: -RING_OFF, top: -RING_OFF, width: wide, height: tall, borderRadius: tall / 2, borderWidth: RING, borderColor: colors.accent };
+  const round = { position: 'absolute' as const, left: -RING_OFF, top: -RING_OFF, width: wide, height: tall, borderRadius: corners === undefined ? tall / 2 : corners + RING_OFF, borderWidth: RING, borderColor: colors.accent };
   return (
     <View
       ref={box}

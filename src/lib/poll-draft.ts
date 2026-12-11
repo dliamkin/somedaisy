@@ -33,6 +33,15 @@ export function emptyDraft(listId: string | null): PollDraft {
   return { question: '', listId, each: 1, options: [], made: 0 };
 }
 
+/**
+ * How the New poll page starts: empty, or with a question filled in when the page was opened
+ * from one ("Where do we stay?" on the Polls page). The question comes in the page's address, so
+ * it is tidied and cut to the length a question may have, like anything typed.
+ */
+export function draftFrom(listId: string | null, question?: string | null): PollDraft {
+  return { ...emptyDraft(listId), question: tidyQuestion(typeof question === 'string' ? question : '').slice(0, QUESTION_MAX).trimEnd() };
+}
+
 /** How many more options the poll can take. */
 export function roomIn(draft: Pick<PollDraft, 'options'>): number {
   return Math.max(0, OPTIONS_MAX - draft.options.length);

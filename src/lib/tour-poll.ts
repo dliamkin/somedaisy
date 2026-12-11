@@ -8,15 +8,15 @@
 // one (`viewPoll` in src/lib/poll-page.ts), so the round shows a poll as a group sees it,
 // whatever that comes to look like. Nothing in it is saved or sent anywhere.
 //
-// What it teaches, in order: where a poll starts (behind "Pick for us" at the foot of a group's
-// page, which is not where people look for it), what a poll is made of, that a vote counts once
-// it is saved, that what the others chose stays hidden until you have voted, and what closing
-// does.
+// What it teaches, in order: where a poll starts (behind "Help us pick" at the foot of a group's
+// page, on the sheet of ways to decide), what a poll is made of, that a vote counts once it is
+// saved, that what the others chose stays hidden until you have voted, and what closing does.
 //
 // This file is the rules, with nothing in it that needs a phone. Drawing it is
 // src/components/tour-poll.tsx.
 
 import type { GroupData, Idea, Member, Reaction } from './data';
+import { HELP_SAYS, HELP_TITLE } from './help-pick';
 import type { GroupPolls, Poll, PollPick } from './polls';
 import { KEEP_GOING, PRACTICE_IDEAS, PRACTICE_ME, practiceFriends, practiceIdeaId, practiceListId, practiceLists, stepWords, type PracticeIdea } from './tour';
 
@@ -124,8 +124,12 @@ export function isClosedAt(at: PollStage): boolean {
   return at === 'won' || at === 'end';
 }
 
-/** What the buttons of the practice poll say: the same words as the buttons of a real group. */
-export const POLL_BUTTONS = { pick: 'Pick for us', ask: 'Start a poll', start: 'Start the poll', save: 'Save my vote', change: 'Change my vote', close: 'Close the poll' } as const;
+/**
+ * What the buttons of the practice poll say: the same words as the buttons of a real group. The
+ * first two are the button at the foot of a group's page and the row on the sheet it opens
+ * (src/lib/help-pick.ts).
+ */
+export const POLL_BUTTONS = { pick: HELP_TITLE, ask: HELP_SAYS.poll.title, start: 'Start the poll', save: 'Save my vote', change: 'Change my vote', close: 'Close the poll' } as const;
 
 /** The name of the option that is marked, or that won. */
 function choiceTitle(practice: PollPractice): string {
@@ -143,7 +147,7 @@ export function pollSays(practice: PollPractice, friends: [string, string] = pra
     case 'pick':
       return { title: "Can't decide?", words: `A poll lets everyone vote on it. A poll starts from ${POLL_BUTTONS.pick}, at the foot of your group's page.`, tap: `Tap ${POLL_BUTTONS.pick}` };
     case 'ask':
-      return { title: 'Ask everyone', words: `${POLL_BUTTONS.pick} lets the daisy choose for you. When your group would rather vote, this is where a poll starts.`, tap: `Tap ${POLL_BUTTONS.ask}` };
+      return { title: 'Put it to a vote', words: `These are the ways to decide. ${HELP_SAYS.surprise.title} lets the daisy choose for you. When your group would rather vote, ${POLL_BUTTONS.ask} starts a poll.`, tap: `Tap ${POLL_BUTTONS.ask}` };
     case 'start':
       return { title: 'Start the poll', words: 'A poll needs a question and at least two options. An option can be new, or an idea from your lists. This one is filled in.', tap: `Tap ${POLL_BUTTONS.start}` };
     case 'vote':

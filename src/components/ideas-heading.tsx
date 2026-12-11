@@ -1,66 +1,62 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { IDEA_VIEW_LABEL, IDEA_VIEW_SAYS, IDEA_VIEWS, type IdeaView } from '@/lib/idea-view';
 import { useTheme } from '@/lib/theme';
 
-import { ActionIcon, type ActionIconName } from './action-icons';
+import { ActionIcon } from './action-icons';
 import { SearchBox, T } from './ui';
 
-// The heading's words are this tall, and each button beside them is a tap target of the second
+// The heading's words are this tall, and the button beside them is a tap target of the second
 // size. The row is as tall as the tap target, and the page takes the difference back from the
 // space around the row (see where it is used), so the row sits as if it were only as tall as its
-// words. The same is done for "Coming up" (src/components/coming-up.tsx).
+// words. The same is done for "Up next" (src/components/coming-up.tsx).
 const WORDS = 20;
 const TAP = 44;
 /** How far the row's tap targets reach above and below its words. */
 export const IDEAS_REACH = (TAP - WORDS) / 2;
-// The circle drawn in the middle of a button's tap target, and the search box's own height.
+// The circle drawn in the middle of the button's tap target, and the search box's own height.
 const CIRCLE = 36;
 const BOX = 48;
+// The part of the switch that is drawn filled, in the half that is chosen.
+const THUMB = { width: 38, height: 30 };
 
 /**
- * The words over a group's ideas: "Ideas", and at the right a button that opens search, one for
- * the map of the group's ideas, and one for the page of every list.
+ * The words over a group's ideas: "Ideas", and at the right a button that opens search. (The map
+ * of the group's ideas is one of the shortcuts at the top of the page, and the page of every list
+ * is at the start of the row of list tabs under this heading.)
  *
  * Search opens in place. The whole row turns into the box to type in, with the keyboard up and
  * "Cancel" at its right, the way the bar at the top of most phone apps does. "Cancel" empties
  * the box and brings the heading back. So does leaving the box with nothing typed in it. While
  * something is typed, the box stays, so what was searched for is never out of sight.
  *
+ * With `view` and `onView` the heading ends in the switch between big cards and small rows
+ * (`ViewSwitch`), and search is at its left. The switch steps aside while the search box is open.
+ *
  * `find` is what is typed, kept by the page, which does the looking. Without `onFind` there is no
  * search button: a group with only a few ideas has nothing to search.
- *
- * Without `onMap` there is no map button: it is there once the group has an idea with a place.
- * It is filled in the button colour, where its neighbours are plain, so that it is found.
- *
- * `ring` is for the practice map only (src/components/tour-map.tsx), which draws this very
- * heading and puts its mark round the map button (see `ring` on the idea's card).
  */
 export function IdeasHeading({
   find,
   onFind,
   searchLabel,
   maxLength,
-  listsLabel,
-  onLists,
-  onMap,
-  ring,
+  view,
+  onView,
 }: {
   find: string;
   onFind?: (typed: string) => void;
   /** What search looks through, for the button, the box and a screen reader: "Search ideas". */
   searchLabel: string;
   maxLength?: number;
-  /** What the button for the page of every list says to a screen reader. */
-  listsLabel: string;
-  onLists: () => void;
-  /** Open the map of the group's ideas. */
-  onMap?: () => void;
-  ring?: (drawn: ReactNode) => ReactNode;
+  /** How the ideas are shown now, and the way to change it. Without both there is no switch. */
+  view?: IdeaView;
+  onView?: (view: IdeaView) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, shadow } = useTheme();
   const [open, setOpen] = useState(false);
-  const map = onMap ? <RoundIcon icon="map" size={18} label="See ideas on a map" filled onPress={onMap} /> : null;
+  const switched = view !== undefined && onView !== undefined;
 
   if (onFind && (open || find)) {
     return (
@@ -91,24 +87,61 @@ export function IdeasHeading({
         Ideas
       </T>
       <View style={{ flex: 1 }} />
-      {/* The circles are smaller than their tap targets, so the row is pulled out until the last circle's edge is on the page's own. */}
-      <View style={{ flexDirection: 'row', marginRight: -(TAP - CIRCLE) / 2 }}>
-        {onFind ? <RoundIcon icon="search" size={17} label={searchLabel} onPress={() => setOpen(true)} /> : null}
-        {map && ring ? ring(map) : map}
-        <RoundIcon icon="lists" size={18} label={listsLabel} onPress={onLists} />
-      </View>
+      {onFind ? (
+        // A small round button, raised off the page like a card, in a tap target bigger than itself.
+        // The circle is smaller than its tap target, so it is pulled out until its edge is on the page's own.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={searchLabel}
+          onPress={() => setOpen(true)}
+          // Beside the switch it keeps its own place, and the switch is what reaches the page's edge.
+          style={({ pressed }) => ({ width: TAP, height: TAP, marginRight: switched ? 0 : -(TAP - CIRCLE) / 2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
+          <View style={[{ width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }, shadow]}>
+            <ActionIcon name="search" size={17} color={colors.link} />
+          </View>
+        </Pressable>
+      ) : null}
+      {switched ? <ViewSwitch view={view} onView={onView} /> : null}
     </View>
   );
 }
 
-/** A small round button with an icon on it, raised off the page like a card, in a tap target bigger than itself. */
-function RoundIcon({ icon, size, label, filled, onPress }: { icon: ActionIconName; size: number; label: string; filled?: boolean; onPress: () => void }) {
+/**
+ * The switch between big cards and small rows (docs/LAYOUT-GROUP-PAGE.md, section 7): one pill
+ * with two halves, an icon in each, and the chosen half filled in the button colour. It is drawn
+ * as tall as the search button's circle, and each half is a tap target of the second size.
+ *
+ * What is drawn and what is tapped are two layers. The pill is raised off the page like a card,
+ * and on Android something raised is drawn over what comes after it. So the pill holds everything
+ * that is seen, and the two things to tap are laid over it with nothing drawn in them.
+ */
+function ViewSwitch({ view, onView }: { view: IdeaView; onView: (view: IdeaView) => void }) {
   const { colors, shadow } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
-      <View style={[{ width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? colors.button : colors.card }, shadow]}>
-        <ActionIcon name={icon} size={size} color={filled ? colors.onButton : colors.link} />
+    <View accessibilityRole="radiogroup" accessibilityLabel={IDEA_VIEW_LABEL} style={{ width: TAP * IDEA_VIEWS.length, height: TAP, marginLeft: 4, justifyContent: 'center' }}>
+      <View pointerEvents="none" style={[{ height: CIRCLE, borderRadius: CIRCLE / 2, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card }, shadow]}>
+        {IDEA_VIEWS.map((each) => (
+          <View key={each} style={{ width: TAP, alignItems: 'center' }}>
+            <View style={{ ...THUMB, borderRadius: THUMB.height / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: each === view ? colors.button : 'transparent' }}>
+              <ActionIcon name={each === 'cards' ? 'cards' : 'menu'} size={17} color={each === view ? colors.onButton : colors.link} />
+            </View>
+          </View>
+        ))}
       </View>
-    </Pressable>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' }}>
+        {IDEA_VIEWS.map((each) => (
+          <Pressable
+            key={each}
+            accessibilityRole="radio"
+            accessibilityLabel={IDEA_VIEW_SAYS[each]}
+            accessibilityState={{ checked: each === view }}
+            // Said this way too, because the website leaves the line above out of the page.
+            aria-checked={each === view}
+            onPress={() => onView(each)}
+            style={{ width: TAP, height: TAP }}
+          />
+        ))}
+      </View>
+    </View>
   );
 }

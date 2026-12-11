@@ -99,7 +99,7 @@ describe('going through the practice map', () => {
     expect(round).toEqual(MAP_START);
   });
 
-  it('goes on to the last page where the map could not be drawn, and back from there to the map button', () => {
+  it('goes on to the last page where the map could not be drawn, and back from there to the Map shortcut', () => {
     const failed = mapAfter(mapAt('look'), { do: 'seen', failed: true });
     expect(failed.at).toBe('end');
     expect(failed.noMap).toBe(true);
@@ -146,12 +146,13 @@ describe('the words over each step of the practice map', () => {
   it('name the idea the place is for, and both ways onto the map', () => {
     expect(mapSays(mapAt('place')).words).toContain(MAP_IDEA.title);
     expect(mapSays(mapAt('open')).words).toContain(MAP_IDEA.title);
-    expect(mapSays(mapAt('open')).words).toContain('beside Ideas');
+    expect(mapSays(mapAt('open')).words).toContain("at the top of your group's page");
+    expect(mapSays(mapAt('open')).tap).toBe(`Tap ${MAP_BUTTONS.shortcut}`);
     expect(mapSays(mapAt('open')).words).toContain(MAP_BUTTONS.card);
   });
 
   it('use the same words for the ways onto the map as a real group does', () => {
-    expect(MAP_BUTTONS).toEqual({ button: 'See ideas on a map', card: 'Map' });
+    expect(MAP_BUTTONS).toEqual({ shortcut: 'Map', card: 'Map' });
   });
 
   it('never ask anyone to press Next, and have no long dashes', () => {

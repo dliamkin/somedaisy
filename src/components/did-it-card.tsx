@@ -20,7 +20,7 @@ const TICK = 24;
 
 /**
  * Something the group did that this person has not yet said whether they would do again. It
- * waits on the group's page, under what is coming up: a keepsake of the thing itself (its
+ * waits on the group's page, under what is up next: a keepsake of the thing itself (its
  * picture, or its list's icon, with a green tick), when it was done, and the question with its
  * two answers.
  *

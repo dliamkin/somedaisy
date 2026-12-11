@@ -373,7 +373,7 @@ describe("the practice idea, as the app's own card is given it", () => {
     }
   });
 
-  it('is a plan once a day is picked, which is what puts it under "Coming up"', () => {
+  it('is a plan once a day is picked, which is what puts it under "Up next"', () => {
     for (const stage of ['done', 'cheer'] as const) {
       const card = practiceCard(roundAt(stage), FRIENDS, NOW);
       expect(card?.idea.planned_for).toBe(SATURDAY.toISOString());

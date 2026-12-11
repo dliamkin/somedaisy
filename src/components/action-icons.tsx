@@ -69,6 +69,8 @@ const DRAWINGS = {
   muted: ['M9.2 5.7A6 6 0 0 1 18 11v4.2M6 11.5V17l-1.5 2H16', 'M10 21.5h4', 'M4 4l16 16.5'],
   // Three bars of different heights: a poll, and how it stands.
   poll: ['M6 20v-7', 'M12 20V4.5', 'M18 20v-10.5'],
+  // Two boxes, one over the other: ideas shown as big cards. (Small rows are the three lines of `menu`.)
+  cards: ['M5.5 4h13A1.5 1.5 0 0 1 20 5.5v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 9.5v-4A1.5 1.5 0 0 1 5.5 4z', 'M5.5 13h13a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-4A1.5 1.5 0 0 1 5.5 13z'],
   // A smiling face with a plus beside it.
   emoji: [dot(10.5, 13.5, 7.5), dot(8, 12, 0.4), dot(13, 12, 0.4), 'M7.5 15.5a3.6 3.6 0 0 0 6 0', 'M20 2.5v5M17.5 5h5'],
 } as const;

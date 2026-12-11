@@ -12,7 +12,7 @@ import { useTheme } from '@/lib/theme';
 import { ActionIcon } from './action-icons';
 import { CheckIcon } from './daisy';
 import { ListIcon, ListTile } from './list-tile';
-import { Avatar, Button, Card, T } from './ui';
+import { Avatar, Button, T } from './ui';
 
 // Small pieces the pages of a poll share (src/lib/polls.ts): an option's picture, the labels on
 // a poll's card and on its winner, the row an option is drawn as, and the parts of a poll's own
@@ -177,25 +177,26 @@ export function OptionRow({
   );
 }
 
-/** A wide button with a dashed edge, for adding something: "Add an option", "Pick from ideas". */
-export function DashedButton({ label, icon, onPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; disabled?: boolean }) {
+/**
+ * A wide button with a dashed edge, for adding something: "Add an option", "Pick from ideas".
+ * With `chip` it is a pill only as wide as its words, for something to start from, such as a
+ * question for a new poll. `says` is what a screen reader says in place of the label.
+ */
+export function DashedButton({ label, says, icon, onPress, disabled, chip }: { label: string; says?: string; icon?: ReactNode; onPress: () => void; disabled?: boolean; chip?: boolean }) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={says ?? label}
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 52,
+        ...(chip ? { height: 44, paddingHorizontal: 16, borderRadius: 22 } : { flex: 1, minHeight: 52, paddingHorizontal: 10, borderRadius: 18 }),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingHorizontal: 10,
-        borderRadius: 18,
         borderWidth: 2,
         borderStyle: 'dashed',
         borderColor: colors.outline,
@@ -215,17 +216,17 @@ export function DashedButton({ label, icon, onPress, disabled }: { label: string
  * The round mark at the end of an option's row while voting: "1st" in the button colour, "2nd"
  * in the accent colour, a tick where the poll asks for one pick, and a dashed ring for no mark.
  */
-export function MarkCircle({ mark, each }: { mark: 1 | 2 | null; each: Each }) {
+export function MarkCircle({ mark, each, size = 48 }: { mark: 1 | 2 | null; each: Each; /** Smaller than a mark to tap, for a picture of one. */ size?: number }) {
   const { colors, dark } = useTheme();
-  if (!mark) return <View style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.outline }} />;
+  if (!mark) return <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.outline }} />;
   // On the accent colour, dark words in dark mode and white ones in light mode, where it is deeper.
   const ink = mark === 1 ? colors.onButton : dark ? colors.ink : colors.white;
   return (
-    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mark === 1 ? colors.button : colors.accent }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: mark === 1 ? colors.button : colors.accent }}>
       {each === 1 ? (
-        <CheckIcon color={ink} size={18} />
+        <CheckIcon color={ink} size={Math.round(size * 0.375)} />
       ) : (
-        <T size={15} weight="black" color={ink}>
+        <T size={Math.round(size * 0.3125)} weight="black" color={ink}>
           {mark === 1 ? '1st' : '2nd'}
         </T>
       )}
@@ -258,29 +259,6 @@ export function TapHint({ each }: { each: Each }) {
         {tapHint(each)}
       </T>
     </View>
-  );
-}
-
-/**
- * The way to a group's first poll, on the "Pick for us" page: "Can't agree? Ask everyone." and
- * the button that opens a new poll. `ring` is for the practice poll only, which draws this very
- * card and puts its mark round the button (see `ring` on the idea's card).
- */
-export function StartPollCard({ onStart, ring }: { onStart: () => void; ring?: (drawn: ReactNode) => ReactNode }) {
-  const { colors } = useTheme();
-  const button = <Button label="Start a poll" kind="outline" small onPress={onStart} />;
-  return (
-    <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <View style={{ flex: 1 }}>
-        <T size={16} weight="extra">
-          Can&apos;t agree?
-        </T>
-        <T size={14} color={colors.textMuted}>
-          Ask everyone.
-        </T>
-      </View>
-      {ring ? ring(button) : button}
-    </Card>
   );
 }
 

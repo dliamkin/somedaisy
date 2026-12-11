@@ -89,6 +89,16 @@ export function levelLine(level: Level): string {
   return `${level.title}, ${level.toNext} ${level.toNext === 1 ? 'point' : 'points'} to ${level.next.title}`;
 }
 
+/**
+ * The words of the rank line at the top of a group's page (`RankLine`): how far it is to the next
+ * rank, by name, and the whole of the line for a screen reader, which also says what a tap opens.
+ */
+export function rankLine(level: Level): { toGo: string; says: string } {
+  if (!level.next) return { toGo: 'Top rank', says: `Rank: ${level.title}. The top rank. Opens your stamps.` };
+  const points = level.toNext === 1 ? 'point' : 'points';
+  return { toGo: `${level.toNext} to ${level.next.title}`, says: `Rank: ${level.title}. ${level.toNext} ${points} to ${level.next.title}. Opens your stamps.` };
+}
+
 /** The new level, if going from `before` points to `after` reached a higher title. */
 export function levelUp(before: number, after: number): Level | null {
   const next = levelFor(after);
